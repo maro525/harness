@@ -21,7 +21,7 @@ harness/
 │       ├── herdr-cleanup.sh   # 記録済みセッション・期限切れロックを突き合わせて整理し、未読 inbox も表示（既定はレポートのみ）
 │       ├── harness-daily.py   # その日のセッション・コマンド・失敗・役割逸脱・残骸を突き合わせて出す
 │       ├── harness-status.py  # Herdr・セッション記録・ロック・タスク・worktree・inbox・checks を読み取り専用で一望する
-│       ├── herdr-agent.sh  # Herdr の tab / workspace / worktree で任意のエージェント (pi / codex 等) を起動して依頼する。manager（~/src で名前を決める）/ worker（リポジトリか worktree）/ delegate / report / inbox
+│       ├── herdr-agent.sh  # Herdr の tab / workspace / worktree で任意のエージェント (pi / codex 等) を起動して依頼する。manager（~/src で名前を決める）/ worker（リポジトリか worktree）/ delegate / report / inbox。watcher の寿命が切れたら、まだ動いている子は止める
 │       ├── task-file.sh    # TASK_FILE の置き場所を解決（dir / new / find / resolve。リポジトリ外）
 │       ├── firecrawl.sh    # URL を間隔をあけて取る（無料枠 15 req/min、429 は retry-after だけ待つ、6h キャッシュ）
 │       └── phase-run.sh    # フェーズを任意の CLI / モデルで実行するディスパッチャ
@@ -38,8 +38,10 @@ harness/
 │   └── skills/              # 4 フェーズ + orchestrate + external-review / manager / PM / 運用系（一覧の正本は sync-agents.sh の AGENT_SKILLS）
 ├── pi/                      # pi 専用 (~/.pi/agent)
 │   ├── README.md            # 配布と前提（permissions の許可リスト）
-│   └── prompts/
-│       └── orchestrate.md   # /orchestrate — agents/skills/orchestrate/SKILL.md を読む薄いラッパー
+│   ├── prompts/
+│   │   └── orchestrate.md   # /orchestrate — agents/skills/orchestrate/SKILL.md を読む薄いラッパー
+│   └── extensions/
+│       └── loop-guard/      # 同じツール呼び出しのループとターン超過でセッションを止める（pi 側の上限）
 ├── codex/                   # Codex 専用 (~/.codex)
 │   ├── README.md            # 配布と前提
 │   └── prompts/
@@ -64,7 +66,7 @@ dotfiles と同じく HOME ⇄ リポジトリの双方向同期（対話モー�
 ./sync-opencode.sh    # ~/.config/opencode の harness ファイルだけ
 ./sync-agents.sh      # ~/.agents/skills の 4 フェーズ + orchestrate + external-review + manager + pm-mode（+ Cline 用 symlink）
 ./sync-cursor.sh      # ~/.agents/skills を Cursor のユーザー skill ディレクトリへコピー（HOME ⇄ repo ではない）
-./sync-pi.sh          # ~/.pi/agent/prompts の /orchestrate・/pm-mode
+./sync-pi.sh          # ~/.pi/agent/prompts の /orchestrate・/pm-mode と extensions/loop-guard
 ./sync-codex.sh       # ~/.codex/prompts の /orchestrate
 ./sync-*.sh -n        # 非対話。repo → HOME の自動コピー（初回配布にも使える）
 ./sync-*.sh -n --to-repo  # 非対話。HOME → repo の自動コピー

@@ -7,8 +7,10 @@ pi（`~/.pi/agent`）に配布する harness 固有のファイル。dotfiles �
 ```
 pi/
 ├── README.md
-└── prompts/
-    └── orchestrate.md   # /orchestrate — ~/.agents/skills/orchestrate/SKILL.md を読む薄いラッパー
+├── prompts/
+│   └── orchestrate.md   # /orchestrate — ~/.agents/skills/orchestrate/SKILL.md を読む薄いラッパー
+└── extensions/
+    └── loop-guard/      # index.ts（pi のフック）+ loop.ts（数えるだけ、テスト付き）
 ```
 
 pi のスキル本体（startproject / team-implement / team-review / deploy / orchestrate）は
@@ -26,6 +28,41 @@ pi だけが読むプロンプトテンプレートで、`/orchestrate` を Clau
 `~/.pi/agent` には pi 本体の設定（`AGENTS.md` / `settings.json` / `extensions/`）があるので、
 スクリプトは **自分が持つファイルを名前で列挙**し、ディレクトリ全体は走査しない。
 
+## ループガード（extensions/loop-guard）
+
+pi にはターン数や「同じ呼び出しの繰り返し」の上限が無い。2026-11-27、Herdr の子（pi・
+gemini-3-flash-preview）が同じ `grep` を 5,500 回以上・6 時間 14 分くり返し、6,289 ターンを
+使った。終わらせたのは Gemini 側のエラー（MALFORMED_FUNCTION_CALL）で、こちらではなかった。
+他のセッションでは同じ呼び出しの連続は最大 2 回だったので、低い敷居で普段の作業は止まらない。
+
+| 条件 | 動き |
+|---|---|
+| 同じツールを同じ引数で、直近 10 回中 5 回 | そのターンを中断し、以降のツール呼び出しを block |
+| 1 プロセスで 300 ターン | そのターンを中断 |
+
+中断で止めるのは意図的で、プロセスは殺さない。boss はスクロールバックをそのまま読め、
+Herdr の watcher は子が `idle` になったのを見て `.stalled` を boss に届ける。当たった内容は
+`$XDG_CACHE_HOME/harness/loop-guard.log` に残る（`~/.cache/harness/loop-guard.log`）。
+
+| 環境変数 | 既定 | 意味 |
+|---|---|---|
+| `PI_LOOP_GUARD_WINDOW` | 10 | 何回分のツール呼び出しを見るか |
+| `PI_LOOP_GUARD_REPEATS` | 5 | その中に同じ呼び出しが何回で止めるか |
+| `PI_LOOP_GUARD_MAX_TURNS` | 300 | 1 プロセスのターン上限 |
+| `PI_LOOP_GUARD_DISABLE` | 未設定 | `1` で無効 |
+| `PI_LOOP_GUARD_DRY_RUN` | 未設定 | `1` なら記録と通知だけ（block も中断もしない。敷居の調整用） |
+| `PI_LOOP_GUARD_SHUTDOWN` | 未設定 | `1` なら中断だけでなく pi を終了する |
+
+`/loop-guard` でカウンタと上限、`/loop-guard reset` でカウンタの初期化。数える部分は
+`loop.ts` に切り出してあり、pi 無しでテストできる。
+
+```bash
+node --test pi/extensions/loop-guard/loop.spec.ts
+```
+
+Herdr 側にも保険がある（watcher の寿命が切れたときに子を止める。`HERDR_WATCH_STOP`）。
+2 段構えの理由と止め方は `docs/session-lifecycle.md`。
+
 ## 前提
 
 `/orchestrate` はスキルとフェーズ実行スクリプトに依存する。初回はこの順で入れる。
@@ -33,7 +70,7 @@ pi だけが読むプロンプトテンプレートで、`/orchestrate` を Clau
 ```bash
 ./sync-agents.sh -n   # ~/.agents/skills/{startproject,team-implement,team-review,deploy,orchestrate}
 ./sync-claude.sh -n   # ~/.claude/scripts/{phase-run,linear-ask}.sh
-./sync-pi.sh -n       # ~/.pi/agent/prompts/orchestrate.md
+./sync-pi.sh -n       # ~/.pi/agent/prompts/orchestrate.md と extensions/loop-guard/
 ```
 
 pi は TTY が無いと未許可の bash を拒否するので、`~/.pi/agent/extensions/permissions/index.ts` の

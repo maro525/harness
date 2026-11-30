@@ -109,7 +109,11 @@
 #   --watch-timeout T delegate / watch: watcher lifetime (default: $HERDR_WATCH_TIMEOUT or 2h).
 #                     The watcher reports a child idle without a report after
 #                     $HERDR_WATCH_GRACE (default 90s), and leaves an .expired note
-#                     when the lifetime runs out first.
+#                     when the lifetime runs out first. A child that is still
+#                     working then is stopped ($HERDR_WATCH_STOP: interrupt = Esc,
+#                     then Ctrl+C (default); close = close the session; none = leave
+#                     it running) — one turn can spin for hours, and watching is not
+#                     stopping.
 #   -- ARGS...        ensure: native arguments for the agent (after --)
 #   -h, --help
 #
@@ -1317,6 +1321,13 @@ WATCH_KINDS="blocked stalled gone expired"
 WATCH_POLL=5
 WATCH_GRACE=${HERDR_WATCH_GRACE:-90s}
 WATCH_GONE_AFTER=3
+# How a watcher stops a child that is still working when its lifetime runs out.
+# The lifetime exists because a run can spin for hours inside one turn (a repeated
+# identical tool call), and pi has no ceiling of its own: watching is not stopping.
+# interrupt keeps the transcript readable for the boss; close throws it away.
+WATCH_STOP=${HERDR_WATCH_STOP:-interrupt}
+WATCH_STOP_POLL=1  # seconds between state checks while stopping
+WATCH_STOP_WAIT=5  # seconds to give a key before trying the next one
 
 # File-system safe form of a name or pane id (w23:p1 -> w23_p1).
 safe_name() {
@@ -1819,6 +1830,63 @@ watch_note() {
   notify_boss "$BOSS" "$NAME" "$kind" "$path"
 }
 
+# stop_child_at_expiry: stop a child that is still working when the watcher's
+# lifetime runs out, and print one sentence saying what was done (it goes into the
+# .expired note, so the boss reads the note and the stop together). An idle or
+# done child is left alone: its turn is already over.
+stop_child_at_expiry() {
+  local state waited
+  state=$(agent_state "$NAME")
+  if [[ "$state" != "working" ]]; then
+    printf '子は %s なので止めていません。' "$state"
+    return 0
+  fi
+  case "$WATCH_STOP" in
+    none)
+      printf '子はまだ working です。止めていません（HERDR_WATCH_STOP=none）。'
+      return 0
+      ;;
+    close)
+      if cmd_close >/dev/null 2>&1; then
+        printf '子はまだ working だったので、セッションごと閉じました。'
+      else
+        printf '子はまだ working です。閉じようとしましたが失敗しました（close %s）。' "$NAME"
+      fi
+      return 0
+      ;;
+  esac
+  # Esc ends the turn in pi / claude / codex and leaves the scrollback in place.
+  herdr agent send-keys "$NAME" esc >/dev/null 2>&1 || true
+  waited=0
+  while ((waited < WATCH_STOP_WAIT)); do
+    sleep "$WATCH_STOP_POLL" &
+    wait $! 2>/dev/null
+    waited=$((waited + WATCH_STOP_POLL))
+    state=$(agent_state "$NAME")
+    [[ "$state" == "working" ]] || break
+  done
+  if [[ "$state" != "working" ]]; then
+    printf '子はまだ working だったので、Esc でターンを止めました（いまは %s）。' "$state"
+    return 0
+  fi
+  # The TUI's own interrupt, for a run that did not take the Esc.
+  herdr agent send-keys "$NAME" ctrl+c >/dev/null 2>&1 || true
+  waited=0
+  while ((waited < WATCH_STOP_WAIT)); do
+    sleep "$WATCH_STOP_POLL" &
+    wait $! 2>/dev/null
+    waited=$((waited + WATCH_STOP_POLL))
+    state=$(agent_state "$NAME")
+    [[ "$state" == "working" ]] || break
+  done
+  if [[ "$state" != "working" ]]; then
+    printf '子はまだ working だったので、Ctrl+C で止めました（いまは %s）。' "$state"
+    return 0
+  fi
+  printf '子はまだ working です。Esc と Ctrl+C では止まりませんでした。'
+  return 0
+}
+
 release_watch_lock() {
   [[ -n "${WATCH_LOCK:-}" ]] || return 0
   [[ "$(cat "$WATCH_LOCK/pid" 2>/dev/null)" == "$$" ]] && rm -rf "$WATCH_LOCK"
@@ -1831,10 +1899,14 @@ release_watch_lock() {
 cmd_watch() {
   [[ -n "$NAME" ]] || die "watch needs a child name" 2
   [[ -n "$BOSS" ]] || die "watch needs --boss" 2
-  local wdir lock life_s grace_s deadline now json state idle_since="" blocked_noted=0 fails=0
+  local wdir lock life_s grace_s deadline now json state idle_since="" blocked_noted=0 fails=0 stopped
   # Checked here too: a watcher started by hand must not run with a broken clock.
   valid_watch_duration "$WATCH_TIMEOUT" || die "watch: invalid --watch-timeout: $WATCH_TIMEOUT" 2
   valid_watch_duration "$WATCH_GRACE" || die "watch: invalid HERDR_WATCH_GRACE: $WATCH_GRACE" 2
+  case "$WATCH_STOP" in
+    interrupt | close | none) ;;
+    *) die "watch: invalid HERDR_WATCH_STOP: $WATCH_STOP (interrupt|close|none)" 2 ;;
+  esac
   life_s=$(timeout_seconds "$WATCH_TIMEOUT") || exit 2
   grace_s=$(timeout_seconds "$WATCH_GRACE") || exit 2
   wdir="$(ensure_inbox "$BOSS")/.watch"
@@ -1867,7 +1939,9 @@ cmd_watch() {
     now=$(date +%s)
     if ((now >= deadline)); then
       echo "watch: lifetime ($WATCH_TIMEOUT) over without a report — giving up" >&2
-      watch_note expired "$NAME の監視が寿命（$WATCH_TIMEOUT）で切れました。報告はまだありません。子はまだ作業中かもしれません。様子を見て、必要なら同じ子に delegate し直してください（新しい watcher が付きます）。"
+      stopped=$(stop_child_at_expiry)
+      echo "watch: stop: $stopped" >&2
+      watch_note expired "$NAME の監視が寿命（$WATCH_TIMEOUT）で切れました。報告はまだありません。${stopped} 様子を見て、必要なら同じ子に delegate し直してください（新しい watcher が付きます）。"
       rm -f "$wdir/$(safe_name "$NAME").since"
       return 0
     fi
