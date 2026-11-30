@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# draft.sh — 対外文書の下書きを gemini に 1 回だけ投げる薄いラッパー。
+# draft.sh — 対外文書の下書きを gemini（Antigravity CLI）に 1 回だけ投げる薄いラッパー。
 #
 #   draft.sh --kind=pr|comment|commit|section|reply [--material FILE] [--out FILE]
 #   （どのオプションも `--opt VALUE` と `--opt=VALUE` の両方を受ける）
 #   cat notes.md | draft.sh --kind=commit
 #
-# 目的: `external-ask.sh --to pi -m google/gemini-3-flash-preview - <<'EOF' ... EOF` を毎回
+# 目的: `external-ask.sh --to agy -m gemini-3.8-flash-medium - <<'EOF' ... EOF` を毎回
 # 手で書かせない（heredoc・モデル名・空出力の検査をここに閉じる）。
 #
 #   stdout : 下書きの本文（そのまま貼れる）
-#   stderr : ANSWER_FILE=<path> / 文面: pi/google/gemini-3-flash-preview
+#   stderr : ANSWER_FILE=<path> / 文面: agy/gemini-3.8-flash-medium
 #   exit   : 0 = 書けた / 1 = 失敗（空出力・quota・timeout）/ 2 = 使い方
 #
 # 失敗しても別のモデルへ落ちない（下書きを別モデルが書いたことを記録できなく
@@ -19,7 +19,8 @@ set -uo pipefail
 
 PROG=$(basename "$0")
 CONSULT="${EXTERNAL_ASK:-$HOME/.claude/scripts/external-ask.sh}"
-MODEL_DEFAULT="google/gemini-3-flash-preview"
+TARGET=agy
+MODEL_DEFAULT="gemini-3.8-flash-medium"
 
 die() {
   echo "$PROG: $*" >&2
@@ -33,11 +34,11 @@ usage: draft.sh --kind KIND [--material FILE] [--out FILE] [--model MODEL]
   --kind KIND      pr | comment | commit | section | reply（必須）
   --material FILE  材料。省略すると標準入力から読む（空なら exit 2）
   --out FILE       下書きの置き場所（既定: $TMPDIR/draft-KIND-<日時>.md）
-  --model MODEL    既定 google/gemini-3-flash-preview
+  --model MODEL    既定 gemini-3.8-flash-medium（agy models の id）
 
   どのオプションも `--opt VALUE` と `--opt=VALUE` の両方を受ける。
 
-  stdout に本文、stderr に ANSWER_FILE と「文面: pi/<model>」を出す。
+  stdout に本文、stderr に ANSWER_FILE と「文面: agy/<model>」を出す。
 EOF
 }
 
@@ -65,7 +66,7 @@ done
 
 [[ -n "$kind" ]] || die "--kind is required（pr|comment|commit|section|reply）"
 [[ -x "$CONSULT" ]] || die "external-ask.sh not found: $CONSULT"
-command -v pi >/dev/null 2>&1 || die "pi is not installed（gemini は pi 経由で走る）"
+command -v agy >/dev/null 2>&1 || die "agy is not installed（gemini は Antigravity CLI で走る）"
 
 case "$kind" in
   pr) what="PR / MR の本文（見出しは ## を使い、「何をしたか / 確かめたこと / 影響・注意」の順）" ;;
@@ -118,7 +119,7 @@ fi
 mkdir -p "$(dirname "$out")" 2>/dev/null
 
 err="$tmpdir/external-ask.err"
-if ! "$CONSULT" --to pi -m "$model" - < "$tmpdir/prompt.md" > "$out" 2> "$err"; then
+if ! "$CONSULT" --to "$TARGET" -m "$model" - < "$tmpdir/prompt.md" > "$out" 2> "$err"; then
   echo "$PROG: gemini が書けなかった（下書きは作っていない）。材料かネットワークを確かめる" >&2
   sed 's/^/  /' "$err" >&2
   echo "$PROG: 下書きフェーズは飛ばす。呼び出し元が自分で書き、利用AI: に自分のモデルを書く" >&2
@@ -131,5 +132,5 @@ if [[ ! -s "$out" ]]; then
 fi
 
 echo "ANSWER_FILE=$out" >&2
-echo "文面: pi/$model" >&2
+echo "文面: $TARGET/$model" >&2
 cat "$out"

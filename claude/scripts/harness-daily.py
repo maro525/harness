@@ -83,7 +83,7 @@ EDIT_TOOLS = {'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'edit', 'write', 'ap
 # 下書きはコマンド文字列では数えない（heredoc の中の用例と、実際の実行が同じ形に見える）。
 # `draft.sh` が書いたファイル（`$TMPDIR/draft-<kind>-<YYYYmmdd-HHMMSS>.md`）を実行の証拠にする。
 DRAFT_KINDS = ('pr', 'comment', 'commit', 'section', 'reply')
-RESEARCH_OPS = [(re.compile(r'(?:consult|external-ask)\.sh[^\n]*--to\s+pi'), 'gemini 研究')]
+RESEARCH_OPS = [(re.compile(r'(?:consult|external-ask)\.sh[^\n]*--to\s+(?:agy|pi)'), 'gemini 研究')]
 OUTWARD_OPS = [
     (re.compile(r'^\[mcp__\w+__save_comment\]'), 'Linear コメント'),
     (re.compile(r'^\[mcp__\w+__(save_issue|create_issue)\]'), 'Linear issue'),

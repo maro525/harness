@@ -53,8 +53,8 @@ PM の技術の脳。**質問と設計相談には自分で答える**（コー�
 ~/.claude/scripts/herdr-agent.sh worker child-a --kind claude --repo ~/src/nanco-next -- --model sonnet --permission-mode auto
 # 隔離したいときは場所を指定する
 ~/.claude/scripts/herdr-agent.sh ensure child-a --kind claude --topology worktree --branch feature/child-a --repo ~/src/nanco-next
-# 文章作成・推敲・動画/画像の分析は pi + preset（google/gemini-3-flash-preview）
-~/.claude/scripts/herdr-agent.sh ensure child-b --kind pi --preset writing
+# 文章作成・推敲・動画/画像の分析は gemini（agy + preset。gemini-3.8-flash-medium）
+~/.claude/scripts/herdr-agent.sh ensure child-b --kind agy --preset writing
 ```
 
 - `worker` は配置だけを決める（名前は自分で付ける）。stderr の `TOPOLOGY=tab|worktree` と `REPO=` を見れば、どこで動くか分かる。`--plan` で先に見られる
