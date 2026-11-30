@@ -57,7 +57,9 @@
 # Herdr server (only the notification is lost).
 #
 # Options:
-#   --kind KIND       agent kind recognized by herdr (claude | pi | codex | ...)
+#   --kind KIND       agent kind recognized by herdr (claude | pi | agy | codex | ...)
+#                     gemini work goes to agy (the Antigravity CLI); pi is for the
+#                     ollama-cloud models.
 #   --repo DIR        repository to run in (default: $PWD)
 #                     Outside Herdr (no HERDR_WORKSPACE_ID) a tab has no workspace
 #                     to attach to, so a new workspace is created instead.
@@ -104,8 +106,10 @@
 #   --kind K          report: report (default) | question
 #   --no-watch        delegate: do not start the watcher
 #   --no-wait         ask: hand the request over and return (fan-out; poll yourself)
-#   --preset NAME     pi: writing | video — starts the session on google/gemini-3-flash-preview
-#                     (prose and image/video work). A --model after `--` wins.
+#   --preset NAME     writing | video — start the session on gemini for prose and
+#                     image/video work: --kind agy puts it on gemini-3.8-flash-medium,
+#                     --kind pi on google/gemini-3-flash-preview. A --model after
+#                     `--` wins.
 #   --watch-timeout T delegate / watch: watcher lifetime (default: $HERDR_WATCH_TIMEOUT or 2h).
 #                     The watcher reports a child idle without a report after
 #                     $HERDR_WATCH_GRACE (default 90s), and leaves an .expired note
@@ -129,6 +133,10 @@
 set -uo pipefail
 
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/harness/herdr-agents"
+# How long `herdr agent start` may wait for the TUI to accept input. Herdr's own
+# default is 30s, and codex boots its MCP servers (npx / uvx) before it is ready:
+# with several agents starting at once that took longer than 30s.
+START_TIMEOUT_MS="${HERDR_AGENT_START_TIMEOUT_MS:-120000}"
 # One file per worktree this script created, so a later cleanup can tell which
 # session made it (a worktree has no other owner marker).
 WORKTREE_REGISTRY="${XDG_CACHE_HOME:-$HOME/.cache}/harness/herdr-worktrees"
@@ -271,7 +279,8 @@ set_record_field() {
 agent_model_label() {
   local kind=$1 i=0
   local -a a=(${NATIVE_ARGS[@]+"${NATIVE_ARGS[@]}"})
-  if [[ "$kind" == "pi" ]]; then
+  # pi, agy and codex take -m / --model; an explicit one is the truth.
+  if [[ "$kind" == "pi" || "$kind" == "agy" || "$kind" == "codex" ]]; then
     while (( i < ${#a[@]} )); do
       case "${a[i]}" in
         --model) printf '%s' "${a[i + 1]:-default}"; return 0 ;;
@@ -280,19 +289,19 @@ agent_model_label() {
       esac
       i=$((i + 1))
     done
-    printf 'pi default'
+    printf '%s default' "$kind"
     return 0
   fi
   case "$kind" in
     claude) printf '%s' "${CLAUDE_MODEL:-${ANTHROPIC_MODEL:-claude default}}" ;;
-    codex) printf 'codex default' ;;
     *) printf '-' ;;
   esac
 }
 
 # A preset names the intent, not a model id, so a caller (Cursor, or claude via
-# this script) does not have to know pi's provider/model strings. --model after
-# `--` still wins.
+# this script) does not have to know the provider/model strings. gemini now runs
+# on the Antigravity CLI (--kind agy); pi keeps its own gemini id for callers that
+# still start a pi session for prose. --model after `--` still wins.
 if [[ -n "$PRESET" ]]; then
   has_model=0
   for arg in ${NATIVE_ARGS[@]+"${NATIVE_ARGS[@]}"}; do
@@ -300,10 +309,11 @@ if [[ -n "$PRESET" ]]; then
   done
   case "$PRESET" in
     writing|video)
-      if [[ "${KIND:-}" != "pi" ]]; then
-        die "--preset $PRESET is defined for --kind pi (claude/codex have their own defaults)" 2
-      fi
-      (( has_model )) || NATIVE_ARGS+=(--model google/gemini-3-flash-preview)
+      case "${KIND:-}" in
+        agy) (( has_model )) || NATIVE_ARGS+=(--model gemini-3.8-flash-medium) ;;
+        pi) (( has_model )) || NATIVE_ARGS+=(--model google/gemini-3-flash-preview) ;;
+        *) die "--preset $PRESET is defined for --kind agy (gemini) or --kind pi (claude/codex have their own defaults)" 2 ;;
+      esac
       ;;
     *) die "unknown --preset '$PRESET' (writing | video)" 2 ;;
   esac
@@ -539,7 +549,7 @@ cmd_ensure() {
       workspace_owned:$ws_owned, topology:$topology, kind:$kind, repo:$repo,
       created:$created, owner:$owner, owner_pane:$owner_pane}' >"$state"
 
-  herdr agent start "$NAME" --kind "$KIND" --pane "$pane" -- "${NATIVE_ARGS[@]}" >&2 ||
+  herdr agent start "$NAME" --kind "$KIND" --pane "$pane" --timeout "$START_TIMEOUT_MS" -- "${NATIVE_ARGS[@]}" >&2 ||
     die "could not start $KIND in $pane — $NAME is recorded, so \`herdr-agent.sh close $NAME\` cleans it up"
   pane_stable "$NAME"
 
@@ -1061,17 +1071,24 @@ cmd_ask() {
     echo "SENT=$NAME" >&2
     exit 0
   fi
-  out=$(herdr agent prompt "$NAME" "$pointer" 2>&1)
+  # --wait --until working returns once the turn has started, and
+  # agent_prompt_stalled when nothing started within 5s (a fresh TUI swallowed
+  # the Enter). Knowing which matters below: idle/done after a started turn means
+  # the turn is over, not that the prompt was lost.
+  local started=0 kind
+  kind=$(state_field "$(state_file "$NAME")" kind)
+  out=$(herdr agent prompt "$NAME" "$pointer" --wait --until working --until blocked --timeout 15000 2>&1)
   rc=$?
   set -e
-  if ((rc != 0)); then
+  if ((rc == 0)); then
+    started=1
+  else
     echo "herdr-agent: submission returned $(jq -r '.error.code // "error"' <<<"$out" 2>/dev/null || echo error) — polling anyway" >&2
   fi
 
   # Poll: answer file first (stable size), otherwise wait for the agent to
-  # settle and use the pane tail. A fresh TUI can swallow the submit Enter, so
-  # resubmit when the agent stays idle without producing anything.
-  local waited=0 resends=0 resend_at=8 size_prev="" size_now state_now
+  # settle and use the pane tail. Resubmit only while no turn has started.
+  local waited=0 resends=0 resend_at=8 settled_at=-1 size_prev="" size_now state_now
   while :; do
     if [[ -n "$ANSWER_FILE" && -s "$ANSWER_FILE" ]]; then
       size_now=$(wc -c <"$ANSWER_FILE" 2>/dev/null || echo 0)
@@ -1082,19 +1099,35 @@ cmd_ask() {
     fi
 
     state_now=$(agent_state "$NAME")
-    if [[ "$state_now" == "idle" || "$state_now" == "done" ]] && ((waited >= 4)); then
+    [[ "$state_now" == "working" || "$state_now" == "blocked" ]] && started=1
+    if ((started)) && [[ "$state_now" == "idle" || "$state_now" == "done" ]] && ((waited >= 4)); then
       if [[ -z "$ANSWER_FILE" || -s "$ANSWER_FILE" ]]; then break; fi
+      # The turn ended without the file (a read-only sandbox cannot write it):
+      # give a late write a few seconds, then take the answer from the pane.
+      ((settled_at < 0)) && settled_at=$waited
+      ((waited - settled_at >= 10)) && break
+    else
+      settled_at=-1
     fi
+    # The agent left its pane (it quit, or codex detached): nothing more comes.
+    [[ "$state_now" == "unknown" ]] && ! herdr agent get "$NAME" >/dev/null 2>&1 && break
 
     ((waited >= timeout_s)) && break
 
-    if ((waited >= resend_at && resends < 3)); then
+    if ((!started && waited >= resend_at && resends < 3)); then
       if [[ "$state_now" == "idle" || "$state_now" == "done" ]]; then
-        herdr agent send-keys "$NAME" ctrl+c >/dev/null 2>&1 || true
-        sleep 1
-        set +e
-        out=$(herdr agent prompt "$NAME" "$pointer" 2>&1)
-        set -e
+        # codex 0.172+ treats ctrl+c as "disconnect": the TUI exits and the
+        # turn keeps running in the background, so the pane loses the agent.
+        # Press Enter instead: it sends a pointer that sits unsent.
+        if [[ "$kind" == "codex" ]]; then
+          herdr agent send-keys "$NAME" enter >/dev/null 2>&1 || true
+        else
+          herdr agent send-keys "$NAME" ctrl+c >/dev/null 2>&1 || true
+          sleep 1
+          set +e
+          herdr agent prompt "$NAME" "$pointer" >/dev/null 2>&1
+          set -e
+        fi
         resends=$((resends + 1))
         resend_at=$((waited + 20))
         echo "herdr-agent: nothing started a turn ($state_now) — resubmitted ($resends)" >&2
@@ -1116,8 +1149,13 @@ cmd_ask() {
 
   local tail_text
   tail_text=$(herdr agent read "$NAME" --source recent-unwrapped --lines "$LINES" 2>/dev/null || true)
-  printf '%s\n' "$tail_text"
   [[ -n "$tail_text" ]] || die "no output from $NAME" 1
+  if [[ -n "$ANSWER_FILE" ]]; then
+    # The caller reads the answer file, so put what the agent said there.
+    printf '%s\n' "$tail_text" >"$ANSWER_FILE"
+    echo "herdr-agent: $NAME did not write the answer file — saved the pane tail to $ANSWER_FILE" >&2
+  fi
+  printf '%s\n' "$tail_text"
 }
 
 # Stop the agent in its recorded pane and start a new one there: a fresh
@@ -1167,7 +1205,7 @@ cmd_restart() {
   fi
 
   # The pane must be at a shell prompt again; the agent start below validates it.
-  herdr agent start "$NAME" --kind "${kind:-pi}" --pane "$pane" -- "${NATIVE_ARGS[@]}" >&2 ||
+  herdr agent start "$NAME" --kind "${kind:-pi}" --pane "$pane" --timeout "$START_TIMEOUT_MS" -- "${NATIVE_ARGS[@]}" >&2 ||
     die "could not start ${kind:-pi} in $pane (is the shell prompt back?)"
   pane_stable "$NAME"
 
