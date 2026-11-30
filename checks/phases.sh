@@ -142,6 +142,15 @@ for prompt in "$HARNESS"/pi/prompts/*.md; do
   esac
 done
 
+# The extension list is explicit (sync-pi.sh names every file it owns), so a
+# renamed or deleted file shows up here instead of at distribution time.
+ext_array=$(awk '/^PI_EXTENSIONS=\(/ { f = 1; next } f && /^\)/ { exit } f { gsub(/^[[:space:]]+/, ""); print }' \
+  "$(readonly_path sync-pi.sh)" 2>/dev/null)
+while IFS= read -r ext; do
+  [[ -n $ext ]] || continue
+  [[ -f $(readonly_path "pi/$ext") ]] || ng "sync-pi.sh が配布する pi/$ext が無い"
+done <<<"$ext_array"
+
 # --- 7b: pi prompt wrapper ---------------------------------------------------
 pi_prompt="pi/prompts/orchestrate.md"
 if [[ ! -f $(readonly_path "$pi_prompt") ]]; then

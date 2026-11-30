@@ -1,13 +1,17 @@
 #!/bin/bash
-# Sync the pi prompt templates between ~/.pi/agent/prompts and this repository.
+# Sync the pi prompt templates and extensions between ~/.pi/agent and this
+# repository.
 #
 #   ~/.pi/agent/prompts/{orchestrate,pm-mode}.md  <->  pi/prompts/
+#   ~/.pi/agent/extensions/loop-guard/*.ts        <->  pi/extensions/loop-guard/
 #
 # ~/.pi/agent also holds pi's own configuration (AGENTS.md, settings.json,
-# extensions/, skills/, sessions/), so this script names every file it owns and
-# never walks the directory. The orchestrate prompt is a thin wrapper around
-# ~/.agents/skills/orchestrate/SKILL.md, which sync-agents.sh distributes; the
-# phase dispatch lives in ~/.claude/scripts/phase-run.sh (sync-claude.sh).
+# skills/, sessions/, the herdr integration and moshi's hooks), so this script
+# names every file it owns and never walks the directory. The orchestrate prompt
+# is a thin wrapper around ~/.agents/skills/orchestrate/SKILL.md, which
+# sync-agents.sh distributes; the phase dispatch lives in
+# ~/.claude/scripts/phase-run.sh (sync-claude.sh). loop-guard stops a session
+# that spins on one repeated tool call (see pi/README.md).
 #
 # After the sync it only WARNS about missing prerequisites and permissions. pi
 # denies unapproved bash commands without a TTY, so an incomplete allowlist
@@ -16,10 +20,17 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SOURCE="$HOME/.pi/agent/prompts"
-DEST="$SCRIPT_DIR/pi/prompts"
+SOURCE="$HOME/.pi/agent"
+DEST="$SCRIPT_DIR/pi"
 
 PI_PROMPTS=(orchestrate.md pm-mode.md)
+# Distribution paths under ~/.pi/agent (PI_PROMPTS are bare names: checks/phases.sh
+# matches those against pi/prompts/*.md).
+PI_EXTENSIONS=(
+  extensions/loop-guard/index.ts
+  extensions/loop-guard/loop.ts
+)
+PI_FILES=("${PI_PROMPTS[@]/#/prompts/}" "${PI_EXTENSIONS[@]}")
 
 AGENT_SKILLS=(startproject team-implement team-review deploy orchestrate pm-mode)
 AGENT_SKILLS_DIR="$HOME/.agents/skills"
@@ -34,12 +45,12 @@ source "$SCRIPT_DIR/lib/sync-common.sh"
 # default (--to-repo reverses it).
 SYNC_COMMON_DEFAULT_DIRECTION=repo-to-home
 sync_common::parse_args "$(basename "$0")" \
-  "Sync ~/.pi/agent/prompts/{${PI_PROMPTS[*]// /,}} with this repository." "$@"
+  "Sync ~/.pi/agent/{${PI_FILES[*]// /,}} with this repository." "$@"
 sync_common::show_header "$(basename "$0")"
 
 # --- 1. HOME <-> repo (only the files this script owns) ----------------------
-mkdir -p "$SOURCE" "$DEST"
-for name in "${PI_PROMPTS[@]}"; do
+for name in "${PI_FILES[@]}"; do
+  mkdir -p "$(dirname "$SOURCE/$name")" "$(dirname "$DEST/$name")"
   sync_common::sync_file "$SOURCE/$name" "$DEST/$name" "$name" || true
 done
 
