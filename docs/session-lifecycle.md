@@ -119,7 +119,7 @@ manager は子の完了を待たない。子 → manager の報告は **inbox �
 |---|---|---|
 | 報告 / 質問 | 子が `report <boss> <file\|-> --from <child>` を実行したとき（tmp に書いてから `ln`（使えなければ `mv -n`）で置く。既存の名前は上書きせず `-2`, `-3` … を付ける。先頭に `from / to / at / kind`） | `inbox <boss> read` → `inbox <boss> ack` で `done/` へ（`read` が表示した分だけ。1 件なら `ack <file>`）→ `inbox <boss> clear` で削除 |
 | watcher の注記 | 子が報告しないまま blocked（1 回）/ idle・done が猶予（`HERDR_WATCH_GRACE`、既定 90s）続いた / 3 回続けて見つからない / 寿命が切れた（`.expired`） | 報告と同じ（`read` → `ack` → `clear`） |
-| watcher（プロセス） | `delegate` が子への送信に成功したあと、委任ごとに 1 本、`setsid` で切り離して起こす（`--no-watch` で起こさない） | 報告を見つけた / stalled・gone を通知した / 寿命（`--watch-timeout`、既定 2h）が尽きた（`.expired` を通知）/ 同じ子への再委任が成功した。終了時に自分のロックを消す |
+| watcher（プロセス） | `delegate` が子への送信に成功したあと、委任ごとに 1 本、`setsid` で切り離して起こす（`--no-watch` で起こさない） | 報告を見つけた / stalled・gone を通知した / 寿命（`--watch-timeout`、既定 2h）が尽きた（`.expired` を通知し、子がまだ working なら止める）/ 同じ子への再委任が成功した。終了時に自分のロックを消す |
 | 依頼ファイル | `delegate` が委任ごとに `$TMPDIR/harness-agent/<child>-<ts>-<乱数>/request.md` を作る（ディレクトリ 700・ファイル 600。`ask` は従来どおり `<name>.request.md` を上書き） | 自動では消さない（`$TMPDIR` の掃除に任せる） |
 | `.watch/` のロック・ログ | watcher の起動時 | watcher の終了時（ロック）。プロセスが死んで残ったものとログは `clear` が消す |
 
@@ -127,6 +127,11 @@ manager は子の完了を待たない。子 → manager の報告は **inbox �
 - `clear` は**未読を消さない**。読まずに捨てたいときは `read` してから `ack`（または `ack <file>`）し、`clear`
 - 同じ子への再委任は、送信が成功した時点で前の watcher を止めて置き換える。送信に失敗した（子が blocked など、exit 1）ときは前の watcher と委任時刻をそのまま残す
 - 通知の 1 行と inbox のヘッダからは改行・制御文字を除く（子の名前や boss 名に混ざってもmanager の入力欄に複数行が入らない）
+- **寿命が切れたときは、見張りをやめるだけでなく子を止める。** 1 ターンの中で何時間も回り続けることがある（2026-11-27 の pi は同じ `grep` を 5,500 回以上・6 時間 14 分繰り返し、止めたのは Gemini 側のエラーだった）。`.expired` の注記には何をしたかが入る。止め方は `HERDR_WATCH_STOP` で選ぶ
+  - `interrupt`（既定）: まだ `working` なら Esc を送り、5 秒たっても `working` なら Ctrl+C。ターンだけを止めるので、スクロールバックと記録は boss がそのまま読める（子は `idle` になり、pane は開いたまま）
+  - `close`: セッションごと閉じる（worktree も `close` の規則どおりに片付く）
+  - `none`: 止めない（以前の挙動。長く走るのが分かっている委任向け）
+  - 1 段目の防波堤は pi 側の `loop-guard`（`pi/extensions/loop-guard`、`sync-pi.sh` で配布）。同じツール呼び出しを直近 10 回中 5 回繰り返すか、300 ターンを超えたら、その場でターンを中断する。Herdr は pi の外側なので、この 2 段構えになる
 
 タスク終了時（manager）:
 
