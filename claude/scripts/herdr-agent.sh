@@ -107,9 +107,9 @@
 #   --no-watch        delegate: do not start the watcher
 #   --no-wait         ask: hand the request over and return (fan-out; poll yourself)
 #   --preset NAME     writing | video — start the session on gemini for prose and
-#                     image/video work: --kind agy puts it on gemini-3.8-flash-medium,
-#                     --kind pi on google/gemini-3-flash-preview. A --model after
-#                     `--` wins.
+#                     image/video work: --kind agy is gemini (its own default model: the
+#                     ids rotate, see `agy models`), --kind pi pins
+#                     google/gemini-3-flash-preview. A --model after `--` wins.
 #   --watch-timeout T delegate / watch: watcher lifetime (default: $HERDR_WATCH_TIMEOUT or 2h).
 #                     The watcher reports a child idle without a report after
 #                     $HERDR_WATCH_GRACE (default 90s), and leaves an .expired note
@@ -310,7 +310,7 @@ if [[ -n "$PRESET" ]]; then
   case "$PRESET" in
     writing|video)
       case "${KIND:-}" in
-        agy) (( has_model )) || NATIVE_ARGS+=(--model gemini-3.8-flash-medium) ;;
+        agy) : ;; # agy は自分の既定モデル（settings.json の model）。固定するなら -- --model <id>
         pi) (( has_model )) || NATIVE_ARGS+=(--model google/gemini-3-flash-preview) ;;
         *) die "--preset $PRESET is defined for --kind agy (gemini) or --kind pi (claude/codex have their own defaults)" 2 ;;
       esac

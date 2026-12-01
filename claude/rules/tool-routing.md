@@ -64,7 +64,7 @@
 まず gemini に聞く（材料がまだ無くてもよい）:
 
 ```bash
-~/.claude/scripts/external-ask.sh --to agy -m gemini-3.8-flash-medium - <<'EOF'
+~/.claude/scripts/external-ask.sh --to agy - <<'EOF'
 {リサーチ質問}
 EOF
 ```
@@ -75,9 +75,9 @@ EOF
 - **pi**: `web_fetch` / `web_search` ツール
 - 取った材料は、添えて gemini にもう一度聞いてよい（gemini は同期）
 - `agy` は print モードでも**ツールを持てる**（`pi -p --no-tools` に相当するフラグが無い。作業ディレクトリとコマンドを触れる）。`external-ask.sh` は一時ディレクトリで走らせて、書き散らかしが呼び出し元のリポジトリに落ちないようにしている。だから回答にファイル編集を混ぜない依頼にする
-- モデルは `agy models` で選ぶ（`gemini-3.8-flash-medium` / `gemini-4-neon-high` など）。省略すると `agy` の既定に従う
+- モデルは省略すると `agy` の既定（`~/.gemini/antigravity-cli/settings.json` の `model`）に従う。固定したいときだけ `-m <agy models の id>` を付ける。**id は入れ替わる**: 2026-12-01 の間に `gemini-3.8-flash-*` が一覧から消え、`-m` を固定していた呼び出しは全部落ちた。固定するなら `agy models` で先に確かめる
 - **gemini が 429 / 認証エラー / 無出力で落ちても、別のモデルに切り替えない。** 理由を書いて自分の知識で進む（`外部リサーチ不可: {理由}`）
-- 記録は `利用AI:` に使った方を書く（例: `利用AI: agy/gemini-3.8-flash-medium`。一次情報も取ったなら `+ claude/opus (firecrawl)`）
+- 記録は `利用AI:` に使った方を書く（例: `利用AI: agy/<AI_MODEL の値>`。`-m` を省くと `agy/default`。一次情報も取ったなら `+ claude/opus (firecrawl)`）
 
 ### external-review（独立レビュー・設計相談）
 
@@ -144,7 +144,7 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 
 サブエージェントは使わず、メインセッションで進める。
 
-1. **まず gemini に聞く**: `~/.claude/scripts/external-ask.sh --to agy -m gemini-3.8-flash-medium -` を Bash で実行し、出力を `~/.local/share/harness/tasks/{repo}/research/{topic}-gemini.md` に落とす（`{repo}` の求め方は「調べものの記録の置き場所」。stderr の `AI_MODEL` を `利用AI:` として記録する）
+1. **まず gemini に聞く**: `~/.claude/scripts/external-ask.sh --to agy -` を Bash で実行し、出力を `~/.local/share/harness/tasks/{repo}/research/{topic}-gemini.md` に落とす（`{repo}` の求め方は「調べものの記録の置き場所」。stderr の `AI_MODEL` を `利用AI:` として記録する）
 2. **インターネットの一次情報が要るときだけ**: `firecrawl_search` → 公式ドキュメント／リリースノートを `firecrawl_scrape`（pi は web fetch）。主張ごとに出典 URL を控え、`{topic}-sources.md` に置く
 3. 両方あるときは突き合わせて統合する（食い違いは一次情報を優先）。gemini が落ちたら一次情報だけで進み、理由を残す
 
@@ -223,7 +223,7 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 - kind は `pr` / `comment` / `commit` / `section` / `reply`。stdout が本文、stderr に `ANSWER_FILE=` と `文面: agy/<model>`
 - **作成・投稿は自分（メインセッション）が行う。** 下書きモデルには MCP を渡さない。`agy` はツールを持てるので、`draft.sh` は一時ディレクトリで走らせ（呼び出し元のリポジトリを触らせない）、返ってきた文面は自分で確かめてから使う
 - 帰ってきた文面を**確かめてから**使う（事実・数値・固有名詞は自分で照合する）
-- 依頼したら記録に「文面: agy/gemini-3.8-flash-medium」を添える（`利用AI:` / `### RESULT` / PR 本文）
+- 依頼したら記録に「文面: agy/<model>」を添える（`利用AI:` / `### RESULT` / PR 本文）
 - **往復は 1〜4 分**（実測 66〜232 秒）。1 行の要約・ラベル・定型文は自分で書く（往復のほうが高い）
 - 失敗したら `draft.sh` は exit 1 で止まる。下書きフェーズを飛ばして自分で書く
 - 使わなかったときは理由を 1 行残す（例: 「件名だけなので自分で書いた」）

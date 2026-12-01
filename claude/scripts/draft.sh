@@ -5,11 +5,11 @@
 #   （どのオプションも `--opt VALUE` と `--opt=VALUE` の両方を受ける）
 #   cat notes.md | draft.sh --kind=commit
 #
-# 目的: `external-ask.sh --to agy -m gemini-3.8-flash-medium - <<'EOF' ... EOF` を毎回
-# 手で書かせない（heredoc・モデル名・空出力の検査をここに閉じる）。
+# 目的: `external-ask.sh --to agy - <<'EOF' ... EOF` を毎回
+# 手で書かせない（heredoc・空出力の検査をここに閉じる）。
 #
 #   stdout : 下書きの本文（そのまま貼れる）
-#   stderr : ANSWER_FILE=<path> / 文面: agy/gemini-3.8-flash-medium
+#   stderr : ANSWER_FILE=<path> / 文面: agy/<model|default>
 #   exit   : 0 = 書けた / 1 = 失敗（空出力・quota・timeout）/ 2 = 使い方
 #
 # 失敗しても別のモデルへ落ちない（下書きを別モデルが書いたことを記録できなく
@@ -20,7 +20,9 @@ set -uo pipefail
 PROG=$(basename "$0")
 CONSULT="${EXTERNAL_ASK:-$HOME/.claude/scripts/external-ask.sh}"
 TARGET=agy
-MODEL_DEFAULT="gemini-3.8-flash-medium"
+# agy のモデル id は入れ替わる（2026-12-01 に `gemini-3.8-flash-*` が消えた）。
+# 固定せず agy の既定（`~/.gemini/antigravity-cli/settings.json` の `model`）に従う。
+MODEL_DEFAULT=""
 
 die() {
   echo "$PROG: $*" >&2
@@ -34,7 +36,7 @@ usage: draft.sh --kind KIND [--material FILE] [--out FILE] [--model MODEL]
   --kind KIND      pr | comment | commit | section | reply（必須）
   --material FILE  材料。省略すると標準入力から読む（空なら exit 2）
   --out FILE       下書きの置き場所（既定: $TMPDIR/draft-KIND-<日時>.md）
-  --model MODEL    既定 gemini-3.8-flash-medium（agy models の id）
+  --model MODEL    省略すると agy の既定（モデル id は agy models で確認）
 
   どのオプションも `--opt VALUE` と `--opt=VALUE` の両方を受ける。
 
@@ -119,7 +121,9 @@ fi
 mkdir -p "$(dirname "$out")" 2>/dev/null
 
 err="$tmpdir/external-ask.err"
-if ! "$CONSULT" --to "$TARGET" -m "$model" - < "$tmpdir/prompt.md" > "$out" 2> "$err"; then
+ask=("$CONSULT" --to "$TARGET")
+[[ -n "$model" ]] && ask+=(-m "$model")
+if ! "${ask[@]}" - < "$tmpdir/prompt.md" > "$out" 2> "$err"; then
   echo "$PROG: gemini が書けなかった（下書きは作っていない）。材料かネットワークを確かめる" >&2
   sed 's/^/  /' "$err" >&2
   echo "$PROG: 下書きフェーズは飛ばす。呼び出し元が自分で書き、利用AI: に自分のモデルを書く" >&2
@@ -132,5 +136,5 @@ if [[ ! -s "$out" ]]; then
 fi
 
 echo "ANSWER_FILE=$out" >&2
-echo "文面: $TARGET/$model" >&2
+echo "文面: $TARGET/${model:-default}" >&2
 cat "$out"

@@ -53,7 +53,7 @@ PM の技術の脳。**質問と設計相談には自分で答える**（コー�
 ~/.claude/scripts/herdr-agent.sh worker child-a --kind claude --repo ~/src/nanco-next -- --model sonnet --permission-mode auto
 # 隔離したいときは場所を指定する
 ~/.claude/scripts/herdr-agent.sh ensure child-a --kind claude --topology worktree --branch feature/child-a --repo ~/src/nanco-next
-# 文章作成・推敲・動画/画像の分析は gemini（agy + preset。gemini-3.8-flash-medium）
+# 文章作成・推敲・動画/画像の分析は gemini（agy + preset。モデルは agy の既定）
 ~/.claude/scripts/herdr-agent.sh ensure child-b --kind agy --preset writing
 ```
 

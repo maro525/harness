@@ -7,13 +7,15 @@
 # follow up, a design discussion), use the external-review skill instead.
 #
 #   external-ask.sh --to agy|pi|codex [-m MODEL] [-t TIMEOUT] [-o FILE] <prompt-file> | -
-#   echo "question" | external-ask.sh --to agy -m gemini-3.8-flash-medium -
+#   echo "question" | external-ask.sh --to agy -
 #
 # agy is the Antigravity CLI, and the target for a gemini answer (research and
-# drafts). `agy models` lists the ids (gemini-3.8-flash-medium, gemini-4-neon-high,
-# ...). Its print mode is agentic — it has no --no-tools and may run commands or
-# write files — so it runs in a scratch directory: a stray write lands there, not
-# in the caller's tree. Without this, `-p` inherits whatever the cwd contains.
+# drafts). `agy models` lists the ids, and they rotate: gemini-3.8-flash-*
+# disappeared during 2026-12-01. Without -m the answer comes from agy's own
+# default (settings.json `model`), which survives a rotation.
+# Its print mode is agentic — no --no-tools, it may run commands or write files —
+# so it runs in a scratch directory: a stray write lands there, not in the
+# caller's tree. Without this, `-p` inherits whatever the cwd contains.
 #
 # Why the flags for pi: a draft or a research answer does not need the caller's
 # AGENTS.md, skills, MCP servers or tools. Loading them made the same request
