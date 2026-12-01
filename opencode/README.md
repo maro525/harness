@@ -67,7 +67,7 @@ Claude Code 版と完全に一致しない点:
 
 ## 外部モデルの使い分け（Claude 版）
 
-Claude 版のリサーチは **gemini（`external-ask.sh --to agy -m gemini-3.8-flash-medium`。gemini は Antigravity CLI、`agy`）が先**、インターネット情報が要るときだけ firecrawl で出典を取る。設計相談・セカンドオピニオンは `external-review` で別ファミリのモデルを 1 つ名指しして聞き、連鎖は使わない（失敗しても別モデルに切り替えない）。詳細は `../claude/rules/tool-routing.md`「External Research」/「external-review（独立レビュー）」。
+Claude 版のリサーチは **gemini（`external-ask.sh --to agy`。gemini は Antigravity CLI、`agy`）が先**、インターネット情報が要るときだけ firecrawl で出典を取る。設計相談・セカンドオピニオンは `external-review` で別ファミリのモデルを 1 つ名指しして聞き、連鎖は使わない（失敗しても別モデルに切り替えない）。詳細は `../claude/rules/tool-routing.md`「External Research」/「external-review（独立レビュー）」。
 
 ### v1 と v2 の CLI 差分
 

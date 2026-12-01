@@ -457,7 +457,7 @@ def route_prompt(prompt: str) -> dict | None:
                     f"[Agent Routing] Detected '{trigger}' - run external "
                     "research directly in the main session (no subagents): ask "
                     "gemini first with "
-                    "`~/.claude/scripts/external-ask.sh --to agy -m gemini-3.8-flash-medium -` "
+                    "`~/.claude/scripts/external-ask.sh --to agy -` "
                     "for implementation know-how, and pull sourced facts with the "
                     "firecrawl MCP (firecrawl_search / firecrawl_scrape) only when "
                     "the question needs internet information. "

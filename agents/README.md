@@ -71,11 +71,11 @@ orchestrate のフェーズ指定モードは探索に頼らず、プロンプ�
 | PM の manager を用意する（1 セッション 1 つ。名前も場所もスクリプトが決める） | `herdr-agent.sh manager`（常に `~/src`。別セッションが先に居れば `manager-<repo>-<suffix>`） | `ensure manager-<repo>` を自分で組み立てる（同じリポジトリの別セッションと共有してしまう） |
 | 実作業の子を対象リポジトリで起こす | `herdr-agent.sh worker <name> --kind K --repo <repo>`（checkout が空いていれば tab、作業中の子が居れば worktree） | `ensure --topology tab` を自分で選ぶ（2 体が同じ checkout を触る） |
 | セッションを立てて何かをさせる（すべて Herdr 経由） | **Herdr 経由**: `herdr-agent.sh ensure` / `external-review` / `orchestrate-parallel.sh` | **`tmux` / `screen` / `nohup` / `claude --bg` で立てる**（記録が残らず、片付けの対象外になる） |
-| 外部リサーチ（Web・別モデルの解釈） | 自分（firecrawl / `curl`）＋ **gemini**（`external-ask.sh --to agy -m gemini-3.8-flash-medium`） | 外部モデルだけに任せる（自分で調べない） |
-| 文章作成・推敲、動画や画像の分析を gemini に任せる | `herdr-agent.sh ensure --kind agy --preset writing`（動画は `--preset video`）→ `gemini-3.8-flash-medium` | 既定の pi（deepseek）で文章を書かせる |
+| 外部リサーチ（Web・別モデルの解釈） | 自分（firecrawl / `curl`）＋ **gemini**（`external-ask.sh --to agy`） | 外部モデルだけに任せる（自分で調べない） |
+| 文章作成・推敲、動画や画像の分析を gemini に任せる | `herdr-agent.sh ensure --kind agy --preset writing`（動画は `--preset video`）→ agy の既定モデル（`agy models`） | 既定の pi（deepseek）で文章を書かせる |
 | 文章の下書き（コミットメッセージ / Linear や **Notion** の文面 / PR・MR 本文 / TASK_FILE の節） | `draft.sh --kind=pr｜comment｜commit｜section｜reply`（gemini。stdout が本文） | 書き込みまでそのモデルに任せない（作成・投稿は MCP を持つ自分が行う）。往復 1〜4 分 |
 
-- gemini は **`agy`（Antigravity CLI）** で走らせる。一発の質問・下書きは `external-ask.sh --to agy`、セッションが要る文章作業は `--kind agy --preset writing`（`gemini-3.8-flash-medium`。モデルは `agy models`）。`--` の後ろに `--model` を書けばそちらが優先
+- gemini は **`agy`（Antigravity CLI）** で走らせる。一発の質問・下書きは `external-ask.sh --to agy`、セッションが要る文章作業は `--kind agy --preset writing`。モデルは agy の既定（`agy models` で一覧。**id は入れ替わる**ので固定しない）。`--` の後ろに `--model` を書けばそちらが優先
 - `pi` の既定は `ollama-cloud/deepseek-v4.1-flash:1017`（コード向け）。pi に gemini を載せる道（`--preset writing` で `google/gemini-3-flash-preview`）は残してあるが、**gemini の既定は agy**
 - `--preset` は `--kind agy`（gemini）と `--kind pi` 専用。claude は 4 フェーズと manager が自分の既定を持つ
 
