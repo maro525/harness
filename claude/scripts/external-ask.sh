@@ -6,8 +6,14 @@
 # saved conversation. For anything that needs a session (a review you can
 # follow up, a design discussion), use the external-review skill instead.
 #
-#   external-ask.sh --to pi|codex [-m MODEL] [-t TIMEOUT] [-o FILE] <prompt-file> | -
-#   echo "question" | external-ask.sh --to pi -m google/gemini-3-flash-preview -
+#   external-ask.sh --to agy|pi|codex [-m MODEL] [-t TIMEOUT] [-o FILE] <prompt-file> | -
+#   echo "question" | external-ask.sh --to agy -m gemini-3.8-flash-medium -
+#
+# agy is the Antigravity CLI, and the target for a gemini answer (research and
+# drafts). `agy models` lists the ids (gemini-3.8-flash-medium, gemini-4-neon-high,
+# ...). Its print mode is agentic — it has no --no-tools and may run commands or
+# write files — so it runs in a scratch directory: a stray write lands there, not
+# in the caller's tree. Without this, `-p` inherits whatever the cwd contains.
 #
 # Why the flags for pi: a draft or a research answer does not need the caller's
 # AGENTS.md, skills, MCP servers or tools. Loading them made the same request
@@ -34,13 +40,13 @@ die() {
 
 usage() {
   cat <<'EOF'
-usage: external-ask.sh --to pi|codex [-m MODEL] [-t TIMEOUT] [-o FILE] <prompt-file> | -
+usage: external-ask.sh --to agy|pi|codex [-m MODEL] [-t TIMEOUT] [-o FILE] <prompt-file> | -
 
-  --to TARGET     pi | codex（別ファミリを名指しする）
-  -m, --model M   モデル。pi は必須（例 google/gemini-3-flash-preview）、codex は省略可
+  --to TARGET     agy（gemini はこちら）| pi | codex
+  -m, --model M   モデル。agy は省略可（agy models の id。省略すると agy の既定）、pi は必須、codex も省略可
   -t, --timeout T 期限（既定 20m。20m / 600s / 600）
   -o, --out FILE  回答の置き場所（既定: $TMPDIR/external-ask-<target>-<日時>.md）
-  --tools         pi にツールを渡す（既定は外す: 下書き・調べものには要らない）
+  --tools         pi にツールを渡す（agy は常にツールあり）
   -h, --help
 
   stdout に本文、stderr に ANSWER_FILE と AI_MODEL=<target>/<model>。
@@ -66,16 +72,19 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$TARGET" in
-  pi | codex) ;;
-  "") die "--to is required (pi | codex)" 2 ;;
-  *) die "unknown --to: $TARGET (pi | codex)" 2 ;;
+  agy | pi | codex) ;;
+  "") die "--to is required (agy | pi | codex)" 2 ;;
+  *) die "unknown --to: $TARGET (agy | pi | codex)" 2 ;;
 esac
-[[ -n "$MODEL" || "$TARGET" == "codex" ]] ||
+[[ -n "$MODEL" || "$TARGET" != "pi" ]] ||
   die "--model is required for pi (e.g. google/gemini-3-flash-preview)" 2
+[[ "$TARGET" != "agy" ]] ||
+  command -v agy >/dev/null 2>&1 ||
+  die "agy is not installed (Antigravity CLI)"
 
 prompt=""
 if [[ "${1:-}" == "-" || $# -eq 0 ]]; then
-  prompt=$(cat) # stdin (no argument also reads stdin: `cat q.md | external-ask.sh --to pi -`)
+  prompt=$(cat) # stdin (no argument also reads stdin: `cat q.md | external-ask.sh --to agy -`)
 else
   [[ -f "$1" ]] || die "prompt file not found: $1" 2
   prompt=$(cat "$1")
@@ -98,12 +107,28 @@ timeout_s=$((num * mult))
 [[ -n "$OUT" ]] ||
   OUT="${TMPDIR:-/tmp}/external-ask-${TARGET}-$(date +%Y%m%d-%H%M%S).md"
 mkdir -p "$(dirname "$OUT")" 2>/dev/null || die "cannot create $(dirname "$OUT")"
+# agy runs from a scratch directory, so the answer and log paths must not depend
+# on the caller's cwd.
+out_dir=$(cd "$(dirname "$OUT")" && pwd) || die "cannot resolve $(dirname "$OUT")"
+OUT="$out_dir/$(basename "$OUT")"
 raw="${OUT%.md}.log"
 : >"$OUT"
 
 model_label=${MODEL:-default}
 rc=0
 case "$TARGET" in
+  agy)
+    # Print mode has no --no-tools: the model may run commands or write files. A
+    # scratch cwd keeps a stray write out of the caller's tree (it is not a jail —
+    # an absolute path still lands wherever the model points it).
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/external-ask-agy.XXXXXX") || die "mktemp failed"
+    args=(--disable-slash-commands --print-timeout 0)
+    [[ -n "$MODEL" ]] && args+=(--model "$MODEL")
+    ( cd "$scratch" &&
+      timeout -k 1m "${timeout_s}s" agy "${args[@]}" "-p=$prompt" </dev/null ) \
+      >"$OUT" 2>"$raw" || rc=$?
+    rm -rf "$scratch"
+    ;;
   pi)
     args=(-p --no-session --no-mcp --no-extensions --no-skills --no-context-files)
     ((TOOLS)) || args+=(--no-tools)

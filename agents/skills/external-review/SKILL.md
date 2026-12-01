@@ -35,9 +35,12 @@ metadata:
 # claude
 ~/.claude/scripts/herdr-agent.sh ensure claude-review-1983 --kind claude \
   --repo ~/src/nanco-next -- --permission-mode auto --model opus
-# pi（gemini 系に読みたいとき）
+# pi（ollama-cloud のモデルを読みたいとき）
 ~/.claude/scripts/herdr-agent.sh ensure pi-review-1983 --kind pi \
   --repo ~/src/nanco-next -- -m ollama-cloud/kimi-k3.1-pro
+# agy（gemini。--model は agy models の id）
+~/.claude/scripts/herdr-agent.sh ensure agy-review-1983 --kind agy \
+  --repo ~/src/nanco-next -- --model gemini-4-neon-high
 ```
 
 `ensure` の stderr の `MODEL=` がこのセッションのモデル名になる。`AI_MODEL=<kind>/<model>` として控える。

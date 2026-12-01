@@ -71,12 +71,13 @@ orchestrate のフェーズ指定モードは探索に頼らず、プロンプ�
 | PM の manager を用意する（1 セッション 1 つ。名前も場所もスクリプトが決める） | `herdr-agent.sh manager`（常に `~/src`。別セッションが先に居れば `manager-<repo>-<suffix>`） | `ensure manager-<repo>` を自分で組み立てる（同じリポジトリの別セッションと共有してしまう） |
 | 実作業の子を対象リポジトリで起こす | `herdr-agent.sh worker <name> --kind K --repo <repo>`（checkout が空いていれば tab、作業中の子が居れば worktree） | `ensure --topology tab` を自分で選ぶ（2 体が同じ checkout を触る） |
 | セッションを立てて何かをさせる（すべて Herdr 経由） | **Herdr 経由**: `herdr-agent.sh ensure` / `external-review` / `orchestrate-parallel.sh` | **`tmux` / `screen` / `nohup` / `claude --bg` で立てる**（記録が残らず、片付けの対象外になる） |
-| 外部リサーチ（Web・別モデルの解釈） | 自分（firecrawl / `curl`）＋ **gemini**（`external-ask.sh --to pi -m google/gemini-3-flash-preview`） | 外部モデルだけに任せる（自分で調べない） |
-| 文章作成・推敲、動画や画像の分析を pi に任せる | `herdr-agent.sh ensure --kind pi --preset writing`（動画は `--preset video`）→ `google/gemini-3-flash-preview` | 既定の pi（deepseek）で文章を書かせる |
+| 外部リサーチ（Web・別モデルの解釈） | 自分（firecrawl / `curl`）＋ **gemini**（`external-ask.sh --to agy -m gemini-3.8-flash-medium`） | 外部モデルだけに任せる（自分で調べない） |
+| 文章作成・推敲、動画や画像の分析を gemini に任せる | `herdr-agent.sh ensure --kind agy --preset writing`（動画は `--preset video`）→ `gemini-3.8-flash-medium` | 既定の pi（deepseek）で文章を書かせる |
 | 文章の下書き（コミットメッセージ / Linear や **Notion** の文面 / PR・MR 本文 / TASK_FILE の節） | `draft.sh --kind=pr｜comment｜commit｜section｜reply`（gemini。stdout が本文） | 書き込みまでそのモデルに任せない（作成・投稿は MCP を持つ自分が行う）。往復 1〜4 分 |
 
-- `pi` の既定は `ollama-cloud/deepseek-v4.1-flash:1017`（コード向け）。**文章作成・推敲・動画/画像の分析**は `--preset writing` / `--preset video` で `google/gemini-3-flash-preview`（1M context・images 対応）を使う。`--` の後ろに `--model` を書けばそちらが優先
-- `--preset` は `--kind pi` 専用。claude は 4 フェーズと manager が自分の既定を持つ
+- gemini は **`agy`（Antigravity CLI）** で走らせる。一発の質問・下書きは `external-ask.sh --to agy`、セッションが要る文章作業は `--kind agy --preset writing`（`gemini-3.8-flash-medium`。モデルは `agy models`）。`--` の後ろに `--model` を書けばそちらが優先
+- `pi` の既定は `ollama-cloud/deepseek-v4.1-flash:1017`（コード向け）。pi に gemini を載せる道（`--preset writing` で `google/gemini-3-flash-preview`）は残してあるが、**gemini の既定は agy**
+- `--preset` は `--kind agy`（gemini）と `--kind pi` 専用。claude は 4 フェーズと manager が自分の既定を持つ
 
 - `delegate` は**待たない・子の画面は見ない**。判断材料は inbox の報告（やったこと / 変えたファイル / 実行したコマンドと結果 / 未解決）。過程を見たいなら `ask` か `external-review` を使う
 - 委任も相談も **tab は閉じるまで残る**。フローの最後に `herdr-agent.sh close {name}` / `reap`
@@ -119,7 +120,7 @@ orchestrate のフェーズ指定モードは探索に頼らず、プロンプ�
 - cline の `--json` は 1 行 1 JSON のストリーム（`text` はエスケープ済み）。最終メッセージは `"type":"run_result"` 行の `text`（下記「最終メッセージの取り出し」）
 - どのフェーズも CLI が TASK_FILE に直接書く（`written: yes`）。サンドボックス等で書けなかったとき（`written: no`）だけ orchestrate が `### SECTION` から代筆する（STEP 3P P4）。startproject / team-review では起動前後で作業ツリー・HEAD・ref・stash を比べ、TASK_FILE 以外に変化があれば報告する（P5）
 - codex 0.80.0 は ChatGPT アカウントで使えるモデルが無く全モデル失敗する（2026-09-28 実測）。`npm i -g @openai/codex@latest` で更新してから使う（下の「実機の状態」）
-- opencode は quota 切れ（429）だと無出力に見える。ログ（`~/.local/share/opencode/log/`）の 429 を先に確認する。Claude 版のリサーチは「gemini (`external-ask.sh --to pi`) が先、インターネット情報が要るときだけ firecrawl」、設計相談・セカンドオピニオンは `external-review` で別ファミリのモデルを 1 つ名指しして聞く（`../claude/rules/tool-routing.md` の「External Research」/「external-review（独立レビュー）」）。**フェーズ指定モード（`--ai=opencode`）は CLI 直呼びなので連鎖は効かず、429 なら `--ai=pi:{model}` で回す**
+- opencode は quota 切れ（429）だと無出力に見える。ログ（`~/.local/share/opencode/log/`）の 429 を先に確認する。Claude 版のリサーチは「gemini (`external-ask.sh --to agy`) が先、インターネット情報が要るときだけ firecrawl」、設計相談・セカンドオピニオンは `external-review` で別ファミリのモデルを 1 つ名指しして聞く（`../claude/rules/tool-routing.md` の「External Research」/「external-review（独立レビュー）」）。**フェーズ指定モード（`--ai=opencode`）は CLI 直呼びなので連鎖は効かず、429 なら `--ai=pi:{model}` で回す**
 - **v1 と v2 でフラグが違う**: v2（`opencode2`）は `--auto`（v1 は `--dangerously-skip-permissions`）、`--log-level` は小文字、モデルは `provider/model#variant`。この環境の v1 は `run` が `session_message.seq` で全滅するので、入っていれば **v2 を使う**（`--ai=opencode2`）
 - **pi の許可リストにワークフローのスクリプトを入れる**: pi は `~/.pi/agent/extensions/permissions/` の `ALLOW_PATTERNS` に無いコマンドを TTY 無しで拒否する。`"~/.claude/scripts/**"`（および `/home/dev/.claude/scripts/**`）と `git switch` を入れておかないと、`phase-run.sh` の起動やブランチ復帰で止まる（未登録の場合の回避策は `for _ in 1; do <script> ...; done`、というより追加する）
 

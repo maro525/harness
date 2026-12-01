@@ -1,7 +1,7 @@
 # Tool Routing Rules
 
 **どの操作をどのツール・エージェントに委譲するかを定める。**
-外部リサーチは **gemini が先**。インターネットの一次情報が要るときだけ firecrawl / WebFetch（pi は web fetch）を使う。設計相談とセカンドオピニオンは external-review（Herdr に別ファミリのセッションを 1 つ立てる）で 1 つ名指しして聞く（連鎖は使わない）。使うかどうか自体は tier で決まる（`$HOME/.claude/rules/adaptive-execution.md` の「External Research」「OpenCode Design Consultation」）。本ファイルは「使う」となった場合の委譲先を定める。
+外部リサーチは **gemini が先**（gemini は `agy`、Antigravity CLI で走らせる。pi の gemini 使わない）。インターネットの一次情報が要るときだけ firecrawl / WebFetch（pi は web fetch）を使う。設計相談とセカンドオピニオンは external-review（Herdr に別ファミリのセッションを 1 つ立てる）で 1 つ名指しして聞く（連鎖は使わない）。使うかどうか自体は tier で決まる（`$HOME/.claude/rules/adaptive-execution.md` の「External Research」「OpenCode Design Consultation」）。本ファイルは「使う」となった場合の委譲先を定める。
 
 **単発の作業はサブエージェント（Agent ツール）に振らず、メインセッションで直接実行する。** リサーチ・OpenCode・Linear・docker/uv/ruff・スクリプト作成などすべて対象。サブエージェントを使うのは `/orchestrate` 系（startproject / team-implement / team-review / deploy）と、それらの command が自分で定めている場合だけ。
 
@@ -21,7 +21,7 @@
 | 記事 (URL 1 本) | **WebFetch** | 読めないページは firecrawl（`firecrawl_scrape`） |
 | PDF (URL) / 複数ページ | **firecrawl MCP** | `firecrawl_parse` / `firecrawl_scrape` |
 | 音声・動画 | **未対応** | 委託先なし。ユーザーに扱い方を確認する |
-| Library research | **gemini（先）+ 必要時のみ firecrawl** | `external-ask.sh --to pi` で実装知見。一次情報が要るときだけ `firecrawl_search` |
+| Library research | **gemini（先）+ 必要時のみ firecrawl** | `external-ask.sh --to agy` で実装知見。一次情報が要るときだけ `firecrawl_search` |
 | Design decisions | **external-review（別ファミリを 1 つ指定）** | `~/.agents/skills/external-review/SKILL.md`（下記「external-review」） |
 | git（書き込み系） | **`/deploy` skill** | Ad-hoc Git モード。読み取り系は Claude が直接 |
 | `/orchestrate` で作った PR への追加変更 | **`/orchestrate` 追加修正モード** | `/orchestrate "{追加の依頼} --task-file={TASK_FILE}"`。直接編集して Ad-hoc push しない（下記「Git Operations」） |
@@ -35,7 +35,7 @@
 
 | 目的 | 使う | 使わない |
 |---|---|---|
-| 別エージェントに相談 | `external-review`（Herdr の別ファミリ 1 セッション）／草案は `external-ask.sh --to pi` | `tmux new-session` で `claude`/`codex` を起動 |
+| 別エージェントに相談 | `external-review`（Herdr の別ファミリ 1 セッション）／草案は `external-ask.sh --to agy` | `tmux new-session` で `claude`/`codex` を起動 |
 | PM の manager を用意する（1 セッション 1 つ、名前と居場所は任せる） | `herdr-agent.sh manager` | `ensure manager-<repo>` を自分で組み立てる（同じリポジトリの別セッションと共有してしまう） |
 | manager が自分の範囲を子 manager に分ける（複数可） | `herdr-agent.sh manager --parent <自分> --label <purpose>` ＋ `delegate` | `ensure manager-<purpose>` を自分で組み立てる（記録に `parent` が入らず、報告も片付けも親に繋がらない） |
 | 子に仕事を配る | `herdr-agent.sh ensure` ＋ `delegate` | `tmux` / `screen` / `nohup` / `claude --bg` |
@@ -45,7 +45,7 @@
 
 理由: 名前・状態・報告（inbox）・後始末（`close` / `reap` / `herdr-cleanup.sh`）が **Herdr の記録に一本化**されているため。tmux 等で立てると記録が残らず、片付けの対象外になる。
 
-- Herdr が使えないときは**止まって確認する**（黙って tmux に落ちない）。一回きりの文章作成なら `external-ask.sh --to pi`（中で `pi -p` を呼ぶ）
+- Herdr が使えないときは**止まって確認する**（黙って tmux に落ちない）。一回きりの文章作成なら `external-ask.sh --to agy`（中で `agy -p` を呼ぶ）
 - `tmux` を Claude の状態表示（hooks）以外の目的で使わない
 
 ## External Research: gemini が先、一次情報は必要時だけ
@@ -54,7 +54,7 @@
 
 | 系統 | 担当 | 使う条件 |
 |------|-------|---------|
-| **実装知見** | **gemini**（`external-ask.sh --to pi`） | まずこれ。最初に聞く |
+| **実装知見** | **gemini**（`external-ask.sh --to agy`） | まずこれ。最初に聞く |
 | **一次情報** | **自分**（firecrawl MCP / `WebFetch` / `curl`。pi は web fetch） | 出典 URL が要る / 最新版・リリースノート・公式仕様を確認する / gemini の答えを裏取りする |
 
 食い違ったら **一次情報を優先**し、相違点と採用した方を成果物に記録する（`/startproject` では OUTPUT の `DESIGN`）。
@@ -64,7 +64,7 @@
 まず gemini に聞く（材料がまだ無くてもよい）:
 
 ```bash
-~/.claude/scripts/external-ask.sh --to pi -m google/gemini-3-flash-preview - <<'EOF'
+~/.claude/scripts/external-ask.sh --to agy -m gemini-3.8-flash-medium - <<'EOF'
 {リサーチ質問}
 EOF
 ```
@@ -74,9 +74,10 @@ EOF
 - **Claude Code / Cursor**: `firecrawl` MCP（`firecrawl_search` / `firecrawl_scrape`）。無ければ `WebFetch` か `curl`
 - **pi**: `web_fetch` / `web_search` ツール
 - 取った材料は、添えて gemini にもう一度聞いてよい（gemini は同期）
-- gemini 側は既定で**ツールを持たない**（`pi -p --no-session --no-tools`。呼び出し元の AGENTS.md / skills / MCP も読ませない。実測 232s → 66s）。不足の裏取りをさせたいときだけ `CONSULT_PI_TOOLS=1` を付ける
+- `agy` は print モードでも**ツールを持てる**（`pi -p --no-tools` に相当するフラグが無い。作業ディレクトリとコマンドを触れる）。`external-ask.sh` は一時ディレクトリで走らせて、書き散らかしが呼び出し元のリポジトリに落ちないようにしている。だから回答にファイル編集を混ぜない依頼にする
+- モデルは `agy models` で選ぶ（`gemini-3.8-flash-medium` / `gemini-4-neon-high` など）。省略すると `agy` の既定に従う
 - **gemini が 429 / 認証エラー / 無出力で落ちても、別のモデルに切り替えない。** 理由を書いて自分の知識で進む（`外部リサーチ不可: {理由}`）
-- 記録は `利用AI:` に使った方を書く（例: `利用AI: pi/google/gemini-3-flash-preview`。一次情報も取ったなら `+ claude/opus (firecrawl)`）
+- 記録は `利用AI:` に使った方を書く（例: `利用AI: agy/gemini-3.8-flash-medium`。一次情報も取ったなら `+ claude/opus (firecrawl)`）
 
 ### external-review（独立レビュー・設計相談）
 
@@ -127,7 +128,7 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 ~/.claude/scripts/firecrawl.sh batch /tmp/urls.txt --out /tmp/sources   # 1 本ずつ、間隔をあけて
 ```
 
-- 2 回続けて 429 なら、その URL は追わない。`curl` / gemini（`external-ask.sh --to pi`）/ 自分の知識で進み、`外部リサーチ不可: {理由}` を残す
+- 2 回続けて 429 なら、その URL は追わない。`curl` / gemini（`external-ask.sh --to agy`）/ 自分の知識で進み、`外部リサーチ不可: {理由}` を残す
 - API キーは `$FIRECRAWL_API_KEY`（MCP と同じもの）。`/v1/scrape` は非推奨（2026-12-10 で停止）なので、REST を直に叩くときは `/v2/scrape` を使う
 
 ### 調べものの記録の置き場所
@@ -143,7 +144,7 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 
 サブエージェントは使わず、メインセッションで進める。
 
-1. **まず gemini に聞く**: `~/.claude/scripts/external-ask.sh --to pi -m google/gemini-3-flash-preview -` を Bash で実行し、出力を `~/.local/share/harness/tasks/{repo}/research/{topic}-gemini.md` に落とす（`{repo}` の求め方は「調べものの記録の置き場所」。stderr の `AI_MODEL` を `利用AI:` として記録する）
+1. **まず gemini に聞く**: `~/.claude/scripts/external-ask.sh --to agy -m gemini-3.8-flash-medium -` を Bash で実行し、出力を `~/.local/share/harness/tasks/{repo}/research/{topic}-gemini.md` に落とす（`{repo}` の求め方は「調べものの記録の置き場所」。stderr の `AI_MODEL` を `利用AI:` として記録する）
 2. **インターネットの一次情報が要るときだけ**: `firecrawl_search` → 公式ドキュメント／リリースノートを `firecrawl_scrape`（pi は web fetch）。主張ごとに出典 URL を控え、`{topic}-sources.md` に置く
 3. 両方あるときは突き合わせて統合する（食い違いは一次情報を優先）。gemini が落ちたら一次情報だけで進み、理由を残す
 
@@ -198,7 +199,7 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 | 何に移譲したか | どこから取るか |
 |---|---|
 | フェーズ（`phase-run.sh`） | `~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}` の 1 行（`startproject=claude/opus / team-implement=pi/ollama-cloud/kimi-k3`）。`phase-run.sh` が成功のたびに `{TASK_FILE}.ai.log` へ書く（stderr の `LABEL=` を拾い損ねてもここから取れる） |
-| consult / draft（gemini・claude・codex） | stderr の `AI_MODEL=`（`draft.sh` は `文面: pi/<model>`） |
+| consult / draft（gemini・claude・codex） | stderr の `AI_MODEL=`（`draft.sh` は `文面: agy/<model>`） |
 | Herdr の子（`herdr-agent.sh`） | `delegate` / `ensure` の stderr `MODEL=` と、子の報告にある `利用AI:` |
 
 - 報告の形: `利用AI: startproject=claude/opus / team-implement=pi/ollama-cloud/kimi-k3 / team-review=codex/gpt-6-sol`
@@ -219,10 +220,10 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 ~/.claude/scripts/draft.sh --kind=comment < /tmp/notes.md   # stdout に本文
 ```
 
-- kind は `pr` / `comment` / `commit` / `section` / `reply`。stdout が本文、stderr に `ANSWER_FILE=` と `文面: pi/<model>`
-- **作成・投稿は自分（メインセッション）が行う。** 下書きモデルには MCP もツールも渡さない（`draft.sh` が固定する）
+- kind は `pr` / `comment` / `commit` / `section` / `reply`。stdout が本文、stderr に `ANSWER_FILE=` と `文面: agy/<model>`
+- **作成・投稿は自分（メインセッション）が行う。** 下書きモデルには MCP を渡さない。`agy` はツールを持てるので、`draft.sh` は一時ディレクトリで走らせ（呼び出し元のリポジトリを触らせない）、返ってきた文面は自分で確かめてから使う
 - 帰ってきた文面を**確かめてから**使う（事実・数値・固有名詞は自分で照合する）
-- 依頼したら記録に「文面: pi/google/gemini-3-flash-preview」を添える（`利用AI:` / `### RESULT` / PR 本文）
+- 依頼したら記録に「文面: agy/gemini-3.8-flash-medium」を添える（`利用AI:` / `### RESULT` / PR 本文）
 - **往復は 1〜4 分**（実測 66〜232 秒）。1 行の要約・ラベル・定型文は自分で書く（往復のほうが高い）
 - 失敗したら `draft.sh` は exit 1 で止まる。下書きフェーズを飛ばして自分で書く
 - 使わなかったときは理由を 1 行残す（例: 「件名だけなので自分で書いた」）

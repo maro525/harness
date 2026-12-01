@@ -15,8 +15,8 @@ harness/
 │   ├── skills/manager/   # manager（PM の技術の脳）の Claude 用入口。手順の正本は agents/skills/manager（下記「PM・manager・worker の 3 層」）
 │   └── scripts/
 │       ├── linear-ask.sh   # OpenCode 版 orchestrate の質問の中継用（Linear API キーが要る）
-│       ├── external-ask.sh  # 別のモデルに 1 回だけ聞く（pi / codex、セッションを作らない）。調べものと下書き
-│       ├── draft.sh        # 対外文書の下書きを gemini に 1 回だけ投げる（external-ask.sh のラッパー）
+│       ├── external-ask.sh  # 別のモデルに 1 回だけ聞く（agy / pi / codex、セッションを作らない）。調べものと下書き。gemini は agy
+│       ├── draft.sh        # 対外文書の下書きを gemini（agy、Antigravity CLI）に 1 回だけ投げる（external-ask.sh のラッパー）
 │       ├── orchestrate-parallel.sh  # 複数タスクを worktree 分けで並列に orchestrate（1 タスク 1 ラン。manager 専用、PM は回さない）
 │       ├── herdr-cleanup.sh   # 記録済みセッション・期限切れロックを突き合わせて整理し、未読 inbox も表示（既定はレポートのみ）
 │       ├── harness-daily.py   # その日のセッション・コマンド・失敗・役割逸脱・残骸を突き合わせて出す
@@ -96,7 +96,7 @@ kanban は `uv tool install --editable ~/src/harness/kanban`（詳細は `kanban
   --answer-file /tmp/question.answer.md --timeout 20m
 ```
 
-一発だけでよい調べもの（gemini）と下書きは `external-ask.sh` を使う（`draft.sh` はそのラッパー）。失敗しても別モデルに切り替えず、`設計相談不可: {理由}` / `セカンドオピニオン不可: {理由}` を書く。`利用AI:` には `ensure` の `MODEL=` か `external-ask.sh` の `AI_MODEL=` を書く。ルールの正本は `claude/rules/tool-routing.md`「external-review（独立レビュー・設計相談）」。
+一発だけでよい調べもの（gemini = `agy`）と下書きは `external-ask.sh` を使う（`draft.sh` はそのラッパー）。失敗しても別モデルに切り替えず、`設計相談不可: {理由}` / `セカンドオピニオン不可: {理由}` を書く。`利用AI:` には `ensure` の `MODEL=` か `external-ask.sh` の `AI_MODEL=` を書く。ルールの正本は `claude/rules/tool-routing.md`「external-review（独立レビュー・設計相談）」。
 
 ## PM・manager・worker の 3 層
 
