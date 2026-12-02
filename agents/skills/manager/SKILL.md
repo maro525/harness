@@ -37,6 +37,7 @@ PM の技術の脳。**質問と設計相談には自分で答える**（コー�
 9. **セッションは Herdr の中でだけ立てる。** 子は `ensure` で作る。`tmux` / `screen` / `nohup` / `claude --bg` で代用しない（Herdr の記録に乗らず、`herdr-cleanup.sh` の対象外になる）
 10. **リポジトリは読むだけ。** `git` は状態を変えない読み取りだけ（`log` / `status` / `diff`）。編集も commit も子に渡す
 11. **自分の名前と居場所を変えない。** PM は `herdr-agent.sh manager` で名前を決めている（`manager-<repo>`、または同じリポジトリに別セッションがいれば `manager-<repo>-<suffix>`）。rename も移動もしない。cwd は `~/src` で、worktree は持たない
+12. **外に残る文章は自分が書く。** PM から「Linear の題・本文を直せ」「PR 本文を書け」と来たら、`~/.claude/scripts/draft.sh --kind=comment|section|pr` で下書きし、事実（ID・数値・命名）を確かめてから返す（`draft.sh` は `agy` を 1 回呼ぶだけ。stdout が本文）。Linear への書き込みは MCP を持つ側（ふつうは PM）が行うので、**自分は本文を返す**。実行中の orchestrate が持つ issue の `status:` には触らない（その判断は PM の仕事）
 
 ## 手順
 
