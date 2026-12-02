@@ -23,6 +23,8 @@ Herdr 上のエージェント・セッションは、**閉じるまで残る**�
 `external-review` のセッションは既定で残す（同じ論点に文脈を保って続けて聞けるように）。
 使い捨てでよいなら回答を受けたら `close` する。
 
+**`done` は閉じた合図ではない。** `done` / `idle` の子は tab・プロセス・context を抱えたまま残る（動かないだけで、リソースは使う）。PM が何日も開いたままだと「チャットの終わり」は来ないので、閉じる判断は報告を読んだ manager がその場でする。節目の確認（「まだ生きているか」）からは閉じない。人の判断を返すあいだは残す。手順は `agents/skills/manager/SKILL.md`「5. 片付ける」と `agents/skills/pm-mode/SKILL.md`「片付け」。
+
 ## manager は 1 セッションに 1 つ、manager は子を複数持てる（常に `~/src`）
 
 PM（Cursor などの会話）は manager を `herdr-agent.sh manager` で用意する。名前も居場所も自分で組み立てない（決めるのはスクリプト）。manager は**リポジトリをまたいで指示する役**なので、どのリポジトリにも入らず、常に `~/src`（`$HARNESS_MANAGER_ROOT`）で動く。**manager は worktree を作らない。**

@@ -97,7 +97,12 @@ disable-model-invocation: true
 
 ## 片付け
 
-manager に「子を閉じて終われ」と `ask` し、`herdr-agent.sh close <manager>` で manager を閉じる。worktree の manager は worktree ごと消える（ブランチ `pm/<repo>-<suffix>` は残るので、要らなければ消す）。PM の inbox を `clear`。閉じるのは**自分が作った** tab だけ。残骸は `herdr-cleanup.sh`（既定はレポートのみ）で見る。
+**チャットの終わりは片付けの合図ではない。** PM が何日も開いたままだと、manager の子は `done` のままプロセスと context を抱えて残る。片付けは 2 段でやる。
+
+1. **子（manager の仕事）**: manager が報告を ack し、その子に続きを渡さないと決めた直後に `close` する。`done` では閉じない。節目の確認からは閉じない（見るだけ）。人の判断をその子に返すあいだは残す。PM は子を直接閉じない。節目で manager に `ask` して確かめる: 「ack 済みで、続きを渡さない子は `close` しろ。残すのは、人の判断を返す子と、続きを渡す子だけ」
+2. **manager**: 仕事が終わったら manager に「子を閉じて終われ」と `ask` し、`herdr-agent.sh close <manager>` で閉じる。worktree の manager は worktree ごと消える（ブランチ `pm/<repo>-<suffix>` は残るので、要らなければ消す）。PM の inbox を `clear`
+
+閉じるのは**自分が作った** tab だけ。残骸は `herdr-cleanup.sh`（既定はレポートのみ）で見る。子を閉じ忘れたままでも `done` の子は動かないが、tab・プロセス・context は残る。
 
 ## やらないこと
 
@@ -109,6 +114,7 @@ manager に「子を閉じて終われ」と `ask` し、`herdr-agent.sh close <
 - `orchestrate-parallel.sh` を自分で回す（manager の道具。`ask` で渡す）
 - manager を介さず `external-review` / `delegate` / `orchestrate` を直に使う
 - サブエージェントを立てる（他の AI に渡すのは Herdr 経由だけ）
+- manager の子を直接 `close` する（閉じるのは manager の判断。PM は manager に `ask` する）
 - manager の名前・居場所・worktree を自分で決める（`herdr-agent.sh manager` が決める）
 - 子の報告をそのまま貼る
 - Herdr の外でセッションを立てる
