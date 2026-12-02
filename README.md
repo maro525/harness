@@ -109,7 +109,7 @@ PM (pm-<repo>[-<suffix>]) ──ask──▶ manager (manager-<repo>[-<suffix>]�
                             └──delegate──▶ worker (child-a、対象リポジトリかその worktree)
 ```
 
-- PM は manager を `herdr-agent.sh manager` で 1 つだけ起こす（stdout が名前、stderr の `PM=` が自分の名前。`--kind claude -- --permission-mode auto --model opus`）。**manager は常に `~/src` で動き、worktree を持たない**（リポジトリをまたいで指示する役なので）。名前は `manager-<label>` で、label は既定で呼び出し元のリポジトリ名（主題が違うときは `--label <repo>`。同じ label の別セッションが先に居れば、同じ `~/src` に `manager-<label>-<suffix>` が立つ）。質問も依頼も `ask` で渡す。`delegate` は使わない（下の階層を作るのは manager の仕事で、PM は 1 つの manager とだけ話す）
+- PM は manager を `herdr-agent.sh manager` で 1 つだけ起こす（stdout が名前、stderr の `PM=` が自分の名前）。**manager は常に `~/src` で動き、worktree を持たない**（リポジトリをまたいで指示する役なので）。名前は `manager-<label>` で、label は既定で呼び出し元のリポジトリ名（主題が違うときは `--label <repo>`。同じ label の別セッションが先に居れば、同じ `~/src` に `manager-<label>-<suffix>` が立つ）。質問も依頼も `ask` で渡す。`delegate` は使わない（下の階層を作るのは manager の仕事で、PM は 1 つの manager とだけ話す）
 - manager はコードを読んで答え、実装・テスト・長い調査は `delegate` で worker に渡す。worker は対象リポジトリの中で動かす（`herdr-agent.sh worker` が、その checkout で作業中の子がいれば worktree に自分で入る）。worker の報告は manager の inbox に届き、manager がまとめて `report <PM>` で PM に返す
 - **manager は自分の範囲を子 manager に分けられる（1 体で複数）。** `herdr-agent.sh manager --parent <自分> --label <purpose>` で起こし、`delegate` で最初の依頼を渡す（同じ親・同じ label は同じ子を再利用）。子 manager も `~/src` で動き、報告先は親（記録の `parent` / `boss`）。子の報告はその子 manager の inbox に届き、子 manager がまとめて親に返す。深さは `HARNESS_MANAGER_MAX_DEPTH`（既定 3 段）まで。子 manager を起こす manager には manager 用の protocol 節が付く（worker の「他のエージェントを起動しない」は付かない）
 - 手順は `agents/skills/pm-mode/SKILL.md` と `agents/skills/manager/SKILL.md`（どちらも `~/.agents/skills/` に配布）。Claude 用の入口は `claude/skills/manager/SKILL.md`
@@ -118,7 +118,7 @@ PM (pm-<repo>[-<suffix>]) ──ask──▶ manager (manager-<repo>[-<suffix>]�
 - セッションは Herdr の中でだけ立てる（`tmux` / `screen` / `nohup` / `claude --bg` を使わない）
 
 ```bash
-M=$(~/.claude/scripts/herdr-agent.sh manager -- --permission-mode auto --model opus)   # 常に ~/src
+M=$(~/.claude/scripts/herdr-agent.sh manager)   # 常に ~/src
 ~/.claude/scripts/herdr-agent.sh ask "$M" /tmp/question.md          # 質問は同期で答えが返る
 ~/.claude/scripts/herdr-agent.sh manager --parent "$M" --label api   # 子 manager（複数可）
 ~/.claude/scripts/herdr-agent.sh worker child-a --kind claude --repo ~/src/nanco-next
