@@ -32,6 +32,7 @@ import hashlib
 import json
 import threading
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -176,6 +177,7 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
 
     state: BoardState  # injected via the handler subclass
     activity: ActivityState | None  # None unless started with --harness
+    extra_hosts: frozenset[str] = frozenset()  # --allow-host, for a reverse proxy
 
     def log_message(self, fmt: str, *args: object) -> None:
         if self.server.verbose:  # type: ignore[attr-defined]
@@ -194,7 +196,7 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
         """
         host = self.headers.get("Host", "")
         name = host.rsplit(":", 1)[0].strip("[]") if host else ""
-        return name in ("127.0.0.1", "localhost", "::1", "")
+        return name in ("127.0.0.1", "localhost", "::1", "") or name in self.extra_hosts
 
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
         if not self._host_allowed():
@@ -323,12 +325,19 @@ class BoardServer(ThreadingHTTPServer):
         state: BoardState,
         verbose: bool,
         activity: ActivityState | None = None,
+        extra_hosts: Iterable[str] = (),
     ) -> None:
         self.verbose = verbose
         self.state = state
         self.activity = activity
         handler = type(
-            "BoundHandler", (BoardRequestHandler,), {"state": state, "activity": activity}
+            "BoundHandler",
+            (BoardRequestHandler,),
+            {
+                "state": state,
+                "activity": activity,
+                "extra_hosts": frozenset(h.lower() for h in extra_hosts),
+            },
         )
         super().__init__(address, handler)
 
@@ -376,6 +385,7 @@ def serve(
     poll_seconds: float = DEFAULT_POLL_SECONDS,
     verbose: bool = False,
     harness: HarnessOptions | None = None,
+    extra_hosts: Iterable[str] = (),
 ) -> BoardServer:
     """Build and start the board server. Returns the running server."""
     scanner = Scanner(roots=roots, recursive=recursive)
@@ -384,7 +394,7 @@ def serve(
     activity = build_activity(harness, state, poll_seconds) if harness else None
     if activity is not None:
         activity.start()
-    server = BoardServer((host, port), state, verbose, activity)
+    server = BoardServer((host, port), state, verbose, activity, extra_hosts)
     return server
 
 
@@ -396,9 +406,10 @@ def run(
     poll_seconds: float = DEFAULT_POLL_SECONDS,
     verbose: bool = False,
     harness: HarnessOptions | None = None,
+    extra_hosts: Iterable[str] = (),
 ) -> None:
     """Run the board server until interrupted."""
-    server = serve(roots, host, port, recursive, poll_seconds, verbose, harness)
+    server = serve(roots, host, port, recursive, poll_seconds, verbose, harness, extra_hosts)
     board = server.state.board
     print(f"taskboard  http://{host}:{server.server_address[1]}")
     print(f"  folders : {len(board.roots)}")

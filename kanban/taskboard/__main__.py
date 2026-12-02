@@ -65,7 +65,20 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help=f"Change-detection interval (default {DEFAULT_POLL_SECONDS})",
     )
-    parser.add_argument("--open", action="store_true", help="Open a browser on start")
+    parser.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help=(
+            "Accept this Host header in addition to loopback (repeatable). Needed "
+            "only behind a reverse proxy that forwards the original Host, such as "
+            "portless --tailscale"
+        ),
+    )
+    parser.add_argument(
+        "--open", action="store_true", help="Open a browser on start"
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="Log HTTP requests")
     parser.add_argument(
         "--harness",
@@ -193,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
         poll_seconds=args.poll,
         verbose=args.verbose,
         harness=harness,
+        extra_hosts=tuple(args.allow_host),
     )
     return 0
 

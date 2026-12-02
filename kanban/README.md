@@ -77,6 +77,7 @@ python3 -m taskboard --harness --open
 | `--host` | Bind address (default `127.0.0.1`) |
 | `--poll SECONDS` | Change-detection interval (default 1.0) |
 | `--open` | Open a browser on start |
+| `--allow-host HOST` | Also accept this `Host` header (repeatable). Only needed behind a reverse proxy that forwards the original `Host`, such as `portless <name> --tailscale` |
 | `--print` | Print a text summary (including waiting questions) and exit. Exits 1 when no task was found, except with `--harness`, where the agent summary is the point and the exit is 0 |
 | `-v`, `--verbose` | Log HTTP requests |
 | `--harness` | Add the Agents and Timeline views (see below). Off by default; FOLDER becomes optional |
@@ -235,6 +236,15 @@ then refetches `/api/board` with `If-None-Match`, so an unchanged board costs a
 bare `304`. SSE over HTTP/1.1 is capped at 6 connections per origin, so if the
 stream cannot be held — most likely because the board is open in many tabs — the
 client falls back to polling rather than silently going stale.
+
+**The `Host` header is pinned to loopback.** The board has no authentication
+and serves absolute paths, branch names and task titles. CORS stops a
+cross-origin page from reading a response, but DNS rebinding sidesteps it: a
+hostile page can point its own domain at `127.0.0.1` and then be same-origin.
+Checking `Host` closes that. A reverse proxy that forwards the original `Host`
+(portless, Caddy, Tailscale `serve`) is therefore refused with `403` until its
+hostname is named with `--allow-host`. Allow exactly that hostname; the check
+exists to make this decision explicit rather than to be switched off.
 
 **The parser never raises.** Other agents write these files while the board
 reads them, so reads tolerate partial content and a file that cannot be
