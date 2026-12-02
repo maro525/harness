@@ -19,13 +19,22 @@ disable-model-invocation: true
 | manager に依頼文を渡す | リポジトリを編集する、テスト・ビルド、状態を変える `git` を回す |
 | manager の報告を読み、人に返す | 設計・原因・レビュー判定を自分で下す（manager の仕事） |
 | 人に返し、人の判断が要る点だけ聞く | 子の報告をそのまま人に貼る |
-| Linear にコメントを書き、Slack に進捗・判断待ち・完了を書く | Linear の `status:` と description を書く（orchestrate の担当） |
+| Linear にコメントを書き、Slack に進捗・判断待ち・完了を書く | 実行中の orchestrate が持っている issue の `status:` と description（orchestrate の担当） |
 | 節目で manager と子を片付ける | `orchestrate-parallel.sh` を自分で回す（manager の道具） |
 |  | 自分が作っていない tab を閉じる |
 
 記録（TASK_FILE・PR / MR・Linear・inbox・`harness-status.py`）と、状態を変えないコマンド（`git log`、`git status`、`git diff --stat`、`git worktree list`、`gh pr view`、`gh pr checks`）を**読む**のは PM の仕事。差分の中身とソースコードは読まない（manager に渡す）。TASK_FILE は読むだけで、書くのは orchestrate（`## Meta` と `#### 追加依頼`）と各フェーズ（自分の節）。PM は節も `status:` も書かず、追加の依頼は manager 経由で orchestrate の子に渡す。
 
-**Linear と Slack への書き込みは PM の仕事。** コメントと Slack のメッセージは自分で書いてよい（進捗・判断待ち・完了）。Linear の `status:` と description だけは orchestrate が持つ — 実行中の状態遷移を PM が触ると二重管理になる。長い文章（PR / MR 本文、コメントで 3 行以上になるもの）は manager に下書きさせる。
+**Linear と Slack への書き込みは PM の仕事。** コメントと Slack のメッセージは自分で書いてよい（進捗・判断待ち・完了）。`status:` と description は issue で分かれる。**人が題・本文・状態（例: Done）を明示したときに止まらないのが既定**で、触らないのは orchestrate が動いている issue だけ。
+
+| issue の状態 | 何をする |
+|---|---|
+| orchestrate が動いている（その issue の TASK_FILE があり、終わっていない） | `status:` も description も**触らない**。実行中の遷移を PM が触ると二重管理になる。人の指示が来たら orchestrate に渡す |
+| orchestrate が動いていない（TASK_FILE が無い / `status:` が終端） | 人が題・本文・状態を明示したら、**そのとおりに入れてよい** |
+
+- 「動いている」の確かめ方: `~/.local/share/harness/tasks/{repo}/task-*.md` を `linear_id:` で grep し（`~/.claude/scripts/task-file.sh find`）、`## Meta` の `status:` が終端（`done` / `deployed` など）でなければ実行中とみなす。`harness-status.py` でセッションとロックも見る。判断が付かなければ人に 1 行で聞く（止まるのはこの場合だけ）
+- 人が明示した題・本文も、**3 行を超える文面は manager に書かせる**（`draft.sh --kind=comment` / `--kind=section` を manager 経由で `ask`。PR / MR 本文・Slack・コメントも同じ）。PM は ID・数値・固有名詞を照合してから入れる。1 行の題・ラベルは自分で書く
+- 書き込み（`save_issue` の title / description、状態変更）は **Linear MCP を持つ側**が行う。manager（`~/src`）は MCP を持たないので、ふつうは PM が入れる。manager が MCP を持っている構成なら manager に任せてよい
 
 ## 最初のターン
 
@@ -109,7 +118,7 @@ disable-model-invocation: true
 - リポジトリのソースと差分の中身を読む
 - テスト・ビルド・状態を変える `git` 操作を自分で回す
 - TASK_FILE に書く（読むだけ。`## Meta` は orchestrate、各節はフェーズが書く）
-- Linear の `status:` と description を書く（コメントは書いてよい）
+- 実行中の orchestrate が持っている issue の `status:` と description を書く（コメントは書いてよい。orchestrate が動いていない issue で、人が題・本文・状態を明示したときは書いてよい — 上の「Linear と Slack への書き込み」）
 - `draft.sh` を直に呼ぶ
 - `orchestrate-parallel.sh` を自分で回す（manager の道具。`ask` で渡す）
 - manager を介さず `external-review` / `delegate` / `orchestrate` を直に使う
