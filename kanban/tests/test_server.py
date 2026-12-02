@@ -228,6 +228,26 @@ def test_localhost_host_header_is_accepted(decisions: Path) -> None:
         srv.server_close()
 
 
+def test_allow_host_accepts_only_the_named_host(decisions: Path) -> None:
+    """--allow-host is for a reverse proxy that forwards the original Host."""
+    srv = serve(roots=(str(decisions),), port=0, extra_hosts=("board.example.ts.net",))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        allowed = get(
+            f"http://127.0.0.1:{port}/api/board",
+            {"Host": f"board.example.ts.net:{port}"},
+        )
+        assert allowed.status == 200
+
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            get(f"http://127.0.0.1:{port}/api/board", {"Host": "evil.example.ts.net"})
+        assert excinfo.value.code == 403
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
 class _ScannerStub:
     """Delegates to a real Scanner but lets a test intercept scan().
 
