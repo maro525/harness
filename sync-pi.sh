@@ -32,7 +32,7 @@ PI_EXTENSIONS=(
 )
 PI_FILES=("${PI_PROMPTS[@]/#/prompts/}" "${PI_EXTENSIONS[@]}")
 
-AGENT_SKILLS=(startproject team-implement team-review deploy orchestrate pm-mode)
+AGENT_SKILLS=(startproject team-implement team-review deploy orchestrate pm-mode pm-start babysit)
 AGENT_SKILLS_DIR="$HOME/.agents/skills"
 PI_OWN_SKILLS="$HOME/.pi/agent/skills"
 PHASE_RUN="$HOME/.claude/scripts/phase-run.sh"
