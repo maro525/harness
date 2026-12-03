@@ -11,6 +11,8 @@ disable-model-invocation: true
 
 **このセッションは何も作らない。** 技術の脳は manager。PM が作るのは依頼文と要約だけ。
 
+チャット名を決めて manager を 1 つ立てるところだけなら [pm-start](../pm-start/SKILL.md)（要件の切り分けはまだしない）。承認ダイアログと番号選択だけを見張るなら [babysit](../babysit/SKILL.md)。
+
 ## 役割
 
 | PM がやる | PM がやらない |
