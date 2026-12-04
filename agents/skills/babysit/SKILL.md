@@ -1,7 +1,7 @@
 ---
 name: babysit
 description: >-
-  承認ダイアログと番号選択を15分ごとに確認する。manager が判断できるものは Herdr 経由で試し、できなければ人に一度だけ聞き、その回答を manager が実行する。manager が実行できなければこのセッションが実行する。人の返事が無いときは確認を止める。Use when the user says babysit, 承認ウォッチ, 15分ごとに確認, or asks to watch Herdr approval dialogs.
+  承認ダイアログと番号選択を15分ごとに確認する。manager が判断できるものは Herdr 経由で試し、できなければ人に一度だけ聞き、その回答を manager が実行する。manager が実行できなければこのセッションが実行する。PM が人にした質問に返事が無いとき、または人の判断待ちが無いときは確認を止める。manager の子の作業が残っているあいだは止めない。Use when the user says babysit, 承認ウォッチ, 15分ごとに確認, or asks to watch Herdr approval dialogs.
 metadata:
   kind: pm
   writes: "none in the repo (asks the manager; may send one answered choice to a waiting pane)"
@@ -12,7 +12,15 @@ disable-model-invocation: true
 
 承認や選択のものがあるかどうか15分ごとに確認する。manager で判断できるものは、manager が Herdr 経由で試みる。できなければ人に質問し、その回答に従って manager が実行する。manager が実行できなければ、このセッションが実行する。
 
-15分ごとの確認は、人の反応がなければ止めてよい。
+15分ごとの確認は、次のどれかで止めてよい。
+
+1. PM が人にした質問に、次の確認まで返事が無い。manager や子が人に聞いたものは、ここには入らない。
+2. 人の判断待ちが無い。承認ダイアログも番号選択も、PM が人にした未回答の質問も無い。
+3. ダイアログを処理し終えて、残りの判断待ちが無い。
+
+manager が子にさせている作業が残っているときは、1 でも 2 でも 3 でもタイマーを止めない。人には書かず、次の確認でその作業を見続ける。質問は繰り返さない。
+
+残りとは、この会話の manager の子が `working` か `blocked` であること。子が全員 `done` で、承認ダイアログも番号選択も無いときは残りではない。
 
 見るのは、**この会話の manager とその子だけ**。この会話に名前が無い pane には触らない。
 
@@ -26,23 +34,23 @@ disable-model-invocation: true
 3. `prompt` は次のとおり。
 
 ```text
-babysit の定時確認。~/.agents/skills/babysit/SKILL.md に従え。人への質問が未回答なら確認を止め、タイマーを解除する。変化が無ければ人には書かない。
+babysit の定時確認。~/.agents/skills/babysit/SKILL.md に従え。PM が人にした質問が未回答なら、子の作業が残っていないときだけタイマーを解除する。人の判断待ちが無く、子の作業も残っていなければタイマーを解除し、止めた理由を1行で書く。子の作業が残っていて判断待ちが無ければ人には書かない。
 ```
 
 `sleep` のループは使わない。止めるときは、2 で付けたタイマーを解除する（Cursor: `list_subscriptions` で `babysit` を見つけて `unsubscribe` / pi: `schedule_wakeup` に `stop: true`）。
 
 ## 1回の確認
 
-1. この会話で人に質問を出しており、その後の返事が無いときは、確認を止める。同じ質問を繰り返さない。止めた理由を1行で書いて終わる。
-2. manager の inbox と、manager の子の `herdr agent get` を見る。`blocked`、または pane に `Do you want to proceed?` や番号選択があるものを対象にする。無ければ人には書かず終わる。
+1. PM が人にした質問があり、その後の返事が無いときは、同じ質問を繰り返さない。manager の子に残りの作業が無ければ、確認を止める。止めた理由を1行で書いて終わる。子の作業が残っていればタイマーは残し、人には書かない。
+2. manager の inbox と、manager の子の `herdr agent get` を見る。`blocked`、または pane に `Do you want to proceed?` や番号選択があるものを対象にする。対象が無いとき、子が `working` か `blocked` ならタイマーは残し、人には書かず終わる。子が全員 `done` ならタイマーを解除する。止めた理由を1行で書いて終わる。
 3. 対象ごとに manager へ1回だけ聞く。判断できるなら Herdr で試み、できなければ質問文を返せ、と依頼する。
 
    判断できるもの: すでに決めた作業の範囲で、その worktree の中の移動・削除・テストなど。ダイアログのコマンドが依頼の外に出ていない。
 
    判断できないもの: Gate、要件の取捨、マージ、deploy、force-push、顧客データの削除、範囲を広げる「次回から聞かない」。迷ったら人に聞く。
 
-4. manager が Herdr で実行できたなら、pane を読み、ダイアログが消えたことだけ人に1行で伝える。
-5. manager が実行できなかった、または判断できなかったときは、人に1回だけ聞く。選択肢と、manager の見立てを添える。次の確認までに返事が無ければ、確認を止める。
+4. manager が Herdr で実行できたなら、pane を読み、ダイアログが消えたことだけ人に1行で伝える。残りの判断待ちが無く、子の作業も残っていなければ、タイマーを解除する。子の作業が残っていればタイマーは残す。
+5. manager が実行できなかった、または判断できなかったときは、PM が人に1回だけ聞く。選択肢と、manager の見立てを添える。次の確認までに返事が無く、子の作業も残っていなければ、確認を止める。子の作業が残っていればタイマーは残し、同じ質問は繰り返さない。
 
 ## 人の返事のあと
 
