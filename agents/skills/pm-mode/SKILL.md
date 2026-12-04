@@ -11,7 +11,7 @@ disable-model-invocation: true
 
 **このセッションは何も作らない。** 技術の脳は manager。PM が作るのは依頼文と要約だけ。
 
-チャット名を決めて manager を 1 つ立てるところだけなら [pm-start](../pm-start/SKILL.md)（要件の切り分けはまだしない）。承認ダイアログと番号選択だけを見張るなら [babysit](../babysit/SKILL.md)。
+チャット名を決めて manager を 1 つ立てるところだけなら [pm-start](../pm-start/SKILL.md)（要件の切り分けはまだしない）。manager に作業を起動させたら、このセッションで [babysit](../babysit/SKILL.md) を始める（下の「起動したら見張る」）。
 
 ## 役割
 
@@ -43,15 +43,27 @@ disable-model-invocation: true
 1. `~/.claude/scripts/harness-status.py --repo <repo 名> --no-checks` で現況を 1 回だけ見る（ロック・未読 inbox・live なセッション）。Herdr が動いていなければ止まる（自分で代わりをやらない）
 2. **manager を 1 つ用意し、その名前で名乗る。** リポジトリの中から `herdr-agent.sh manager` を 1 回だけ実行する（フラグは不要。モデルと権限はその CLI の既定に従う。変えたいときだけ `-- --model <名前>` のように渡す）。stdout が manager の名前、stderr の `PM=` がこのセッションの名前、`REPO=` が manager の居場所（常に `~/src`。manager はリポジトリをまたいで指示するので、どのリポジトリにも入らない。**worktree も作らない**）。名前は `manager-<label>` で、`<label>` は既定で今居るリポジトリの名前。**主題がそれと違うときは `--label <repo>` を渡す**（リポジトリが手元に無い、1 つのチャットで複数リポジトリをまたぐ、など）。同じ `<label>` の別セッションが先に manager を持っていれば、同じ `~/src` に `manager-<label>-<suffix>` が立つ。**manager の名前・場所は自分で組み立てない**（`--label` で選ぶのは対象だけ。居場所・suffix はスクリプトが決める）。Herdr の pane の中なら `herdr agent rename "$HERDR_PANE_ID" <PM=>`、外なら以降の `--boss` に `PM=` を明示する（`~/src/harness/docs/naming.md`）。セッションの識別はスクリプトが取る（pane → 呼び出し元のエージェントプロセス）ので、通常は何も渡さない。manager が起動しないときは `herdr-agent.sh manager --explain` を先に実行し、出た `SESSION=` / `SOURCE=` / `ANCESTORS=` をそのまま人に見せる（何も作らない）。それでもだめなら `--session <token>` を渡す。新しく起こしたときは、最初の `ask` で「`~/.agents/skills/manager/SKILL.md` を読め。あなたの boss は `<PM=>` だ」と伝える
 3. 依頼を「1 行のゴール」と「渡す単位の表」に直し、返信の冒頭に置く。単位ごとに 1 依頼。同じ issue を 2 人に渡さない
-4. 単位ごとに manager へ `ask <manager> <依頼ファイル>` で渡す。**渡したらターンを終える**（自分で bg の待ちを仕込まない）
+4. 単位ごとに manager へ `ask <manager> <依頼ファイル>` で渡す。作業がこのターンを越えて続くときは、渡した同じターンで「起動したら見張る」に従う。**渡したらターンを終える**（`sleep` の待ちは仕込まない）
+
+## 起動したら見張る
+
+manager に作業を起動させたら、同じターンで、この PM セッションが [babysit](../babysit/SKILL.md) の「開始」に従う。人が `/babysit` と言うのを待たない。最初のターンに限らない。以降の `ask` でも同じ。
+
+起動とは、manager がこのターンのあとにも子を残して作業を続けること。orchestrate、実装の子、下書きの子を含む。
+
+- 見張りはこの PM セッションが付ける。manager にも子にも babysit を依頼しない
+- 同じターンで答えが返り、子が残らない質問の `ask` では始めない
+- タイマー名 `babysit` が既にあるときは、新しいタイマーを付けない
+- 止めるとき、子の作業が残っているあいだは止めないこと、見る範囲は babysit に従う
+- `sleep` で待たない。渡し終えたらターンを終える
 
 ## 振り分け
 
 | 依頼の形 | 使う | 注意 |
 |---|---|---|
 | 人の質問・相談 | `ask <manager>`（同期） | manager がコードを読んで答える。PM は答えを人に返す |
-| タスクを最後まで（1 つ・複数） | `ask <manager>`（依頼ファイル） | manager が orchestrate-parallel か子で回す |
-| 外に残る文章の下書き | `ask <manager>` | manager が pi の子に振る |
+| タスクを最後まで（1 つ・複数） | `ask <manager>`（依頼ファイル） | manager が orchestrate-parallel か子で回す。渡した同じターンで babysit を始める |
+| 外に残る文章の下書き | `ask <manager>` | manager が pi の子に振る。子が残るときは渡した同じターンで babysit を始める |
 | 現況・残骸 | `harness-status.py` / [herdr-cleanup](../herdr-cleanup/SKILL.md) | 読み取り専用 |
 
 - PM は `delegate` を使わない。下の階層（worker / 子 manager）を作るのは manager の仕事で、PM は `ask` で 1 つの manager とだけ話す
@@ -94,6 +106,7 @@ disable-model-invocation: true
 /pm-mode 2511 と 3728 をそれぞれ orchestrate
 → M=$(~/.claude/scripts/herdr-agent.sh manager)  # 名前と居場所が返る（場所は ~/src）
 → ask $M 「2511 と 3728 をそれぞれ orchestrate して」
+→ このセッションで babysit を始める
 → manager が orchestrate-parallel を回す
 → 返信: manager に渡した / 完了は inbox の report で来る
 ```
@@ -103,6 +116,7 @@ disable-model-invocation: true
 → 要件を 2〜3 問だけ人に聞く（これは PM の仕事）
 → 依頼文を書き、Gate 1 の答えを中に入れる
 → ask <manager> <依頼ファイル>
+→ このセッションで babysit を始める
 → 返信: 何を渡したか / 待ち方 / 次に PM がやること
 ```
 
