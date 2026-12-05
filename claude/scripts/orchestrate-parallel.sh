@@ -32,6 +32,8 @@
 #   --base REF      base for the branches (default: origin/HEAD, else origin/main)
 #   --prefix STR    branch prefix (default: feature/)
 #   --kind KIND     agent kind for the session: claude (default) | codex | pi | cline
+#                   (the phase CLI and model come from ~/.claude/phase-map.conf;
+#                    --kind picks the session, not the phase models)
 #   --model MODEL   claude: --model (default: sonnet)
 #   --runner NAME   runner recorded in the lock and Linear (default: <kind>)
 #   --ensure-only   create the worktrees and tabs, do not send the request
@@ -70,6 +72,8 @@ Options:
   --base REF      base for the branches (default: origin/HEAD, else origin/main)
   --prefix STR    branch prefix (default: feature/)
   --kind KIND     agent kind: claude (default) | codex | pi | cline
+                  (the phase CLI and model come from ~/.claude/phase-map.conf;
+                   --kind picks the session, not the phase models)
   --model MODEL   claude: --model (default: sonnet)
   --runner NAME   runner recorded in the lock and Linear (default: <kind>)
   --ensure-only   create the worktrees and tabs, do not send the request
