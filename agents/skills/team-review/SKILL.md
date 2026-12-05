@@ -28,7 +28,7 @@ PASS を出すには、直近 `## team-implement` の `利用AI:` と**異なる
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
 ```
 
 | 引数 | 説明 |
@@ -94,9 +94,11 @@ git diff                           # 追跡済みファイルの差分。未追�
 
 | tier | 観点 |
 |---|---|
+| XS | Quality / Logic |
 | S | Quality / Logic |
 | M | Quality / Logic、Security |
 | L | Quality / Logic、Security、Simplify |
+| XL | Quality / Logic、Security、Simplify |
 
 各観点で、指摘を severity（critical / major / minor）付きで列挙する。
 
@@ -120,7 +122,7 @@ git diff                           # 追跡済みファイルの差分。未追�
 - [ ] ログに秘密情報・個人情報を出していない
 - [ ] 新しい依存はバージョンを固定している（`==`）。不要な依存を増やしていない
 
-### Simplify（tier L）
+### Simplify（tier L 以上）
 
 変更ファイルを読み、過剰な複雑さ・重複・再利用できる既存コードの観点で指摘する。**コードは書き換えない**（指摘のみ）。
 
@@ -140,6 +142,8 @@ git diff                           # 追跡済みファイルの差分。未追�
 
 - **ブラウザ表示系:** 対象ページを開いて操作し、各状態を確認する。使うツールは問わない。ブラウザを操作できる環境でなければ「未実施: {理由}」と書く
 - **ロジック系:** プロジェクトのテストを実行し、新規実装に対応するテストがあるかも確認する。テストが無い・実行できない場合は「未実施: {理由}」と書く
+
+XS は動作検証を省いてよい（「未実施: XS のため」と書く）。
 
 ---
 
@@ -184,10 +188,10 @@ git diff                           # 追跡済みファイルの差分。未追�
 - [severity] 指摘内容（取れなかった場合は「セカンドオピニオン不可: {理由}」）
 
 ##### Security
-- [severity] 指摘内容（tier S では「対象外」）
+- [severity] 指摘内容（tier M 未満では「対象外」）
 
 ##### Simplify
-- [severity] 指摘内容（tier S / M では「対象外」）
+- [severity] 指摘内容（tier L 未満では「対象外」）
 
 ##### 統合サマリー
 - 複数観点で共通の指摘（severity 引き上げ）

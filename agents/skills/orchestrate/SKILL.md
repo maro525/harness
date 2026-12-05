@@ -10,12 +10,12 @@ metadata:
 
 Claude 版（`claude/commands/orchestrate.md`）の **pi / cline / codex 版**。TASK_FILE を書くのは orchestrator（このスキル）だけで、各フェーズは別プロセス（`phase-run.sh`）で走る。契約は `docs/phase-contract.md`。
 
-**止まらずに STEP 0 → 7 まで進む。** 止まるのは Gate 1 / Gate 2 / XS の提案だけ。
+**止まらずに STEP 0 → 7 まで進む。** 止まるのは Gate 1 / Gate 2 だけ。
 
 ## Input
 
 ```
-$ARGUMENTS: "{task description} [--tier=S|M|L] [--task-file={TASK_FILE}] [--linear-id={LINEAR_ID}] [--issue={REFS}] [--phase={phase}] [--runner={SPEC}] [--phase-map={MAP}] [--adopt=案 {k}]"
+$ARGUMENTS: "{task description} [--tier=XS|S|M|L|XL] [--task-file={TASK_FILE}] [--linear-id={LINEAR_ID}] [--issue={REFS}] [--phase={phase}] [--runner={SPEC}] [--phase-map={MAP}] [--adopt=案 {k}]"
 ```
 
 | 引数 | 説明 |
@@ -25,16 +25,16 @@ $ARGUMENTS: "{task description} [--tier=S|M|L] [--task-file={TASK_FILE}] [--line
 | `--linear-id` | 省略時は引数から検出。無ければ `NOLINEAR` |
 | `--issue` | `closes:#12,refs:#34` 形式。`## Meta` の `issue:` に書く |
 | `--phase` | フェーズ指定モード（STEP 3P） |
-| `--runner` / `--phase-map` | フェーズを走らせる CLI / モデル（`phase-run.sh` に渡す） |
+| `--runner` / `--phase-map` | フェーズを走らせる CLI / モデルの明示の上書き（既定は `claude/phase-map.conf`。`phase-run.sh` に渡す） |
 | `--adopt` | フェーズ指定モードで `### 案 {k}` を昇格させる |
 
 ## 実行原則
 
-- **TASK_FILE に書くのは自分だけ**: `## Meta`（`tier:` / `status:` / `branch:` / `base:` / `issue:`）と `#### 追加依頼 {n}` は orchestrator が書く。各フェーズは自分の節（`## startproject` など）を自分で書く。フェーズに `status:` を書かせない
+- **TASK_FILE に書くのは自分だけ**: `## Meta`（`tier:` / `kind:` / `status:` / `branch:` / `base:` / `issue:`）と `#### 追加依頼 {n}` は orchestrator が書く。各フェーズは自分の節（`## startproject` など）を自分で書く。フェーズに `status:` を書かせない
 - **フェーズの起動は `~/.claude/scripts/phase-run.sh` に一本化**する（CLI / モデルの差はスクリプトが吸収する）。1 フェーズ 1 プロセスで、完了を待ってから次へ進む
 - **質問は `### QUESTIONS` プロトコル**（`docs/phase-contract.md`）。フェーズの出力に `### QUESTIONS` があれば、ユーザーに聞けるなら聞き、答えをファイルに書いて `--answers-file=` を付けて同じフェーズを再実行する。聞けないなら質問をそのまま最終メッセージに転記して終了する（推測で答えを作らない）
 - **Linear の状態の書き手は自分（orchestrator）**: ステータス変更と description 更新は自分だけが行う（フェーズには書かせない）。コメントは、フェーズの系統が自分で投稿する場合（汎用 / OpenCode のフェーズ）はそれを尊重し、投稿しない系統（Claude の command）なら自分が `save_comment` で投稿する — **同じ結果を二重投稿しない**。`LINEAR_ID` が `NOLINEAR`、または MCP が無ければ「Linear: unavailable」と記録して続行し、止まらない。失敗も黙って飛ばさず報告する
-- **失敗しても止まらない**: フェーズが失敗（exit ≠ 0 / 空出力 / タイムアウト）したら 1 度だけ別 runner で再試行し（`phase-run.sh` の fallback が自動で行う）、それでも駄目なら報告して停止する。TASK_FILE には失敗を書かない
+- **失敗しても止まらない**: フェーズが失敗（exit ≠ 0 / 空出力 / タイムアウト）したら 1 度だけ別 runner で再試行し（`phase-run.sh` の fallback が自動で行う。既定は conf の `fallback`、無ければ codex → cline → pi）、それでも駄目なら報告して停止する。TASK_FILE には失敗を書かない
 - 報告は日本語。モデル名・runner 名・URL・ブランチ名はそのまま書く
 
 ## ラフな指示から実行まで（呼び出し側のエージェント向け）
@@ -171,10 +171,13 @@ out=$(~/.claude/scripts/linear-ask.sh --issue "$LINEAR_ID" --body-file /tmp/q.md
 
 | tier | 目安 |
 |---|---|
-| XS | 1 ファイル・数行・判断不要。**実装を提案して終了**（STEP 1 以降に進まない） |
-| S | 1〜2 ファイル、設計判断がほぼ無い |
-| M | 複数ファイル、設計判断あり |
-| L | 横断的・新規設計・複数フェーズにまたがる |
+| XS | 1 ファイル・ロジック変更なし・リスクなし |
+| S | 1〜3 ファイル・単一パターン・リスク低 |
+| M | 4〜10 ファイル・複数パターン・リスク中。外部リサーチは必要なら |
+| L | 11〜20 ファイル・アーキテクチャ変更・リスク高。外部リサーチ必須 |
+| XL | 21 ファイル以上／複数リポジトリ／段階移行。複数システム・移行を伴い、リスクは高 + 不可逆（本番・データ・認証基盤）。外部リサーチ必須 |
+
+tier と同時に **kind** を決める（`feature | bug-fix | refactor | perf | docs`）。`phase-run.sh` が `claude/phase-map.conf` から runner とモデルを引くときのキーになる。報告は 1 行にまとめる（例: `tier=M / kind=feature（複数ファイル・設計判断あり）`）。
 
 ## STEP 1: LINEAR タスク確認
 
@@ -206,6 +209,7 @@ Linear が使えるなら、この時点で**「実行開始」コメントを 1
 ## Meta
 - linear_id: {LINEAR_ID}
 - tier: {tier}
+- kind: {kind}
 - created: {YYYY-MM-DD HH:MM}
 - runner: {runner}
 - updated: {YYYY-MM-DD HH:MM}
@@ -230,27 +234,27 @@ Linear が使えるなら、この時点で**「実行開始」コメントを 1
 
 `##` 見出しはこの 6 つだけ（kanban がこの見出しで列を判定する）。空のまま作ってよい。
 
-**tier 別の runner**（`phase-run.sh` に渡す。省略時はスクリプト既定の連鎖 codex → cline → pi。各 CLI は自分の設定モデルで走る）:
+**runner とモデルは `claude/phase-map.conf` が唯一の正本**（tier ごとの表をここに書き写さない）。解決結果は次で見る:
 
-| tier | startproject | team-implement | team-review | deploy |
-|---|---|---|---|---|
-| S | 起動しない（自分で計画） | （既定） | 実装者と別（STEP 5 で選ぶ） | （既定） |
-| M | （既定） | （既定） | 実装者と別（STEP 5 で選ぶ） | （既定） |
-| L | （既定、リサーチ併用） | （既定） | 実装者と別（STEP 5 で選ぶ） | （既定） |
+```bash
+~/.claude/scripts/phase-run.sh --show-map --tier={tier} --kind={kind}
+```
 
-`--phase-map` が渡されたら全フェーズでそれを優先する（例: `--phase-map="startproject=claude:opus,team-implement=pi:ollama-cloud/deepseek-v4.1-flash,team-review=codex:gpt-6-sol,deploy=claude:haiku"`）。
+`source=` が勝ったキー、`spec=` が runner とモデル。map にキーが無いフェーズは `fallback` の先頭の runner で走る（各 CLI は自分の設定モデル）。`--phase-map` / `--runner` を渡したときはそちらが優先（1 回だけの明示の上書き。例: `--phase-map="startproject=claude:opus,team-implement=pi:ollama-cloud/deepseek-v4.1-flash,team-review=codex:gpt-6-sol,deploy=claude:haiku"`）。
 
 ## STEP 3: startproject
 
-### tier=S
+起動するかどうかは map が決める。`--show-map --tier={tier} --kind={kind}` の `phase=startproject` の行の `source=` を見る。
 
-フェーズを起動せず、自分でコードを読んで `### Brief` / `### Design` / `### Plan` を書く。読み終えて S に収まらないと分かったら tier を上げて報告し、下の「tier=M / L」に切り替える。
+### source=none（map にその tier の startproject 行が無い。XS がこれ）
 
-### tier=M / L
+フェーズを起動せず、自分でコードを読んで `### Brief` / `### Design` / `### Plan` を書く。読み終えて tier に収まらないと分かったら tier を上げて報告し、下の「source がある場合」に切り替える。
+
+### source がある場合
 
 ```bash
 ~/.claude/scripts/phase-run.sh --phase=startproject --task-file={TASK_FILE} \
-  --tier={tier} --linear-id={LINEAR_ID} {RUNNER_ARGS}
+  --tier={tier} --kind={kind} --linear-id={LINEAR_ID}
 ```
 
 返ってきた `### RESULT` を読む。`written: yes` なら TASK_FILE の `## startproject` は書けている。`written: no` なら `### SECTION` の中身を `## startproject` として書く。`### QUESTIONS` があれば「Gate 1」として扱い、回答を得て `--answers-file=` 付きで再実行する。
@@ -263,7 +267,7 @@ Linear が使えるなら、この時点で**「実行開始」コメントを 1
 
 ```bash
 ~/.claude/scripts/phase-run.sh --phase=team-implement --task-file={TASK_FILE} \
-  --tier={tier} --linear-id={LINEAR_ID} {RUNNER_ARGS}
+  --tier={tier} --kind={kind} --linear-id={LINEAR_ID}
 ```
 
 - `## Meta` の `branch:` / `base:` はフェーズが書く（`written: no` なら `### SECTION` から拾って代筆）
@@ -277,15 +281,15 @@ Linear が使えるなら、この時点で**「実行開始」コメントを 1
 `status:` を `reviewing` に更新してから起動する。**team-review は team-implement と別のモデルで起動する**（独立レビュー）。選び方は下のとおり。
 
 - STEP 4 で控えた実装者の `利用AI:`（LABEL）を読む
-- `--phase-map` が渡されていればそれを優先する
-- 無ければ LABEL と違う runner を選ぶ（例: `claude/*` → `--runner=pi:ollama-cloud/kimi-k3`、`pi/*` → `--runner=claude:opus`、`opencode2/*` / `opencode/*` → `--runner=claude:opus`、`codex/*` / `cline/*` → `--runner=claude:opus`）
+- runner とモデルは map が決める（既定 `~/.claude/phase-map.conf`。`--kind={kind}` を渡す）。`--phase-map` / `--runner` が渡されていればそれを使う（明示の上書き）
+- 解決結果が空のときだけ自分で実装者と別系統の runner を選ぶ（例: `pi/*` → `--runner=claude:opus`、`opencode2/*` / `opencode/*` → `--runner=claude:opus`、`codex/*` / `cline/*` → `--runner=claude:opus`）
 - 実装者の `利用AI:` にモデル部分（`/` 以降）が無い（例 `opencode2`）→ 独立を証明できない → BLOCKED を想定する
 - 選んだ runner が全滅して同じモデルになったら BLOCKED（推測で PASS にしない）
 - `--fallback` を渡すときもモデル付きの spec にする（モデル無しの label は BLOCKED）
 
 ```bash
 ~/.claude/scripts/phase-run.sh --phase=team-review --task-file={TASK_FILE} \
-  --tier={tier} --linear-id={LINEAR_ID} {RUNNER_ARGS}
+  --tier={tier} --kind={kind} --linear-id={LINEAR_ID}
 ```
 
 - `### RESULT` の `verdict:` を読む（`PASS` / `FAIL` / `BLOCKED`）
@@ -304,7 +308,7 @@ Linear が使えるなら、この時点で**「実行開始」コメントを 1
 
 ```bash
 ~/.claude/scripts/phase-run.sh --phase=deploy --task-file={TASK_FILE} \
-  --tier={tier} --linear-id={LINEAR_ID} {RUNNER_ARGS}
+  --tier={tier} --kind={kind} --linear-id={LINEAR_ID}
 ```
 
 deploy フェーズはコードだけをコミットし、**作業ブランチに留まる**（TASK_FILE はコミットしない）。
@@ -392,8 +396,8 @@ STEP 7 まで来ずに中止・失敗した場合も、終了前に同じ releas
 
 | 事象 | 扱い |
 |---|---|
-| フェーズが失敗 | `phase-run.sh` の fallback（codex → cline → pi）で自動再試行。全滅したら報告して停止（TASK_FILE へ失敗を書かない） |
-| モデルが 429 / 認証エラー | `--runner=` / `--phase-map=` で別の CLI を明示して回し直す。既定の連鎖は codex → cline → pi |
+| フェーズが失敗 | `phase-run.sh` の fallback（既定は conf の `fallback`、無ければ codex → cline → pi）で自動再試行。全滅したら報告して停止（TASK_FILE へ失敗を書かない） |
+| モデルが 429 / 認証エラー | `--runner=` / `--phase-map=` で別の CLI を明示して回し直す。連鎖は `claude/phase-map.conf` の `fallback` が決める（既定は codex → cline → pi） |
 | `### QUESTIONS` が返った | 回答を得て `--answers-file=` で再実行。得られないなら質問を転記して停止 |
 | TASK_FILE が書けなかった | `### SECTION` から代筆し、報告に「代筆」と書く |
 | 同一フェーズで 5 回差し戻し | 報告して停止（無限ループを避ける） |

@@ -7,8 +7,15 @@
 # without touching the phase definition.
 #
 # stdout: the phase's final message (### RESULT + ### SECTION)
-# stderr: one line per failed attempt, then PHASE= / RUNNER= / MODEL= / LABEL= / EXIT=
-# exit:   0 = a runner completed the phase, 1 = every runner failed, 2 = usage error
+# stderr: MAP= {source spec} per attempt, one line per failed attempt, then
+#         PHASE= / RUNNER= / MODEL= / LABEL= / EXIT=
+#
+# The CLI + model of each phase comes from the phase-map (claude/phase-map.conf,
+# ~/.claude/phase-map.conf after sync-claude.sh): one `key = spec` table keyed by
+# kind / tier / phase. --runner and --phase-map stay as the explicit override.
+#
+# exit:   0 = a runner completed the phase, 1 = every runner failed,
+#         2 = usage error (also when the map's team-review is not independent)
 
 set -uo pipefail
 
@@ -25,8 +32,14 @@ Usage: phase-run.sh --phase={phase} --task-file={TASK_FILE} [options]
                       level = minimal|low|medium|high|xhigh|max
   --phase-map=MAP     "startproject=claude:opus,team-review=pi:ollama-cloud/deepseek-v4.1-flash@high"
                       (per-phase assignment; --runner wins for a single run)
+  --kind=KIND         feature | bug-fix | refactor | perf | docs (map lookup only;
+                      never passed to the phase)
+  --map-file=PATH     phase-map to read
+                      (default: $PHASE_MAP_FILE, then ~/.claude/phase-map.conf)
+  --show-map          print the assignment for all 4 phases and exit
+                      (no --phase / --task-file / git repository needed)
   --fallback=LIST     runners to try when the chosen one fails
-                      (default: codex,cline,pi)
+                      (default: the map's `fallback`, then codex,cline,pi)
   --description=TEXT  task description passed as the first part of $ARGUMENTS
   --tier= --linear-id= --answers-file=   passed through to the phase
   --candidate         add a candidate instead of overwriting (startproject only)
@@ -44,12 +57,161 @@ die() {
 
 PHASES="startproject team-implement team-review deploy"
 
+LEVELS="minimal low medium high xhigh max"
+check_level() {
+  local spec=$1 level
+  [[ -n "$spec" && "$spec" == *@* ]] || return 0
+  level=${spec##*@}
+  [[ -n "$level" ]] || die "unknown @level: (empty) (minimal|low|medium|high|xhigh|max)"
+  case " $LEVELS " in
+    *" $level "*) ;;
+    *) die "unknown @level: $level (minimal|low|medium|high|xhigh|max)" ;;
+  esac
+}
+
+spec_cli() { # cli without the trailing @level
+  local spec=$1 cli
+  cli=${spec%%:*}
+  [[ "$cli" == *@* ]] && cli=${cli%@*}
+  printf '%s' "$cli"
+}
+spec_model() { # model without the trailing @level
+  local spec=$1 m
+  [[ "$spec" == *:* ]] || return 0
+  m=${spec#*:}
+  [[ "$m" == *@* ]] && m=${m%@*}
+  printf '%s' "$m"
+}
+spec_level() { # trailing @level or empty
+  local spec=$1
+  [[ "$spec" == *@* ]] || return 0
+  printf '%s' "${spec##*@}"
+}
+
+# --- phase-map ---------------------------------------------------------------
+# claude/phase-map.conf は `key = spec` を 1 行ずつ並べた平らな表。`#` から行末は
+# コメント。key はドット区切りで、前から順に最初に当たったものが勝つ:
+#   {kind}.{tier}.{phase} > {kind}.{phase} > {tier}.{phase} > {phase} > fallback
+# 独立性: team-implement と team-review はモデル部分が違うこと（CLI 名だけの違いは
+# 独立ではない。agents/skills/team-review/SKILL.md）。
+trim() {
+  local s=$1
+  s=${s#"${s%%[![:space:]]*}"}
+  s=${s%"${s##*[![:space:]]}"}
+  printf '%s' "$s"
+}
+
+declare -A MAP_CONF=()
+map_load() { # MAP_FILE を読む（同じ key が複数あれば最後の行が勝つ）
+  local line key
+  MAP_CONF=()
+  [[ -f "$MAP_FILE" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%%#*}
+    line=$(trim "$line")
+    [[ -n "$line" && "$line" == *=* ]] || continue
+    key=$(trim "${line%%=*}")
+    [[ -n "$key" ]] || continue
+    MAP_CONF[$key]=$(trim "${line#*=}")
+  done <"$MAP_FILE"
+}
+
+map_runner() { # --phase-map の該当エントリ（明示の上書き）
+  local phase=$1 entry
+  local -a entries=()
+  [[ -n "$PHASE_MAP" ]] || return 0
+  IFS=',' read -ra entries <<<"$PHASE_MAP"
+  for entry in "${entries[@]}"; do
+    case "$entry" in
+      "$phase="*) printf '%s' "${entry#*=}"; return 0 ;;
+    esac
+  done
+}
+
+map_lookup() { # phase -> RES_KEY / RES_SPEC（conf の 4 段）
+  local phase=$1 key
+  local -a keys=()
+  [[ -n "$KIND" && -n "$TIER" ]] && keys+=("$KIND.$TIER.$phase")
+  [[ -n "$KIND" ]] && keys+=("$KIND.$phase")
+  [[ -n "$TIER" ]] && keys+=("$TIER.$phase")
+  keys+=("$phase")
+  for key in "${keys[@]}"; do
+    if [[ -n "${MAP_CONF[$key]:-}" ]]; then
+      RES_KEY=$key
+      RES_SPEC=${MAP_CONF[$key]}
+      return 0
+    fi
+  done
+  return 1
+}
+
+# --runner は「今回走らせるフェーズ」にだけ効かせる（他のフェーズは conf のまま）。
+# --show-map は走らせるフェーズが無いので全フェーズに効かせる。
+apply_runner() {
+  [[ -n "$RUNNER" ]] || return 1
+  ((SHOW_MAP)) && return 0
+  [[ "$1" == "$PHASE" ]]
+}
+
+resolve_spec() { # phase -> RES_KEY / RES_SPEC
+  local phase=$1 mapped
+  if apply_runner "$phase"; then
+    RES_KEY=runner
+    RES_SPEC=$RUNNER
+    return 0
+  fi
+  mapped=$(map_runner "$phase")
+  if [[ -n "$mapped" ]]; then
+    RES_KEY=phase-map
+    RES_SPEC=$mapped
+    return 0
+  fi
+  map_lookup "$phase" && return 0
+  RES_KEY=none
+  RES_SPEC=${FALLBACK%%,*}
+}
+
+show_map() {
+  local phase
+  for phase in $PHASES; do
+    resolve_spec "$phase"
+    printf 'phase=%s tier=%s kind=%s source=%s spec=%s\n' \
+      "$phase" "$TIER" "$KIND" "$RES_KEY" "$RES_SPEC"
+  done
+  printf 'fallback source=%s spec=%s\n' "$FALLBACK_SOURCE" "$FALLBACK"
+}
+
+# 実装者とレビューアが同じモデルなら、そのレビューは独立ではない。CLI 名ではなく
+# モデル部分で比べる（codex/X と pi/X は同じモデル）。
+independence_check() {
+  local impl_key impl_spec rev_key rev_spec impl_model rev_model
+  resolve_spec team-implement
+  impl_key=$RES_KEY impl_spec=$RES_SPEC
+  resolve_spec team-review
+  rev_key=$RES_KEY rev_spec=$RES_SPEC
+  [[ "$impl_key" == none || "$rev_key" == none ]] && return 0
+  # 同じ --runner を両方に効かせただけ（--show-map）なら比べるものが無い
+  [[ "$impl_key" == runner && "$rev_key" == runner ]] && return 0
+  rev_model=$(spec_model "$rev_spec")
+  if [[ -z "$rev_model" ]]; then
+    die "team-review にモデルが無い: ${rev_key} = ${rev_spec} — team-review はモデルまで指定すること（独立レビューを証明できない。team-review/SKILL.md）"
+  fi
+  impl_model=$(spec_model "$impl_spec")
+  if [[ "$impl_model" == "$rev_model" ]]; then
+    die "実装者とレビューアが同じモデル: ${impl_key} = ${impl_spec} / ${rev_key} = ${rev_spec} — 実装者と同じモデルでは独立レビューにならない（phase-map.conf を直すか --phase-map で上書きする）"
+  fi
+}
+
 PHASE=""
 TASK_FILE=""
 REPO_ARG=""
 RUNNER=""
 PHASE_MAP=""
 FALLBACK=""
+FALLBACK_SOURCE=""
+KIND=""
+MAP_FILE=""
+SHOW_MAP=0
 DESCRIPTION=""
 TIER=""
 LINEAR_ID=""
@@ -69,6 +231,9 @@ for arg in "$@"; do
     --fallback=*) FALLBACK=${arg#*=} ;;
     --description=*) DESCRIPTION=${arg#*=} ;;
     --tier=*) TIER=${arg#*=} ;;
+    --kind=*) KIND=${arg#*=} ;;
+    --map-file=*) MAP_FILE=${arg#*=} ;;
+    --show-map) SHOW_MAP=1 ;;
     --linear-id=*) LINEAR_ID=${arg#*=} ;;
     --answers-file=*) ANSWERS=${arg#*=} ;;
     --candidate) CANDIDATE=1 ;;
@@ -79,6 +244,28 @@ for arg in "$@"; do
     *) die "unknown argument: $arg" ;;
   esac
 done
+
+MAP_FILE=${MAP_FILE:-${PHASE_MAP_FILE:-$HOME/.claude/phase-map.conf}}
+map_load
+
+# fallback の連鎖: --fallback > conf の fallback > 既定（codex,cline,pi）
+if [[ -n "$FALLBACK" ]]; then
+  FALLBACK_SOURCE=arg
+elif [[ -n "${MAP_CONF[fallback]:-}" ]]; then
+  FALLBACK=${MAP_CONF[fallback]}
+  FALLBACK_SOURCE=conf
+else
+  FALLBACK="codex,cline,pi"
+  FALLBACK_SOURCE=default
+fi
+
+# --show-map は --phase / --task-file / --repo / git リポジトリを要求しない
+# （どのディレクトリからでも解決結果だけを見られること）。
+if ((SHOW_MAP)); then
+  show_map
+  independence_check
+  exit 0
+fi
 
 [[ -n "$PHASE" ]] || die "--phase is required (${PHASES// /, })"
 case " $PHASES " in
@@ -95,20 +282,6 @@ TASK_FILE=$(cd "$(dirname "$TASK_FILE")" && pwd)/$(basename "$TASK_FILE")
 REPO_DIR=${REPO_ARG:-$PWD}
 [[ -d "$REPO_DIR" ]] || die "not a directory: $REPO_DIR"
 
-[[ -n "$FALLBACK" ]] ||
-  FALLBACK="codex,cline,pi"
-
-LEVELS="minimal low medium high xhigh max"
-check_level() {
-  local spec=$1 level
-  [[ -n "$spec" && "$spec" == *@* ]] || return 0
-  level=${spec##*@}
-  [[ -n "$level" ]] || die "unknown @level: (empty) (minimal|low|medium|high|xhigh|max)"
-  case " $LEVELS " in
-    *" $level "*) ;;
-    *) die "unknown @level: $level (minimal|low|medium|high|xhigh|max)" ;;
-  esac
-}
 check_level "$RUNNER"
 for entry in ${PHASE_MAP//,/ }; do
   [[ -n "$entry" ]] && check_level "${entry#*=}"
@@ -116,6 +289,18 @@ done
 for entry in ${FALLBACK//,/ }; do
   [[ -n "$entry" ]] && check_level "$entry"
 done
+# conf の spec も同じ規則で見る（不正な @level は CLI ごとに黙って無効になるか落ちる）
+for key in "${!MAP_CONF[@]}"; do
+  if [[ "$key" == fallback ]]; then
+    for entry in ${MAP_CONF[$key]//,/ }; do
+      [[ -n "$entry" ]] && check_level "$entry"
+    done
+  else
+    check_level "${MAP_CONF[$key]}"
+  fi
+done
+
+independence_check
 
 # Phase definitions live in the harness checkout (agents/skills) — the same
 # place orchestrate STEP 3P reads them from.
@@ -138,37 +323,6 @@ fi
 
 REPO=$(git -C "$REPO_DIR" rev-parse --show-toplevel 2>/dev/null || true)
 [[ -n "$REPO" ]] || die "not inside a git repository: $REPO_DIR"
-
-map_runner() {
-  local entry
-  local -a entries=()
-  [[ -n "$PHASE_MAP" ]] || return 0
-  IFS=',' read -ra entries <<<"$PHASE_MAP"
-  for entry in "${entries[@]}"; do
-    case "$entry" in
-      "$PHASE="*) printf '%s' "${entry#*=}"; return 0 ;;
-    esac
-  done
-}
-
-spec_cli() { # cli without the trailing @level
-  local spec=$1 cli
-  cli=${spec%%:*}
-  [[ "$cli" == *@* ]] && cli=${cli%@*}
-  printf '%s' "$cli"
-}
-spec_model() { # model without the trailing @level
-  local spec=$1 m
-  [[ "$spec" == *:* ]] || return 0
-  m=${spec#*:}
-  [[ "$m" == *@* ]] && m=${m%@*}
-  printf '%s' "$m"
-}
-spec_level() { # trailing @level or empty
-  local spec=$1
-  [[ "$spec" == *@* ]] || return 0
-  printf '%s' "${spec##*@}"
-}
 
 # CLI ごとの有効値に丸める。無効な level を渡すと claude は警告して既定で走り、
 # codex は API 400 で phase ごと落ちる（どちらも指定が黙って無駄になる）。
@@ -274,11 +428,12 @@ build_cmd() { # spec prompt tmpdir -> fills global CMD
 tmpdir=$(mktemp -d) || { echo "phase-run: mktemp failed" >&2; exit 1; }
 trap 'rm -rf "$tmpdir"' EXIT
 
-# Attempt order: the chosen runner (or this phase's map entry) first, then the
-# fallback chain, without duplicates.
-primary=${RUNNER:-$(map_runner)}
-[[ -n "$primary" ]] || primary=${FALLBACK%%,*}
-attempts=("$primary")
+# Attempt order: the resolved spec (--runner / --phase-map / conf / fallback) first,
+# then the fallback chain, without duplicates. sources[] keeps the key that
+# produced each attempt so the run can say where the assignment came from.
+resolve_spec "$PHASE"
+attempts=("$RES_SPEC")
+sources=("$RES_KEY")
 IFS=',' read -ra chain <<<"$FALLBACK"
 for spec in "${chain[@]}"; do
   [[ -n "$spec" ]] || continue
@@ -289,7 +444,10 @@ for spec in "${chain[@]}"; do
       break
     fi
   done
-  ((duplicate == 0)) && attempts+=("$spec")
+  if ((duplicate == 0)); then
+    attempts+=("$spec")
+    sources+=(fallback)
+  fi
 done
 
 if ((DRY_RUN)); then
@@ -313,6 +471,7 @@ fi
 last_index=$((${#attempts[@]} - 1))
 for i in "${!attempts[@]}"; do
   spec=${attempts[i]}
+  printf 'MAP=phase=%s source=%s spec=%s\n' "$PHASE" "${sources[i]}" "$spec" >&2
   label=$(spec_label "$spec")
   prompt=$(build_prompt "$label")
   if ! build_cmd "$spec" "$prompt" "$tmpdir"; then

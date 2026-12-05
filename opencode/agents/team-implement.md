@@ -13,7 +13,7 @@ permission:
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
+$ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
 ```
 
 ---
@@ -37,9 +37,11 @@ feature ブランチで作業し（TASK_FILE の `## Meta` に `branch:` があ�
 
 | tier | 体制 |
 |------|------|
+| XS | 自分で実装する |
 | S | 自分で実装する |
 | M | 自分で実装するか、独立したモジュールを 1-2 subagent（`task` tool）に並列で任せて統合する |
 | L | モジュール単位で分割して subagent に割り当てる（実装・テストまで担当モジュール内で完結）。依存の調整と統合は自分が行う |
+| XL | L と同じ。移行を伴うなら Design の位相（フェーズ境界）ごとに区切って実装し、位相の最後でテストを通す |
 
 ---
 

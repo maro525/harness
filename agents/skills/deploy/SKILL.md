@@ -19,7 +19,7 @@ metadata:
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
 ```
 
 | 引数 | 説明 |

@@ -25,7 +25,7 @@ $ARGUMENTS
 ## Input
 
 ```
-引数の形式: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--ask={linear|terminal}] [--answers-file={path}]"
+引数の形式: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--ask={linear|terminal}] [--answers-file={path}]"
 ```
 
 | 引数 | 説明 |
@@ -84,8 +84,11 @@ Agent ツールが無いため、リサーチはサブエージェント経由�
 
 引数に「opencodeに相談」「opencode相談」「opencodeで設計」等のキーワードがあれば、tier に関係なく OpenCode に相談する。それ以外は tier で切り替える。
 
+### tier=XS
+`/orchestrate` の通常フローでは XS で startproject は呼ばれない（`claude/phase-map.conf` に XS 行が無く、orchestrate が自分で計画する）。直接呼ばれた場合はリサーチをせず、Phase 1 の理解から方針を 1 行で `DESIGN` に書いて Phase 3 へ進む。
+
 ### tier=S
-`/orchestrate` の通常フローでは S で startproject は呼ばれない（orchestrate が自分で計画する）。直接呼ばれた場合はリサーチはしない。Phase 1 の理解から方針を 1-2 行で `DESIGN` に書いて Phase 3 へ進む。
+リサーチはしない。Phase 1 の理解から方針を 1-2 行で `DESIGN` に書いて Phase 3 へ進む。
 
 ### tier=M
 別の CLI に設計相談する（Bash から直接実行）。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**そのフェーズを実行している CLI と別ファミリのモデルを 1 つ**立てて `ask` で聞く（連鎖は使わない）。呼び出し方と記録方法は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したら設計相談なしで設計し、`DESIGN` に「設計相談不可: {理由}」と書く。成功したら `DESIGN` に `利用AI: {MODEL=}` を残す。
@@ -100,6 +103,9 @@ Agent ツールが無いため、リサーチはサブエージェント経由�
 
 結果はファイルに保存せず統合して `DESIGN` にまとめる。**食い違いは一次情報を優先**し、相違点と採用した方を `DESIGN` に残す。gemini が落ちたら別モデルに切り替えず、`DESIGN` に「外部リサーチ不可: {理由}」と書いて自分の知識で進む。
 
+### tier=XL
+L と同じ（gemini に先に聞き、要るなら一次情報を足す）。加えて `DESIGN` に段階移行の位相（フェーズ境界）とロールバック手順を書く。
+
 ## PHASE 3: PLAN
 
 1. 実装タスクリストを作成する。`TodoWrite` を使ってよいがフォーク終了時に消えるため、**必ず OUTPUT の `PLAN` にテキストとして含める**
@@ -112,7 +118,7 @@ Agent ツールが無いため、リサーチはサブエージェント経由�
 - タスクの解釈が複数考えられる
 - 実装方針に大きなトレードオフがある（例: 既存コード大幅変更 vs 新規作成）
 - スコープが曖昧で確認が必要
-- tier=L かつリスクが高い
+- tier=L 以上 かつリスクが高い
 
 Gate 1 発動時は計画を日本語で提示し、**判断が必要な理由と選択肢を明示**して承認を求める。
 
@@ -130,7 +136,7 @@ Gate 1 発動時は計画を日本語で提示し、**判断が必要な理由�
 （Current State / Goal / Scope / Constraints / Success Criteria）
 
 ### DESIGN
-（採用した方針と理由 / 却下した案 / 主要な変更ファイル。tier=S は1-2行）
+（採用した方針と理由 / 却下した案 / 主要な変更ファイル。tier XS / S は1-2行）
 
 ### PLAN
 1. ...

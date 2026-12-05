@@ -17,6 +17,8 @@
 #   9. TASK_FILEs live outside the repository: task-file.sh exists and is
 #      distributed, phase-run.sh takes --repo=, no definition re-introduces
 #      --finalize, and the orchestrators resolve paths through task-file.sh
+#  10. claude/phase-map.conf resolves for every tier and names known runners
+#      (specs are read from phase-run.sh --show-map, never re-parsed here)
 #
 # Usage: checks/phases.sh
 # Exit: 0 = ok / 1 = 不整合
@@ -107,7 +109,7 @@ fi
 
 # --- 7: sync scripts ---------------------------------------------------------
 declare -A sync_lists=(
-  [sync-claude.sh]="commands/orchestrate.md commands/team-review.md rules/tool-routing.md scripts/phase-run.sh scripts/task-file.sh scripts/herdr-agent.sh scripts/firecrawl.sh skills/manager/SKILL.md"
+  [sync-claude.sh]="commands/orchestrate.md commands/team-review.md rules/tool-routing.md scripts/phase-run.sh scripts/task-file.sh scripts/herdr-agent.sh scripts/firecrawl.sh skills/manager/SKILL.md phase-map.conf"
   [sync-opencode.sh]="commands/orchestrate.md agents/team-review.md"
 )
 for script in "${!sync_lists[@]}"; do
@@ -210,6 +212,37 @@ for rel in claude/commands/orchestrate.md opencode/commands/orchestrate.md agent
   fi
 done
 
+# --- 10: phase-map -----------------------------------------------------------
+# フェーズの既定の runner は claude/phase-map.conf が決める。tier / kind ごとに
+# 解決できて、出てくる spec が実在の runner であること（--show-map の出力を
+# 唯一の材料にするので、解釈は phase-run.sh 側だけにある）。
+phase_map="claude/phase-map.conf"
+if [[ -f $(readonly_path "$phase_map") ]] && [[ -f $(readonly_path "$dispatcher") ]]; then
+  known_runners=" claude opencode2 opencode pi codex cline "
+  for tier in XS S M L XL; do
+    if ! map_out=$("$(readonly_path "$dispatcher")" --show-map --tier="$tier" --kind=feature \
+      --map-file="$(readonly_path "$phase_map")" 2>&1); then
+      ng "phase-map の解決に失敗（tier=$tier）: $map_out"
+      continue
+    fi
+    for want in 'phase=team-implement' 'phase=team-review'; do
+      grep -q -- "$want" <<<"$map_out" ||
+        ng "phase-map の --show-map に $want が無い（tier=$tier）"
+    done
+    while IFS= read -r spec; do
+      [[ -n $spec ]] || continue
+      for one in ${spec//,/ }; do
+        cli=${one%%:*}
+        [[ "$cli" == *@* ]] && cli=${cli%@*}
+        case "$known_runners" in
+          *" $cli "*) ;;
+          *) ng "phase-map に未知の runner: $one（tier=$tier）" ;;
+        esac
+      done
+    done < <(sed -n 's/.*spec=//p' <<<"$map_out")
+  done
+fi
+
 # --- poteto first batch ------------------------------------------------------
 for rel in claude/commands/team-review.md opencode/agents/team-review.md agents/skills/team-review/SKILL.md; do
   path=$(readonly_path "$rel")
@@ -248,7 +281,7 @@ check_tokens() {
     grep -qF -- "$token" "$(readonly_path "$rel")" || ng "$rel に '$token' の記述が無い"
   done
 }
-check_tokens claude/commands/orchestrate.md '利用AI: claude/' '--label=claude/opus' 'Skill（opus）'
+check_tokens claude/commands/orchestrate.md '利用AI: claude/' '--label=claude/' '--show-map' '起動方法とモデル'
 check_tokens claude/commands/team-review.md 'REVIEWER' 'INDEPENDENT'
 check_tokens opencode/commands/orchestrate.md 'phase-run.sh --phase=team-review' '--fallback=pi:ollama-cloud/kimi-k3'
 check_tokens agents/skills/team-review/SKILL.md 'モデル部分' '実装者の `利用AI:` に `/` が無い' '`--label` に `/` が無い'

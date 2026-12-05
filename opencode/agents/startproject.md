@@ -13,7 +13,7 @@ permission:
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--ask={linear|terminal}] [--answers-file={path}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--ask={linear|terminal}] [--answers-file={path}] [--label={実行者名}]"
 ```
 
 | 引数 | 説明 |
@@ -78,6 +78,9 @@ $ARGUMENTS: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-
 設計相談は `task` tool で subagent を起動する（同モデル・別コンテキストで独立性を確保）。起動がエラー・空返却で終わったら再試行・差し替えせず、自分で設計して `Design` に「設計相談不可: {理由}」と書く（`AGENTS.md` の「OpenCode 仕様メモ」）。
 外部リサーチは firecrawl MCP（`firecrawl_search` / `firecrawl_scrape`）を使う。
 
+### tier=XS
+リサーチはしない。Phase 1 の理解から方針を 1 行で `Design` に書いて Phase 3 へ進む。
+
 ### tier=S
 リサーチはしない。Phase 1 の理解から方針を1-2行で `Design` に書いて Phase 3 へ進む。
 
@@ -99,6 +102,9 @@ Researcher と Architect を **並列起動**。
 
 両者の成果を統合し、`Design` に書き込む。**食い違いは firecrawl の一次情報を優先**し、相違点と採用した方を `Design` に残す。
 
+### tier=XL
+L と同じ（Researcher と Architect を並列起動して統合）。加えて `Design` に段階移行の位相（フェーズ境界）とロールバック手順を書く。
+
 ---
 
 ## PHASE 3: PLAN
@@ -119,7 +125,7 @@ Researcher と Architect を **並列起動**。
 - タスクの解釈が複数考えられる
 - 実装方針に大きなトレードオフがある
 - スコープが曖昧
-- tier=L かつリスクが高い
+- tier=L 以上 かつリスクが高い
 
 Gate 1 発動時は計画を日本語で提示し、**判断が必要な理由と選択肢を明示**してユーザーに承認を求める。
 `--ask=terminal` なら `question` tool で聞き、承認（または修正）が済んでから呼び出し元へ返す。

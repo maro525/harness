@@ -14,7 +14,7 @@ metadata:
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
 ```
 
 | 引数 | 説明 |
@@ -87,9 +87,11 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear
 
 | tier | 体制 |
 |---|---|
+| XS | 自分で実装する |
 | S | 自分で実装する |
 | M | 自分で実装する。サブエージェントが使えれば、独立したモジュールを 1〜2 個並列に任せて統合してもよい |
 | L | モジュール単位で分割し、サブエージェントが使えれば各モジュールを割り当てる（実装・テストまで担当モジュール内で完結）。依存の調整と統合は自分が行う。使えなければ自分で順に実装する |
+| XL | L と同じ。移行を伴うなら Design の位相（フェーズ境界）ごとに区切って実装し、位相の最後でテストを通す |
 
 実装中の原則:
 
@@ -101,7 +103,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear
 
 実装中に次のいずれかに当たったら tier を引き上げる必要がある。
 
-- 変更ファイル数が tier の上限（S: 3、M: 10）を超える
+- 変更ファイル数が tier の上限（XS: 1、S: 3、M: 10、L: 20、XL: 上限なし）を超える
 - 未解決の設計上の質問が積み上がる
 - 新規依存（ライブラリ・サービス）の追加が必要になる
 - Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変更）に触れた

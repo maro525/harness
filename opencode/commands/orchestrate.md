@@ -77,7 +77,7 @@ $ARGUMENTS を受け取ったら最初にモードを決め、判定結果（モ
 
 判定結果と根拠をユーザーに日本語で報告。上書き指示がない限り即 STEP 1 へ。
 
-**tier=XS の場合:** 直接実装を提案してここで終了する（STEP 1 以降は S / M / L のみ）。
+**tier=XS の場合:** orchestrate を明示的に呼ばれたら STEP 1 以降も進む（`claude/phase-map.conf` に XS の startproject 行が無いので、計画は自分が書く）。1 ファイル・数行で orchestrate を通さないなら、直接直してよい。
 
 ---
 
@@ -149,6 +149,8 @@ feature は LINEAR_ID のタスク内容から短いスネークケースで命�
 ---
 
 ## STEP 3: startproject を実行
+
+map にその tier の startproject 行が無いとき（XS）は `@startproject` を呼ばず、orchestrator が Brief / Design / Plan を書く（`claude/phase-map.conf` に XS の startproject 行が無い）。以下は startproject を起動する tier の手順。
 
 subagent を呼び出して計画フェーズを委譲する:
 
