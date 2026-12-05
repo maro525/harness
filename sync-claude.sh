@@ -17,6 +17,7 @@ SOURCE="$HOME/.claude"
 DEST="$SCRIPT_DIR/claude"
 
 HARNESS_FILES=(
+  phase-map.conf
   commands/orchestrate.md
   commands/startproject.md
   commands/team-implement.md

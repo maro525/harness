@@ -13,7 +13,7 @@
 ## 1. 引数
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear-id={LINEAR_ID}] [--label={実行者名}] [--answers-file={PATH}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}] [--answers-file={PATH}]"
 ```
 
 | 引数 | 必須 | 説明 |
@@ -118,7 +118,7 @@ team-review の PASS は、直近 `## team-implement` の `利用AI:` と**異�
 ## 7. 実行主体の混在
 
 ```bash
-# 既定（tier 表から決まる）。--repo を省くと $PWD のリポジトリで実行する
+# 既定（phase-map の tier と kind から決まる）。--repo を省くと $PWD のリポジトリで実行する
 ~/.claude/scripts/phase-run.sh --phase=team-review --task-file=~/.local/share/harness/tasks/{repo}/task-X.md
 
 # 1 フェーズだけ別 CLI / 別モデル（@level は spec の末尾）
@@ -156,3 +156,23 @@ orchestrator の完了報告（STEP 7）には次を付ける。
 - 報告の事実には `（実測）` / `（推定）` / `（推測）` を付ける（実測 = 実行・計測した値、推定 = 根拠のある計算、推測 = 根拠の無い見立て）
 - 報告の末尾に `### Attention` を置き、要確認・未検証の事項を書く
 - 末尾に `reviewed by {label}` を書く（独立レビューが無ければ `reviewed by なし（独立レビュー未実施）`）
+
+## フェーズのモデル割り当て（phase-map）
+
+runner とモデルの既定は **`claude/phase-map.conf`**（配布先は `~/.claude/phase-map.conf`。`sync-claude.sh` が置く）が唯一の正本。orchestrate は `--phase-map` を毎回渡さず、`--kind` と `--tier` だけを渡す。
+
+| キー | 意味 |
+|---|---|
+| `{kind}.{tier}.{phase}` | いちばん具体的（例 `perf.L.team-implement`） |
+| `{kind}.{phase}` | 種別ごとの上書き（例 `bug-fix.team-review`） |
+| `{tier}.{phase}` | tier ごとの既定（例 `M.team-review`） |
+| `{phase}` | 全 tier・全種別の既定 |
+| `fallback` | 指定した runner が落ちたときの連鎖（カンマ区切り） |
+
+- 解決は上から順に最初に当たったキーで決まり、全体の順序は `--runner`（明示）→ `--phase-map` → conf（上の表の順）→ `fallback` の先頭。`--runner` / `--phase-map` は 1 回だけの上書きで、conf より強い
+- `kind` は `feature | bug-fix | refactor | perf | docs`。orchestrate の STEP 0 が tier と一緒に決め、`## Meta` の `kind:` に残す（書くのは orchestrator だけ）。フェーズには渡さない（割り当ての lookup にだけ使う）
+- **独立性は `phase-run.sh` が強制する**: `team-implement` と `team-review` のモデル部分（最初の `:` 以降、`@level` を除く）が同じなら exit 2 で止まる。`team-review` にモデルが無い（`codex` だけ）ときも exit 2。CLI 名が違ってもモデルが同じなら独立ではない（上の「独立レビュー」）
+- 解決結果は `phase-run.sh --show-map --tier=M --kind=feature` で見る（`source=` が勝ったキー）。`--phase` / `--task-file` / git リポジトリは要らない
+- 実 run の stderr は試行ごとに `MAP=phase={phase} source={キー} spec={spec}` を出す（どのキーで選ばれた runner が落ちたか分かる）
+- **Claude の `/orchestrate` も同じ map を引く**（`claude/commands/orchestrate.md`「起動方法とモデル」）。`claude:*` の spec は Claude 内で Agent / Skill として起動し（MCP と L / XL のサブエージェント体制を保つ。L / XL の team-implement だけは Skill の `best` を優先する）、`pi:` / `codex:` などの spec は `phase-run.sh` に渡す。`phase-run.sh` で起動したフェーズは TASK_FILE の自分の節を自分で書く（`### RESULT` の `written: yes`）ので、orchestrator は payload の書き込みを飛ばす
+- tier は XS / S / M / L / XL の 5 段階。`XS.startproject` は行が無く、`source=none` になる（orchestrator が自分で計画する）。startproject を起動するかどうかも map の `source=` で決まる

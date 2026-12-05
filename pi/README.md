@@ -87,7 +87,7 @@ pi は TTY が無いと未許可の bash を拒否するので、`~/.pi/agent/ex
 ## 使い方
 
 ```text
-/orchestrate "<task> [--tier=S|M|L] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]"
+/orchestrate "<task> [--tier=XS|S|M|L|XL] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]"
 ```
 
 `/skill:orchestrate` でも同じ `SKILL.md` に入れる。引数は SKILL.md の Input と同じで、`--phase` が

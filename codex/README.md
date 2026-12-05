@@ -40,7 +40,7 @@ team-review / deploy / orchestrate）は `agents/skills/` にあり `sync-agents
 ## 使い方
 
 ```text
-/orchestrate "<task> [--tier=S|M|L] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]"
+/orchestrate "<task> [--tier=XS|S|M|L|XL] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]"
 ```
 
 Codex はプロンプト内の `$ARGUMENTS` を展開するので、引数はそのまま SKILL.md の Input に渡る。

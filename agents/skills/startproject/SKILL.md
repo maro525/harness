@@ -14,7 +14,7 @@ metadata:
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
 ```
 
 | 引数 | 説明 |
@@ -29,12 +29,13 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear
 
 | tier | 目安 |
 |---|---|
-| XS | 1 ファイル・ロジック変更なし |
-| S | 1〜3 ファイル・単一パターン |
-| M | 4〜10 ファイル・複数パターン |
-| L | 10 ファイル以上・アーキテクチャ変更 |
+| XS | 1 ファイル・ロジック変更なし・リスクなし（外部リサーチ不要） |
+| S | 1〜3 ファイル・単一パターン・リスク低（外部リサーチ不要） |
+| M | 4〜10 ファイル・複数パターン・リスク中（外部リサーチは必要なら） |
+| L | 11〜20 ファイル・アーキテクチャ変更・リスク高（外部リサーチ必須） |
+| XL | 21 ファイル以上／複数リポジトリ／段階移行。複数システム・移行を伴い、リスクは高 + 不可逆（本番・データ・認証基盤。外部リサーチ必須） |
 
-Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変更・新規コア依存の追加）に当たれば自動的に L。
+Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変更・新規コア依存の追加）に当たれば L 以上（最低でも L）。
 コードベースを読んで tier が指定より上だと分かったら、Brief にその根拠を書く（`## Meta` の `tier:` は書き換えない。判断は呼び出し元が行う）。
 
 ## 書き込み規約
@@ -107,7 +108,7 @@ Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変
 
 - ユーザーに質問できる環境なら質問してよい。できない（非対話実行・応答が返らない）なら止まらず妥当な推定で続行し、置いた前提を Brief の `**前提（推定）**` 項目に残す
 - サブエージェント・Web 検索・設計相談・Linear 連携は「使えるなら使う、無ければ自分で行い、その旨を Design に書く」
-- **リサーチ（L / 条件付き M）は gemini が先**: `~/.claude/scripts/external-ask.sh --to agy -` に質問を投げて実装知見を取る（gemini は `agy`、Antigravity CLI。`$HOME/.claude/rules/tool-routing.md`「External Research」）。一発だけでセッションを作らない。往復は 1〜4 分。**インターネットの一次情報が要るときだけ**、自分で `firecrawl` MCP（pi なら web fetch）で出典を取って足す
+- **リサーチ（L / XL、条件付き M）は gemini が先**: `~/.claude/scripts/external-ask.sh --to agy -` に質問を投げて実装知見を取る（gemini は `agy`、Antigravity CLI。`$HOME/.claude/rules/tool-routing.md`「External Research」）。一発だけでセッションを作らない。往復は 1〜4 分。**インターネットの一次情報が要るときだけ**、自分で `firecrawl` MCP（pi なら web fetch）で出典を取って足す
 - **設計相談**は `~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に別ファミリのモデルを 1 つ立てて `ask` で聞く（連鎖は使わない。呼び出し方は `tool-routing.md`「external-review（独立レビュー）」）。manager が居る対話の文脈なら manager に `ask` してもよい
 - 使ったモデルは `利用AI:` に書く（一次情報も取ったなら `利用AI: agy/<model> + claude/opus (firecrawl)` のように併記）。設計相談が失敗したら `設計相談不可: {理由}` と書き、別モデルに切り替えない
 - Linear: 連携ツールがあれば LINEAR_ID に計画完了コメントを投稿し、無ければ投稿しない。Linear のステータスは変えない
@@ -127,9 +128,11 @@ Design に書く内容: **採用した方針とその理由** / **検討して�
 
 | tier | 進め方 |
 |---|---|
+| XS | リサーチはしない。PHASE 1 の理解から方針を 1 行で書く（S より短く） |
 | S | リサーチはしない。PHASE 1 の理解から方針を 1〜2 行で書く |
 | M | 設計相談（`external-review` の別ファミリ 1 セッション）が使えれば行い、結果を統合して書く。gemini（`external-ask.sh --to agy`）に実装知見を聞いてもよい。使えなければ自分で設計し「設計相談不可: {理由}」と書く |
 | L | **gemini に先に聞く**（`external-ask.sh --to agy`）。インターネットの一次情報が要るときだけ、自分で `firecrawl` MCP（pi なら web fetch）で出典を取って足す。gemini が落ちたら自分の知識で設計し「外部リサーチ不可: {理由}」と書く |
+| XL | L と同じ（gemini に先に聞き、要るなら一次情報を足す）。加えて Design に段階移行の位相（フェーズ境界）とロールバック手順を書く |
 
 リサーチ結果と自分の理解が食い違ったら、**出典のある一次情報を優先**し、相違点と採用した方を Design に残す。
 
@@ -149,7 +152,7 @@ Design に書く内容: **採用した方針とその理由** / **検討して�
 - タスクの解釈が複数考えられる
 - 実装方針に大きなトレードオフがある（例: 既存コードの大幅変更 vs 新規作成）
 - スコープが曖昧で確認が必要
-- tier=L かつリスクが高い
+- tier=L 以上 かつリスクが高い
 
 | 環境 | 動作 |
 |---|---|

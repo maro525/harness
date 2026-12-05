@@ -35,7 +35,7 @@ agents/
 | 項目 | 規約 |
 |---|---|
 | frontmatter | `name`（ディレクトリ名と同一）/ `description` / `metadata.phase` / `metadata.writes` のみ。CLI 固有のキーは使わない |
-| 引数 | `"{task description} --task-file={TASK_FILE} [--tier=S\|M\|L] [--linear-id={ID}] [--label={実行者名}]"`。`--tier` / `--linear-id` は省略時 `## Meta` から読む |
+| 引数 | `"{task description} --task-file={TASK_FILE} [--tier=XS\|S\|M\|L\|XL] [--linear-id={ID}] [--label={実行者名}]"`。`--tier` / `--linear-id` は省略時 `## Meta` から読む |
 | 書く場所 | 自分の `##` 節だけで、その外には何も追記しない。`## Meta` の `status:` は書かない（team-implement だけ `branch:` / `base:` を書く）。`##` 見出しは増やさない（kanban が `##` で列判定） |
 | 見出し | Claude 版の通常モードと同じ。startproject: `--label` あり → `### 案 {k}` + `#### Brief/Design/Plan`、なし → `### Brief/Design/Plan` を上書き。team-implement / team-review: `### {m}回目`。deploy: `#### PR / MR`（追加は `#### 追加 push（…）`）。見出しに実行者名や日時を入れない |
 | 利用AI 行 | `--label` があれば見出しのすぐ下（空行なし）に `利用AI: {label}（{YYYY-MM-DD HH:MM}）`（deploy は日時の行が別にあるので `利用AI: {label}`）。無ければ書かない。同じ見出しが並んでも（同じ回を別の AI がレビュー）区別はこの行で付ける。節の中に実行経路の説明（「外部 CLI で実行」など）は書かない |

@@ -1,6 +1,6 @@
 ---
 name: team-review
-description: Review phase — parallel reviewers by tier (S: Claude / M: +OpenCode, Security / L: +Simplify), browser check or test execution; returns a review payload. The caller writes TASK_FILE and posts to Linear. Called by /orchestrate with tier, task-file, linear-id.
+description: Review phase — parallel reviewers by tier (XS/S: Claude / M: +OpenCode, Security / L, XL: +Simplify), browser check or test execution; returns a review payload. The caller writes TASK_FILE and posts to Linear. Called by /orchestrate with tier, task-file, linear-id.
 context: fork
 agent: general-purpose
 model: opus
@@ -34,7 +34,7 @@ PASS を出すには、実装者と別モデルの独立レビューが取れて
 ## Input
 
 ```
-引数の形式: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
+引数の形式: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
 ```
 
 | 引数 | 説明 |
@@ -66,11 +66,13 @@ tier に応じたレビュアーを同時に起動する。**レビュー中は�
 
 | tier | レビュアー |
 |---|---|
+| XS | Claude |
 | S | Claude |
 | M | Claude / OpenCode / Security |
 | L | Claude / OpenCode / Security / Simplify |
+| XL | Claude / OpenCode / Security / Simplify |
 
-S は orchestrate から Skill（opus）で起動されるため、Claude レビュアーは自分が担当し、Agent ツールは使わない（orchestrate.md「tier 別のフェーズ構成」）。
+team-review は map の spec に従って orchestrate から Skill（`claude:opus`）または Agent（`claude:sonnet` / `claude:haiku`）で起動され、`pi:` / `codex:` の spec では `phase-run.sh` が起動する。どの経路でも Claude レビュアーは自分が担当し、Agent ツールは使わない（orchestrate.md「起動方法とモデル」）。
 
 | レビュアー | 方法 |
 |---|---|
@@ -110,6 +112,8 @@ DO NOT USE ANY TOOLS.
 
 - **ブラウザ表示系:** 対象ページを開いて操作し、各状態のスクリーンショットを記録する。使うツールは問わない
 - **ロジック系:** プロジェクトのテストを実行し、新規実装に対応するテストがあるかも確認する
+
+XS は動作検証を省いてよい（「未実施: XS のため」と書く）。
 
 ## STEP 4: 判定
 

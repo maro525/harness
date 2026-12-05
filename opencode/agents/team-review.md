@@ -1,5 +1,5 @@
 ---
-description: Review subagent — parallel reviewers by tier (S: self / M: +Second Opinion, Security / L: +Simplify), browser/test verification. Outputs PASS / FAIL / BLOCKED to TASK_FILE.
+description: Review subagent — parallel reviewers by tier (XS/S: self / M: +Second Opinion, Security / L, XL: +Simplify), browser/test verification. Outputs PASS / FAIL / BLOCKED to TASK_FILE.
 mode: subagent
 model: ollama-cloud/deepseek-v4.1-flash
 permission:
@@ -25,7 +25,7 @@ PASS を出すには、直近 `## team-implement` の `利用AI:` と**異なる
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
+$ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
 ```
 
 ---
@@ -54,9 +54,11 @@ tier に応じたレビュアーを同時に起動する。**レビュー中は�
 
 | tier | レビュアー |
 |------|----------|
+| XS | Primary |
 | S | Primary |
 | M | Primary / Second Opinion / Security |
 | L | Primary / Second Opinion / Security / Simplify |
+| XL | Primary / Second Opinion / Security / Simplify |
 
 | レビュアー | 方法 |
 |-----------|------|
