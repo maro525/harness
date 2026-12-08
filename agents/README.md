@@ -22,7 +22,7 @@ agents/
     ├── harness-status/SKILL.md # フェーズではない。harness の現況を読み取り専用で一望する（片付けは herdr-cleanup）
     ├── pm-mode/SKILL.md        # フェーズではない。PM 専任: 自分では手を動かさず（コードも読まず）、判断と実行は delegate / external-review / orchestrate-parallel / ask で他の AI に渡す
     ├── pm-start/SKILL.md       # フェーズではない。PM の入口: 人が付けた名前をチャット名にし、manager を 1 つだけ立てて PM= と manager の名前を返す
-    ├── babysit/SKILL.md        # フェーズではない。承認ダイアログと番号選択を 15 分ごとに見張り、manager が判断できるものは Herdr 経由で片付ける。人の返事が無ければ止める
+    ├── babysit/SKILL.md        # フェーズではない。pm-mode が manager に作業を渡した同じターンで始める 15 分ごとの見張り。承認ダイアログと番号選択を見て、manager が判断できるものは Herdr 経由で片付ける。人の返事が無ければ止める
     └── deploy/SKILL.md          # commit → push → PR/MR（gh / glab）、#### PR / MR + AI 行 + 紐づけ行。作業ブランチに留まる（TASK_FILE のコミットと分岐元への復帰は呼び出し元）
 ```
 
@@ -72,7 +72,7 @@ orchestrate のフェーズ指定モードは探索に頼らず、プロンプ�
 | PM として回す（自分では手を動かさない） | `pm-mode` の振り分け（`ask` で manager に渡す。manager が子を選ぶ） | 自分でコードを読む・直す・テストを回す |
 | PM の manager を用意する（1 セッション 1 つ。名前も場所もスクリプトが決める） | `herdr-agent.sh manager`（常に `~/src`。別セッションが先に居れば `manager-<repo>-<suffix>`） | `ensure manager-<repo>` を自分で組み立てる（同じリポジトリの別セッションと共有してしまう） |
 | チャット名を決めて manager を 1 つ立てるだけ | `pm-start`（`herdr-agent.sh manager --label <label>` を 1 回） | `pm-mode` の手順を最初から全部なぞる（要件の切り分けはまだしない） |
-| 承認ダイアログ・番号選択だけを見張る | `babysit`（15 分ごと。manager の inbox とその子の pane だけ） | 人の代わりに全部の pane を巡回する |
+| manager に渡した作業を見張る（PM は渡した同じターンで始める） | `babysit`（15 分ごと。manager の inbox とその子の pane だけ） | 人の代わりに全部の pane を巡回する |
 | 実作業の子を対象リポジトリで起こす | `herdr-agent.sh worker <name> --kind K --repo <repo>`（checkout が空いていれば tab、作業中の子が居れば worktree） | `ensure --topology tab` を自分で選ぶ（2 体が同じ checkout を触る） |
 | セッションを立てて何かをさせる（すべて Herdr 経由） | **Herdr 経由**: `herdr-agent.sh ensure` / `external-review` / `orchestrate-parallel.sh` | **`tmux` / `screen` / `nohup` / `claude --bg` で立てる**（記録が残らず、片付けの対象外になる） |
 | 外部リサーチ（Web・別モデルの解釈） | 自分（firecrawl / `curl`）＋ **gemini**（`external-ask.sh --to agy`） | 外部モデルだけに任せる（自分で調べない） |
