@@ -14,3 +14,6 @@ htmlcov/
 
 # Serena (LSP tool) local state
 .serena/
+
+# 作業中の todo / decision trail（.audit/<task-slug>.todo.md など）は手元だけに置く
+.audit/
