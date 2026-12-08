@@ -178,7 +178,7 @@ git merge-base --is-ancestor origin/{branch} {branch}   # 偽（exit≠0）な�
 
 本文に含める内容:
 
-- 変更の概要（`## team-implement` の実装サマリー）
+- 変更の概要（`## team-implement` の `#### implementation summary`）
 - `## startproject` > `### Brief` の成功基準
 - `## team-review` の申し送り事項（minor 指摘）
 - 末尾に `## 関連`（「紐づけの規則」のテンプレートと禁則）
@@ -246,7 +246,7 @@ AI: {label}
 - コミット: {追加したコミットの hash}
 - 本文追記: 「## 追加変更（追加依頼 {n}）」
 - linked: {`### related (…)` に追記した行} | none (nothing added)
-- 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
+- handover: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 ```
 
 非対話実行で推定した前提があれば、書いた見出し（`AI:` の行があればその後）の直後に `#### assumptions (inferred)` を添える。
