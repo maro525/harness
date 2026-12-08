@@ -84,7 +84,7 @@ web=$(~/.claude/scripts/herdr-agent.sh manager --parent "$me" --label web)
 
 依頼文はファイルに書く（子はこの会話を知らない）。自己完結で次を書く。
 
-**本文は英語で書く。** 子（worker・子 manager）に渡す依頼文の本文は英語にする。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。`delegate` が末尾に自動で付ける「報告のしかた」の節はスクリプトが日本語で付けるので、そこはそのまま。子の報告、PM への要約、人に返す文面は日本語のまま。
+**本文は英語で書く。** 子（worker・子 manager）に渡す依頼文の本文は英語にする。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。`delegate` が末尾に付ける節（`How to report` / `Your role`）も英語だ。子の報告、PM への要約、人に返す文面は日本語のまま。
 
 - 目的と背景、触ってよいパス（と触ってはいけないパス）
 - 完了条件（何ができたら終わりか、確認に使うコマンド）
@@ -97,7 +97,7 @@ PM に報告するときは、子ごとに **どの AI がやったか**を 1 �
 ```
 
 - 数秒で戻る。stderr に `AGENT= / BOSS= / REQUEST= / WATCH=<pid|none> / STATE=`
-- 依頼文は委任ごとに別のファイル（`$TMPDIR/harness-agent/<child>-<時刻>-<乱数>/request.md`、本人だけが読める）にコピーされ、末尾に「報告のしかた」の節が自動で付く
+- 依頼文は委任ごとに別のファイル（`$TMPDIR/harness-agent/<child>-<時刻>-<乱数>/request.md`、本人だけが読める）にコピーされ、末尾に `How to report` の節が自動で付く
 - `agent_blocked` で失敗したら（exit 1）、子が承認ダイアログで止まっている。`herdr-agent.sh read child-a` で中身を見て、**人に確認してから**答える。失敗した `delegate` は何も変えないので、答えてから `delegate` し直す
 - watcher の寿命は `--watch-timeout`（既定 2h）、報告なしの停止とみなすまでの猶予は `HERDR_WATCH_GRACE`（既定 90s）
 
@@ -159,7 +159,7 @@ PM に報告するときは、子ごとに **どの AI がやったか**を 1 �
 
 ## 子の側（参考）
 
-子は依頼ファイルの「報告のしかた」に従い、終わったら 1 回だけ:
+子は依頼ファイルの `How to report` に従い、終わったら 1 回だけ:
 
 ```bash
 ~/.claude/scripts/herdr-agent.sh report manager-<repo> /tmp/report.md --from child-a

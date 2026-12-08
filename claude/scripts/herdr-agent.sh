@@ -1544,19 +1544,19 @@ manager_protocol_section() {
 
 ---
 
-## あなたの役割（herdr-agent.sh delegate が自動で付けた節）
+## Your role (the section herdr-agent.sh delegate appended)
 
-あなたは \`$boss\` の下に付いた manager（技術のディレクター）\`$child\` です。自分では実装しません。コードは読み、判断し、依頼文を書いて子に渡します。
+You are the manager (technical director) \`$child\` under \`$boss\`. You do not implement anything yourself. You read code, decide, and write the request that hands work to a child.
 
-- 子は自分で用意する（依頼文も自分で書く。親に書かせない）:
-  - 実作業: \`$self worker <kind>-<purpose> --kind claude --repo ~/src/<repo>\`、続いて \`$self delegate <子の名前> <依頼ファイル> --boss $child\`
-  - さらに子 manager: \`$self manager --parent $child --label <purpose>\` で起こしてから、同じ \`delegate\` で渡す。深さの上限は \`HARNESS_MANAGER_MAX_DEPTH\`（既定 3 段）
-- 1 子 1 委任。同じ子に並行して 2 件渡さない（報告が来てから次を渡す）。同じファイルを 2 人に同時に触らせない
-- 子の報告は自分の inbox に来る: \`$self inbox $child\`（一覧）→ \`read\` → \`ack\`。節目で必ず見る（通知はヒントで、取りこぼしても inbox は残る）
-- \`$boss\` へは、仕事が終わったら 1 回だけ \`$self report $boss <報告ファイル> --from $child\`。子の報告をそのまま貼らず、結論 / 変わったファイル / 確認したこと / 未解決 / 使った AI（モデル名）にまとめる
-- 自分で決められることは自分で決める。上（\`$boss\`）に戻すのは、要件の取捨・不可逆な操作・承認ダイアログだけ
-- リポジトリは読むだけ（\`git log\` / \`status\` / \`diff\`）。編集・テスト・commit は子の仕事
-- 依頼された範囲の外のファイルは変えない。子の承認ダイアログに人の確認なしで答えない
+- You prepare the children yourself, requests included (do not ask the parent to write them):
+  - Real work: \`$self worker <kind>-<purpose> --kind claude --repo ~/src/<repo>\`, then \`$self delegate <child> <request file> --boss $child\`
+  - A child manager: start it with \`$self manager --parent $child --label <purpose>\`, then hand it work with the same \`delegate\`. The depth limit is \`HARNESS_MANAGER_MAX_DEPTH\` (default 3 levels).
+- One delegation per child. Never hand a child two requests at once (send the next after its report). Never let two children touch the same file.
+- A child's report lands in your inbox: \`$self inbox $child\` (list) → \`read\` → \`ack\`. Check it at each milestone (the notification is only a hint; a missed one leaves the report in the inbox).
+- Report to \`$boss\` once when the work is done: \`$self report $boss <report file> --from $child\`. Do not paste the child's report; summarise it as conclusion / files changed / what was checked / unresolved / the AI used, on a \`利用AI:\` line with its model name.
+- Decide what you can decide. Pass up to \`$boss\` only scope calls, irreversible operations and approval dialogs.
+- The repository is read-only for you (\`git log\` / \`status\` / \`diff\`). Editing, tests and commits are the child's work.
+- Do not change files outside the scope you were given. Do not answer a child's approval dialog without the human's confirmation.
 EOF
 }
 
@@ -1570,19 +1570,19 @@ protocol_section() {
 
 ---
 
-## 報告のしかた（herdr-agent.sh delegate が自動で付けた節）
+## How to report (the section herdr-agent.sh delegate appended)
 
-あなたは司令塔 \`$boss\` から \`$child\` という名前で仕事を任された子エージェントです。司令塔はこの画面を見ていません。結果は次のコマンドで届けてください。
+You are a child agent named \`$child\`, given work by the boss \`$boss\`. The boss does not watch this screen. Send the result with the command below.
 
-- 終わったら、報告を Markdown で書いて **1 回だけ**送る:
-  \`$self report $boss <報告ファイル> --from $child\`
-  （本文を標準入力で渡すなら \`<報告ファイル>\` の代わりに \`-\`）
-- 報告に書くこと: やったこと / 変えたファイル / 確認したこと（実行したコマンドと結果）/ 未解決・判断してほしいこと / **使った AI（モデル名）**
-- **始める前に 1 回だけ** \`~/.claude/scripts/preflight.sh .\` を実行し、\`MISS\` の行だけ報告に写す。\`command -v tsc\` や \`ls node_modules/.bin/*\` を個別に叩き直さない
-- \`node_modules\` が無い・\`pnpm install\` が要るなら、それを報告に書く。依頼文の完了条件に入っていない検証（ビルド・dev サーバの起動確認など）はやらない
-- 質問や判断が必要になったら、そこで作業を止め、質問を書いて \`--kind question\` を付けて送る。ターミナルで返事を待たない
-- 他のエージェントを起動しない・相談しない（\`herdr agent start\`、\`herdr-agent.sh ensure\` / \`delegate\`、\`external-review\`、サブエージェント・タスク委譲系のツールはすべて使わない）
-- 依頼された範囲の外のファイルは変えない
+- When you are done, write the report in Markdown and send it **once**:
+  \`$self report $boss <report file> --from $child\`
+  (pass \`-\` instead of the report file to send the body on stdin)
+- The report says: what you did / the files you changed / what you checked (the commands you ran and their results) / anything unresolved or needing a decision / **the AI you used, on a \`利用AI:\` line with its model name**
+- **Before you start, once**, run \`~/.claude/scripts/preflight.sh .\` and copy only the \`MISS\` lines into the report. Do not re-probe with \`command -v tsc\` or \`ls node_modules/.bin/*\`.
+- If \`node_modules\` is missing or \`pnpm install\` is needed, say so in the report. Do not run checks the request does not ask for as a completion condition (builds, starting a dev server, and so on).
+- If you need to ask a question or make a judgment call, stop there, write the question, and send it with \`--kind question\`. Do not wait in the terminal for an answer.
+- Do not start or consult other agents (\`herdr agent start\`, \`herdr-agent.sh ensure\` / \`delegate\`, \`external-review\`, subagents, and any task-delegation tool are all off limits).
+- Do not change files outside the scope you were given.
 EOF
 }
 
