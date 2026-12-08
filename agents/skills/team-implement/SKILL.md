@@ -42,7 +42,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 
 ## 対話と外部ツール
 
-- ユーザーに質問できる環境なら質問してよい。できない（非対話実行・応答が返らない）なら止まらず妥当な推定で続行し、置いた前提を今回の回の `#### 前提（推定）` に残す
+- ユーザーに質問できる環境なら質問してよい。できない（非対話実行・応答が返らない）なら止まらず妥当な推定で続行し、置いた前提を今回の回の `#### assumptions (inferred)` に残す
 - サブエージェント・Linear 連携は「使えるなら使う、無ければ自分で行い、その旨を節に書く」。再試行やモデルの差し替えはしない
 - Linear: 連携ツールがあれば LINEAR_ID に実装完了コメントを投稿し、無ければ投稿しない。Linear のステータスは変えない。**3 行以上になるなら文面は `~/.claude/scripts/draft.sh --kind=comment` に下書きさせる**（投稿は自分。事実・数値は照合する）
 
@@ -59,7 +59,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 
 `### Brief` / `### Design` / `### Plan` が無く `### option {k}` だけがある場合は、候補が未採用なので中止して報告する（採用は呼び出し元が行う）。
 
-`## 再開ブリーフ`（orchestrator が置く 3 行）があれば、全文より先にそれを読む。
+`## Resume brief`（orchestrator が置く 3 行）があれば、全文より先にそれを読む。
 
 ### 最初に 1 回だけ回すもの
 
@@ -67,7 +67,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 ~/.claude/scripts/preflight.sh "$PWD"
 ```
 
-`tsc` / `vitest` / `node_modules` / `.env*` の有無を 1 回で出す。`command -v tsc` や `ls node_modules/.bin/vitest` を個別に叩き直さない（足りない物は最初に分かる）。結果は今回の回の `#### 前提（推定）` に残す。
+`tsc` / `vitest` / `node_modules` / `.env*` の有無を 1 回で出す。`command -v tsc` や `ls node_modules/.bin/vitest` を個別に叩き直さない（足りない物は最初に分かる）。結果は今回の回の `#### assumptions (inferred)` に残す。
 
 ## ブランチ
 
@@ -95,8 +95,8 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 
 実装中の原則:
 
-- Plan の順序と Design の方針に従う。方針を変える必要が出たら、変えた理由を `#### 実装サマリー` に書く
-- 差し戻し時は critical / major の修正を先に済ませ、前回の指摘ごとに対応内容を `#### 実装サマリー` に書く
+- Plan の順序と Design の方針に従う。方針を変える必要が出たら、変えた理由を `#### implementation summary` に書く
+- 差し戻し時は critical / major の修正を先に済ませ、前回の指摘ごとに対応内容を `#### implementation summary` に書く
 - TASK_FILE のスコープ外のファイルは変更しない
 
 ### エスカレーション
@@ -132,7 +132,7 @@ git status --short   # 意図した変更だけか。`.tmp-*` や一時 config �
 ### round {m}
 AI: {label}（{YYYY-MM-DD HH:MM}）
 
-#### 実装サマリー
+#### implementation summary
 - 実装したモジュール・ファイル一覧
 - 主要な実装判断とその理由
 - （差し戻し時）前回の critical / major 指摘への対応
@@ -147,7 +147,7 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 #### 残課題・注意点
 - レビュアーへの申し送り事項
 
-#### 前提（推定）
+#### assumptions (inferred)
 （質問できずに推定した前提があるときだけ）
 
 #### ESCALATION
@@ -163,14 +163,14 @@ Linear 連携ツールがあれば、LINEAR_ID に実装完了コメント（実
 ```markdown
 ### RESULT
 - phase: team-implement
-- task_file: {絶対パス}
-- written: yes | no（理由）
+- task_file: {absolute path}
+- written: yes | no (reason)
 - section: `## team-implement` > `### round {m}`
-- linear: posted | 未投稿（理由）
+- linear: posted | not posted (reason)
 - branch: {branch}
 - base: {base}
-- escalation: なし | {新しい tier}: {理由}
+- escalation: none | {新しい tier}: {理由}
 
 ### SECTION
-{書いた節を見出し（### …）から丸ごとそのまま。written: no のときも必ず出す}
+{the section verbatim from its heading (### …); include it even when written: no}
 ```

@@ -32,9 +32,9 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 ## 書き込み規約
 
 - 書くのは `## deploy` の節だけ。`## Meta` の `status:` は**絶対に書かない**。`##` 見出しは増やさない（kanban が `##` 見出しで列を判定する。`###` 以下は自由）。`## deploy` の外には何も追記しない
-- 新規作成型: `## deploy` に `#### PR / MR` と `#### 申し送り事項` を書く
-- 追加 push 型: `## deploy` に既に PR / MR URL があれば上書きせず、末尾に `#### 追加 push（追加依頼 {n}）` を追記する（`### Plan` 末尾に `#### 追加依頼 {n}` が無ければ `#### 追加 push（{YYYY-MM-DD HH:MM}）`）
-- 見出しに実行者名を入れない。`--label` があれば、書いた見出し（`#### PR / MR` または `#### 追加 push（…）`）の**すぐ下の行**（空行を挟まない）に `AI: {label}` を書く（日時は `- created:` / `- 日時:` の行にあるので付けない）。無ければこの行は書かない（自分の名前を推定して書かない）
+- 新規作成型: `## deploy` に `#### PR / MR` と `#### handover notes` を書く
+- 追加 push 型: `## deploy` に既に PR / MR URL があれば上書きせず、末尾に `#### additional push (request {n})` を追記する（`### Plan` 末尾に `#### 追加依頼 {n}` が無ければ `#### 追加 push（{YYYY-MM-DD HH:MM}）`）
+- 見出しに実行者名を入れない。`--label` があれば、書いた見出し（`#### PR / MR` または `#### additional push (…)`）の**すぐ下の行**（空行を挟まない）に `AI: {label}` を書く（日時は `- created:` / `- 日時:` の行にあるので付けない）。無ければこの行は書かない（自分の名前を推定して書かない）
 - 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
 
@@ -50,7 +50,7 @@ git remote get-url origin        # github.com → gh / それ以外の GitLab（
 
 ## 対話・外部ツール
 
-- ユーザーに質問できる環境なら質問してよい。できない（非対話実行）なら止まらず妥当な推定で続行し、置いた前提を `## deploy` に `#### 前提（推定）` として残す。**ただし下記の停止条件は推定で突破しない**（中止して報告する）
+- ユーザーに質問できる環境なら質問してよい。できない（非対話実行）なら止まらず妥当な推定で続行し、置いた前提を `## deploy` に `#### assumptions (inferred)` として残す。**ただし下記の停止条件は推定で突破しない**（中止して報告する）
 - Linear: 連携ツールがあれば `LINEAR_ID` にコメントを投稿し、無ければ投稿しない。Linear のステータスは変えない（"In Review" への変更は呼び出し元が行う）
 
 ---
@@ -121,13 +121,13 @@ Related to #34
 - 行頭を `/` にしない（GitLab が quick action として扱う）
 - `NOLINEAR` なら Linear の行は書かない。書く行が 1 つも無ければ `## 関連` ごと書かない
 
-申し送りの判定（`## deploy` の `#### 申し送り事項` に書く。追加 push 型は `- 申し送り事項:` の行に含める）:
+申し送りの判定（`## deploy` の `#### handover notes` に書く。追加 push 型は `- 申し送り事項:` の行に含める）:
 - **base がデフォルトブランチでない:** `Closes` は GitHub では base がデフォルトブランチの PR でしか効かず、GitLab もデフォルトブランチへのマージで閉じる。`Closes` の行がある PR / MR で base ≠ デフォルトブランチなら「マージしても #N は自動では閉じない」と書く（行はそのまま書く）。デフォルトブランチは `git symbolic-ref --short refs/remotes/origin/HEAD` の `origin/` を除いた名前（無ければ GitHub は `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`、GitLab は `glab repo view --output json | jq -r .default_branch`）
 - **ブランチ名に ID が無い:** `branch:` に `{LINEAR_ID}` を小文字にした文字列が含まれなければ「ブランチ名に Linear ID が無い（タイトル・本文で紐づけ）」と書く（deploy はブランチ名を変えない）
 
 ### 停止条件（まとめ）
 
-以下は推定で突破せず、中止して最終メッセージに `pr: 中止（理由）` を書く。
+以下は推定で突破せず、中止して最終メッセージに `pr: aborted (reason)` を書く。
 
 - `--task-file` が無い／TASK_FILE が読めない
 - `## team-review` の最新回が PASS でない
@@ -204,7 +204,7 @@ glab mr create --target-branch {base} --source-branch {branch} --title "{title}"
 
 `## team-implement` は差し戻しで複数回になることがあるので、開始回（追加依頼の本体）から最新回（差し戻し対応）まで全回を要約する。team-review は最終回（PASS）だけを書く。`#### 追加依頼 {n}` が無い場合は見出しを `## 追加変更（{YYYY-MM-DD HH:MM}）` にし、依頼内容の行は省く。
 
-**紐づけの追記:** 既存の本文を読み、次の行のうち本文に**まだ無い行だけ**を上の追記の直後に `### 関連（追加依頼 {n}）`（`#### 追加依頼 {n}` が無ければ `### 関連（{YYYY-MM-DD HH:MM}）`）として足す（書く行が無ければ見出しごと省く。書き方と禁則は「紐づけの規則」）。
+**紐づけの追記:** 既存の本文を読み、次の行のうち本文に**まだ無い行だけ**を上の追記の直後に `### related (request {n})`（`#### 追加依頼 {n}` が無ければ `### 関連（{YYYY-MM-DD HH:MM}）`）として足す（書く行が無ければ見出しごと省く。書き方と禁則は「紐づけの規則」）。
 
 - `Part of {LINEAR_ID}` — 本文に `{LINEAR_ID}` を含む magic word の行（`Part of` / `Closes` / `Fixes` / `Resolves` / `Refs` / `Related to` など + ID）が無いとき（旧形式の「関連 Linear タスク: {ID}」だけの PR を補う。LINEAR_ID が無い／`NOLINEAR` なら書かない）
 - `## Meta` の `issue:` の各要素の行（`Closes {ref}` / `Related to {ref}`）— 同じ行が本文に無いとき（追加依頼で増えた分が入る）
@@ -230,26 +230,26 @@ AI: {label}
 - PR/MR: {PR/MR URL}
 - linked: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
 
-#### 申し送り事項
+#### handover notes
 - 次タスクへの注意点
 - team-review の minor 指摘（対応推奨）
 - 紐づけの注意（該当時のみ）: base がデフォルトブランチでない（`Closes` は自動では閉じない）／ブランチ名に Linear ID が無い／`issue:` の形式が崩れていて書かなかった要素
 ```
 
-**追加 push 型**（既存の `## deploy` は上書きせず、末尾に追記する。`#### 申し送り事項` を分けず 1 見出しにまとめる）:
+**追加 push 型**（既存の `## deploy` は上書きせず、末尾に追記する。`#### handover notes` を分けず 1 見出しにまとめる）:
 
 ```markdown
-#### 追加 push（追加依頼 {n}）
+#### additional push (request {n})
 AI: {label}
 - 日時: {timestamp}
 - ブランチ: {branch} → {base}（既存 PR/MR: {URL}）
 - コミット: {追加したコミットの hash}
 - 本文追記: 「## 追加変更（追加依頼 {n}）」
-- linked: {`### 関連（…）` に追記した行} | なし（追記なし）
+- linked: {`### related (…)` に追記した行} | none (nothing added)
 - 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 ```
 
-非対話実行で推定した前提があれば、書いた見出し（`AI:` の行があればその後）の直後に `#### 前提（推定）` を添える。
+非対話実行で推定した前提があれば、書いた見出し（`AI:` の行があればその後）の直後に `#### assumptions (inferred)` を添える。
 
 **[MUST]** Linear 連携ツールがあれば `LINEAR_ID` にコメントを投稿する（ステータスは変えない）。
 
@@ -262,18 +262,18 @@ Linear issue への PR の添付（連携が無い環境での `links` による
 
 ## 最終メッセージ
 
-必ずこの形で終える。TASK_FILE への書き込みは作業ブランチ上で未コミットのまま残す（コミット・push と分岐元への復帰は呼び出し元が行う）。TASK_FILE に書けなかった場合（サンドボックス等）は `written: no` とし、呼び出し元が `SECTION` の内容を代筆する。中止した場合は TASK_FILE には何も書かず、`written: no（中止）` と `pr: 中止（理由）` で返す（`SECTION` には中止理由を `### 中止` として書く。これは報告用で、呼び出し元も代筆しない）。
+必ずこの形で終える。TASK_FILE への書き込みは作業ブランチ上で未コミットのまま残す（コミット・push と分岐元への復帰は呼び出し元が行う）。TASK_FILE に書けなかった場合（サンドボックス等）は `written: no` とし、呼び出し元が `SECTION` の内容を代筆する。中止した場合は TASK_FILE には何も書かず、`written: no（中止）` と `pr: aborted (reason)` で返す（`SECTION` には中止理由を `### aborted` として書く。これは報告用で、呼び出し元も代筆しない）。
 
 ```markdown
 ### RESULT
 - phase: deploy
-- task_file: {絶対パス}
-- written: yes | no（理由）
-- section: `## deploy` > `#### PR / MR` | `#### 追加 push（…）` | `### 中止`
-- linear: posted | 未投稿（理由）
-- pr: {PR/MR URL} | 中止（理由）
-- linked: {same as the `linked:` line written in the section} | なし | 中止
+- task_file: {absolute path}
+- written: yes | no (reason)
+- section: `## deploy` > `#### PR / MR` | `#### additional push (…)` | `### aborted`
+- linear: posted | not posted (reason)
+- pr: {PR/MR URL} | aborted (reason)
+- linked: {same as the `linked:` line written in the section} | none | aborted
 
 ### SECTION
-{書いた節を見出し（### …）から丸ごとそのまま。written: no のときも必ず出す}
+{the section verbatim from its heading (### …); include it even when written: no}
 ```

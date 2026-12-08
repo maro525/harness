@@ -270,7 +270,7 @@ startproject は `agent: Plan` の読み取り専用コマンド。`BRIEF` / `DE
 
 **Gate 1:** startproject が自己判断で発動する（詳細は startproject.md）。`GATE1` が `auto-approved` / `approved` / `revised` なら即 STEP 4 へ進み、値は STEP 7 の完了報告に含める。
 
-`GATE1: pending`（`### QUESTIONS` に種別 `gate1`）なら、上の書き込み・`LINEAR_COMMENT` 投稿・description 更新を**先に済ませてから**（Linear で計画を読んでから答えられるように）「質問の中継」で承認を聞く:
+`GATE1: pending`（`### QUESTIONS` に `kind: gate1`）なら、上の書き込み・`LINEAR_COMMENT` 投稿・description 更新を**先に済ませてから**（Linear で計画を読んでから答えられるように）「質問の中継」で承認を聞く:
 
 | 回答 | 動作 |
 |---|---|
@@ -353,13 +353,13 @@ n と m は独立に数える（差し戻しで m だけ増えることがある
 
 前提行は「そのまま追加」のときの文言。F3 で再設計した場合は F3 の手順 4 の文言に差し替える。
 
-`--issue` があれば、同時に `## Meta` の `issue:` に追記する（既存の要素の後ろに `, ` でつなぎ、重複は「`--issue`」の正規化どおりまとめる。行が無い旧 TASK_FILE なら `base:` の次に `- issue:` 行を足す）。`ISSUE_REFS` も更新する。deploy の STEP 3-B が本文に無い行だけを `### 関連（追加依頼 {n}）` として既存 PR / MR に追記する。
+`--issue` があれば、同時に `## Meta` の `issue:` に追記する（既存の要素の後ろに `, ` でつなぎ、重複は「`--issue`」の正規化どおりまとめる。行が無い旧 TASK_FILE なら `base:` の次に `- issue:` 行を足す）。`ISSUE_REFS` も更新する。deploy の STEP 3-B が本文に無い行だけを `### related (request {n})` として既存 PR / MR に追記する。
 
 以降の task description は `"{元の task description}（追加依頼 {n}: {追加の依頼}）"` とする。
 
 ### F5: STEP 4 へ
 
-「状態管理」に従い `status` を `implementing` に戻し、Linear を "In Progress" にし、**[MUST]** 「状態管理」の「Linear の description 更新」を行ってから STEP 4 を実行する。STEP 4 → 5 → 6 → 7 は通常モードと同じ（実装・レビューは `round {m}` として追記。STEP 6 は 6a で既存 PR / MR へ追加 push し、6b で `#### 追加 push（追加依頼 {n}）` を `## deploy` の末尾に追記して `in-review` に戻し、6c で分岐元へ戻る。Gate 2 の差し戻しも同じ）。
+「状態管理」に従い `status` を `implementing` に戻し、Linear を "In Progress" にし、**[MUST]** 「状態管理」の「Linear の description 更新」を行ってから STEP 4 を実行する。STEP 4 → 5 → 6 → 7 は通常モードと同じ（実装・レビューは `round {m}` として追記。STEP 6 は 6a で既存 PR / MR へ追加 push し、6b で `#### additional push (request {n})` を `## deploy` の末尾に追記して `in-review` に戻し、6c で分岐元へ戻る。Gate 2 の差し戻しも同じ）。
 
 > **kanban の副作用:** `## deploy` が埋まった TASK_FILE の `status` を `implementing` に戻すため、追加修正中は kanban が deploy 列に stale（status が古い）として表示する。仕様として許容する。STEP 6b で `in-review` に戻ると解消する。TASK_FILE はリポジトリ外にあるので、ブランチを切り替えても kanban の表示は変わらない。
 
@@ -381,7 +381,7 @@ n と m は独立に数える（差し戻しで m だけ増えることがある
 
 外部 CLI が書く場合も orchestrate が代筆する場合も同じ形にする（一般向け SKILL.md の「書き込み規約」と同じ内容。ここが Claude 側の定義）。
 
-- **見出しは通常モードと同じ。** team-implement / team-review は `### round {m}`、startproject の候補は `### option {k}`、deploy は `#### PR / MR`（追加 push は `#### 追加 push（追加依頼 {n}）`）。見出しに AI 名や日時を入れない
+- **見出しは通常モードと同じ。** team-implement / team-review は `### round {m}`、startproject の候補は `### option {k}`、deploy は `#### PR / MR`（追加 push は `#### additional push (request {n})`）。見出しに AI 名や日時を入れない
 - **使った AI は見出しの直下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` と書く（label は `{ai}/{model}`、model 省略時は `{ai}`。日時は P2 で渡した実行日時）。deploy は `- created:` / `- 日時:` の行が別にあるので `AI: {label}` だけ
 - 同じ回を別の AI でレビューすると `## team-review` に同じ `### round {m}` が並ぶ。見出しは変えず、区別は `AI:` の行で付ける
 - 節の中に「フェーズ指定モードで実行した」「外部 CLI で実行した」といった実行経路の説明は書かない（誰が書いたかは `AI:` の行だけで示す）
@@ -407,7 +407,7 @@ STEP 3F F1 と同じく `## Meta` から `LINEAR_ID` / `tier` / task description
 |---|---|---|
 | `startproject` | `### option {k}` | `### option {k}`（完全一致） |
 | `team-implement` / `team-review` | `### round {m}`（team-review で同じ見出しが既にあってもそのまま。区別は `AI:` の行） | `### round {m}`（完全一致。`## team-implement` にも同じ見出しがあるので、数えるのは `## {phase}` の節の中だけ） |
-| `deploy` | `#### PR / MR`（既に PR/MR URL があれば `#### 追加 push（…）`） | `#### PR / MR`（完全一致）または `#### 追加 push（`（前方一致） |
+| `deploy` | `#### PR / MR`（既に PR/MR URL があれば `#### additional push (…)`） | `#### PR / MR`（完全一致）または `#### 追加 push（`（前方一致） |
 
 `--adopt=option {k}` のとき: `### option {k}` の `#### Brief` / `#### Design` / `#### Plan` の本文を `### Brief` / `### Design` / `### Plan` にコピーし（既存の本文は上書き。`### Plan` 末尾の `#### 追加依頼 {n}` があれば残す）、候補の `AI:` 行の直後（無ければ見出しの直後）に `adopted: {YYYY-MM-DD HH:MM}` の行を入れて（見出しは変えない。日時は `date '+%Y-%m-%d %H:%M'`）、P2〜P5 を飛ばして P6 へ。ほかの候補に既に `adopted:` があってもその行は消さない（日時が新しい方が現行）。該当の候補が無ければ中止して案内する。`## startproject` の外に書くのは `## Meta` の `status:` を `planning` にすることだけ（P4 末尾の表と同じ）。
 
@@ -462,7 +462,7 @@ awk -v sec='## {phase}' -v key='{照合キー}' -v prefix=0 '{sub(/[ \t]+$/,"")}
 | 増えている | そのまま。ただし増えた見出しの直下に `AI: {label}…` の行が無ければ、その行を orchestrate が挿入して報告する（「TASK_FILE に書く形」）。`## Meta` の `status:` は CLI が変えていても下表の値で上書きし、`## {phase}` の外（例外: team-implement の `branch:` / `base:`）に追記があればユーザーに報告する（自動では消さない） |
 | 増えていない | 最終メッセージから `### SECTION` 以下を切り出し（下記「最終メッセージの取り出し」）、`## {phase}` の末尾に追記する（代筆）。見出しは P1 の期待する見出しにし、直下に `AI: {label}（{日時}）` の行が無ければ足す。実行経路の説明（「代筆」「フェーズ指定モード」など）は節に書かない。team-implement は `### RESULT` の `branch:` / `base:` を `## Meta` に書く |
 | 節も `### SECTION` も無い | 失敗として報告する |
-| deploy が `pr: 中止（理由）`（`### SECTION` が `### 中止`） | 代筆せず、中止理由をそのまま報告する |
+| deploy が `pr: aborted (reason)`（`### SECTION` が `### aborted`） | 代筆せず、中止理由をそのまま報告する |
 
 最終メッセージの場所（ai ごと）と `### SECTION` の切り出し方は P2 で読んだ `{HARNESS}/agents/README.md` の「外部 CLI のフェーズ実行 › 最終メッセージの取り出し」が唯一の定義（ここには書かない）。切り出した本文をそのまま追記する。
 
@@ -483,7 +483,7 @@ startproject / team-review は TASK_FILE 以外を変更しない前提（SKILL.
 
 ### P6: Linear と報告
 
-`### RESULT` の `linear:` が `未投稿` で LINEAR_ID が実在するなら、書いた節の要約を `mcp__linear-server__save_comment` で LINEAR_ID に投稿する（`posted` なら投稿しない）。**Linear のステータスは変えない**（`## Meta` の `status:` は P4 で更新済み）。`--phase=deploy` で `### RESULT` の `pr:` が URL かつ書いた見出しが `#### PR / MR`（新規作成）なら、STEP 6b の「Linear issue への PR の添付」を同じ手順で行い、結果の 1 行を `## deploy` の `#### 申し送り事項` に追記する（一般向け SKILL.md は添付しない）。**[MUST]** コメント投稿の有無にかかわらず「状態管理」の「Linear の description 更新」を行う（`--adopt` も同じ。ステータスは変えないが、description は P4 で更新した `status` で更新する）。その後 P7（`--phase=deploy` のみ。それ以外は飛ばす）→ STEP 7 へ（Mode 行は `フェーズ指定（{phase}、{ai}[:{model}]、{見出し}）`。`--adopt` なら `フェーズ指定（startproject、option {k} を採用）`）。実行経路の記録は STEP 7 の報告（ユーザー向け）だけで、TASK_FILE には残さない。
+`### RESULT` の `linear:` が `未投稿` で LINEAR_ID が実在するなら、書いた節の要約を `mcp__linear-server__save_comment` で LINEAR_ID に投稿する（`posted` なら投稿しない）。**Linear のステータスは変えない**（`## Meta` の `status:` は P4 で更新済み）。`--phase=deploy` で `### RESULT` の `pr:` が URL かつ書いた見出しが `#### PR / MR`（新規作成）なら、STEP 6b の「Linear issue への PR の添付」を同じ手順で行い、結果の 1 行を `## deploy` の `#### handover notes` に追記する（一般向け SKILL.md は添付しない）。**[MUST]** コメント投稿の有無にかかわらず「状態管理」の「Linear の description 更新」を行う（`--adopt` も同じ。ステータスは変えないが、description は P4 で更新した `status` で更新する）。その後 P7（`--phase=deploy` のみ。それ以外は飛ばす）→ STEP 7 へ（Mode 行は `フェーズ指定（{phase}、{ai}[:{model}]、{見出し}）`。`--adopt` なら `フェーズ指定（startproject、option {k} を採用）`）。実行経路の記録は STEP 7 の報告（ユーザー向け）だけで、TASK_FILE には残さない。
 
 ### P7: 分岐元に戻る
 
@@ -585,14 +585,14 @@ deploy はコミット・push・PR / MR 作成（既存の PR / MR があれば�
 
 | OUTPUT セクション | 書き込み先 |
 |---|---|
-| `DEPLOY` | `## deploy`。**追加修正モードでは上書きせず**、返却の `#### 追加 push（追加依頼 {n}）` を `## deploy` の末尾に追記する |
+| `DEPLOY` | `## deploy`。**追加修正モードでは上書きせず**、返却の `#### additional push (request {n})` を `## deploy` の末尾に追記する |
 
 **[MUST] Linear issue への PR の添付**（新規作成型のときだけ。追加 push 型と `NOLINEAR` では行わない）: Linear の GitHub / GitLab 連携が無い環境でも issue から PR に辿れるよう、`links` で代わりに添付する。
 
 1. `mcp__linear-server__get_issue` で LINEAR_ID を取得し、`attachments` の URL に `DEPLOY` の PR/MR URL があるか見る
 2. あれば何もしない（連携が自動で添付済み。二重に付けない）
 3. 無ければ `mcp__linear-server__save_issue`（`id: {LINEAR_ID}`, `links: [{url: {PR/MR URL}, title: {PR/MR タイトル}}]`）で追加する。`links` は append-only なので既存の添付は消えない。description・ステータスは渡さない
-4. 結果を `## deploy` の `#### 申し送り事項` の末尾に `- Linear 添付: 連携で添付済み | links で追加 | 失敗（{理由}）` の 1 行で書く。失敗しても報告だけでフローは止めない
+4. 結果を `## deploy` の `#### handover notes` の末尾に `- Linear 添付: 連携で添付済み | links で追加 | 失敗（{理由}）` の 1 行で書く。失敗しても報告だけでフローは止めない
 
 **[MUST]** 同時に「状態管理」に従い `## Meta` の `status` を `in-review` にする（STEP 7 ではなくここで書く）。
 
@@ -819,7 +819,7 @@ STEP 2 の直後に 1 回だけ決める（追加修正・フェーズ指定モ�
 
 #### 手順（`ASK_MODE=linear`）
 
-1. **質問ファイルを作る。** `mkdir -p .claude/logs` し、`ASK_LOG=.claude/logs/ask-{LINEAR_ID}-{phase}-{YYYYMMDD-HHMM}.md` に質問（startproject なら返却の `### QUESTIONS` を `#### STATE` ごと）を書く。同じフェーズの 2 往復目以降は同じファイルに `## 往復 {r}` で追記する
+1. **質問ファイルを作る。** `mkdir -p .claude/logs` し、`ASK_LOG=.claude/logs/ask-{LINEAR_ID}-{phase}-{YYYYMMDD-HHMM}.md` に質問（startproject なら返却の `### QUESTIONS` を `#### STATE` ごと）を書く。同じフェーズの 2 往復目以降は同じファイルに `## exchange {r}` で追記する
 2. **投稿本文を作る。** 下のテンプレートで書き（選択肢は番号付き。Gate 1 は「計画は直前の計画コメントと description の『🤖 Orchestrate』を参照」と添える）、末尾に独立した行で目印 `[claude-q:{MARK}]` を足す。`MARK=$(cut -c1-8 /proc/sys/kernel/random/uuid)`（8 桁 hex）
    - 先頭行はメンション `@{MENTION}`（`save_comment` は `@displayName` でメンションになり、通知が届く。E2E で確認）。`MENTION` は実行ごとに 1 回だけ決めて使い回す（往復ごとに決め直さないのは意図どおり）: `get_issue` の `assigneeId` → `get_user`（`query: {assigneeId}`）の `displayName`。担当者がいない・取れなければ `get_user`（`query: "me"`）の `displayName`（`SESSION_INFO` の実行者は `displayName` から取れたときだけ流用し、`name` に落ちていたら流用しない）。先頭の `@` を外し、空・空白や改行を含むなら使わない。使える値が無ければメンション行を書かない。`name`（メールアドレスのことがある）とメールアドレスは使わない
 3. **投稿する。** `mcp__linear-server__save_comment`（`issueId: {LINEAR_ID}`, `body`）

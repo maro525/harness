@@ -20,7 +20,7 @@ PASS を出すには、直近 `## team-implement` の `AI:` と**異なる** `--
 - 比較はラベルの**モデル部分**（最初の `/` 以降）で行う。CLI 名だけの違い（`codex/X` と `pi/X`）は独立とみなさない
 - `--label` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
 - 実装者の `AI:` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
-- 独立が取れない → `**VERDICT: BLOCKED**` + `##### 独立レビュー不可`（理由）+ RESULT `verdict: BLOCKED`。PASS にしない
+- 独立が取れない → `**VERDICT: BLOCKED**` + `##### independent review unavailable`（理由）+ RESULT `verdict: BLOCKED`。PASS にしない
 - 独立を救済できるのは**別ラベル（別モデル）**のセカンドオピニオンだけで、その結果を反映した場合だけ `reviewer:` にそのラベルを書く
 - 同一モデルのセカンドオピニオンは取ってよいが `independent: no` のまま（PASS にできない。BLOCKED）。`reviewer:` には書かない
 - BLOCKED は PASS でも FAIL でもない（deploy しない）
@@ -50,7 +50,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 
 ## 対話・外部ツール
 
-- ユーザーに質問できる環境なら質問してよい。できない（非対話実行）なら止まらず妥当な推定で続行し、置いた前提を節内に `#### 前提（推定）` として残す
+- ユーザーに質問できる環境なら質問してよい。できない（非対話実行）なら止まらず妥当な推定で続行し、置いた前提を節内に `#### assumptions (inferred)` として残す
 - サブエージェント・ブラウザ・Linear 連携は「使えるなら使う、無ければ自分で行い、その旨を節に書く」
 - 外部 AI にレビューを頼むときは `~/.agents/skills/external-review/SKILL.md` の手順を使う（`herdr-agent.sh ensure` で実装者と別ファミリのモデルを 1 つ立て、`ask --answer-file` で同期に受ける）。呼び出し方は `$HOME/.claude/rules/tool-routing.md`「external-review（独立レビュー）」。失敗したら `セカンドオピニオン不可: {理由}` と書き、別モデルに切り替えない
 - Linear: 連携ツールがあれば `LINEAR_ID` にレビュー結果コメントを投稿し、無ければ投稿しない。Linear のステータスは変えない
@@ -108,7 +108,7 @@ git diff                           # 追跡済みファイルの差分。未追�
 
 - Plan の手順が `- skip:` になっている場合は理由が書かれているかを見る（理由の無い skip は minor）
 
-独立レビュー（別モデル）が取れないときの救済として、サブエージェント（別コンテキスト）が使えれば同じ観点のセカンドオピニオンを 1 回だけ取ってよい（同一モデルなので `independent: no` のまま。PASS にできない＝ BLOCKED。`reviewer:` には書かない）。変更内容が長いのでプロンプトはファイルに落として渡す。使えない・エラー・空返却なら再試行せず `##### セカンドオピニオン` に「セカンドオピニオン不可: {理由}」と書く。
+独立レビュー（別モデル）が取れないときの救済として、サブエージェント（別コンテキスト）が使えれば同じ観点のセカンドオピニオンを 1 回だけ取ってよい（同一モデルなので `independent: no` のまま。PASS にできない＝ BLOCKED。`reviewer:` には書かない）。変更内容が長いのでプロンプトはファイルに落として渡す。使えない・エラー・空返却なら再試行せず `##### second opinion` に「セカンドオピニオン不可: {理由}」と書く。
 
 ### Security（tier M 以上）
 
@@ -173,10 +173,10 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 
 #### VERDICT: PASS / FAIL / BLOCKED
 
-##### 独立レビュー不可
+##### independent review unavailable
 （BLOCKED のときのみ。理由を書く）
 
-#### 前提（推定）
+#### assumptions (inferred)
 （非対話実行で推定した前提があるときのみ）
 
 #### コードレビュー統合結果
@@ -184,7 +184,7 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 ##### Quality / Logic
 - [severity] 指摘内容
 
-##### セカンドオピニオン
+##### second opinion
 - [severity] 指摘内容（取れなかった場合は「セカンドオピニオン不可: {理由}」）
 
 ##### Security
@@ -209,7 +209,7 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 - 結果サマリー
 - 失敗したテスト（あれば）
 
-#### 申し送り事項（minor）
+#### handover notes（minor）
 - deploy フェーズへの注意点
 - リファクタリング推奨（次タスクで対応）
 ```
@@ -227,14 +227,14 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 ```markdown
 ### RESULT
 - phase: team-review
-- task_file: {絶対パス}
-- written: yes | no（理由）
+- task_file: {absolute path}
+- written: yes | no (reason)
 - section: `## team-review` > `### round {m}`
-- linear: posted | 未投稿（理由）
+- linear: posted | not posted (reason)
 - verdict: PASS | FAIL | BLOCKED
-- reviewer: {label | なし}
+- reviewer: {label | none}
 - independent: yes | no
 
 ### SECTION
-{書いた節を見出し（### …）から丸ごとそのまま。written: no のときも必ず出す}
+{the section verbatim from its heading (### …); include it even when written: no}
 ```

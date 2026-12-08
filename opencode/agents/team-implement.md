@@ -68,7 +68,7 @@ TASK_FILE の `## team-implement` に `### round {m}` として追記する（�
 
 ### round {m}
 
-#### 実装サマリー
+#### implementation summary
 - 実装したモジュール・ファイル一覧
 - 主要な実装判断とその理由
 

@@ -144,7 +144,7 @@ out=$(~/.claude/scripts/linear-ask.sh --issue "$LINEAR_ID" --body-file /tmp/q.md
 
 - 投稿したら `status: waiting-gate1`（Gate 2 は `waiting-gate2`）にしてロックを release し、そのターンを終える
 - Linear が使えないときは `AskUserQuestion` で直接聞く
-- 返信が無いまま進むなら、前提を `#### 前提（推定）` に書いて続行する
+- 返信が無いまま進むなら、前提を `#### assumptions (inferred)` に書いて続行する
 
 ### ジョブ待ち（バックグラウンドのビルド・デプロイ・CI）
 
@@ -155,12 +155,12 @@ out=$(~/.claude/scripts/linear-ask.sh --issue "$LINEAR_ID" --body-file /tmp/q.md
 - CI / MR のパイプラインは待たずに、次に進む直前の 1 回だけ `glab mr view` / `gh pr view` で見る。待つ必要があるなら人の番（上の「人待ち」）に倒す
 - 子は自分のジョブを待ちきってから報告して終わる。待ち続けるのは呼び出し元の仕事ではない
 
-### 再開ブリーフ（TASK_FILE の先頭に 3 行）
+### Resume brief（TASK_FILE の先頭に 3 行）
 
-フェーズが終わるたびに `## Meta` の直下の `## 再開ブリーフ` を書き換える。子はまずこれだけ読む（TASK_FILE はすぐ数十 KB になるので、全文を読み直させない）。
+フェーズが終わるたびに `## Meta` の直下の `## Resume brief` を書き換える。子はまずこれだけ読む（TASK_FILE はすぐ数十 KB になるので、全文を読み直させない）。
 
 ```markdown
-## 再開ブリーフ
+## Resume brief
 - いま: {終わったこと（テストの状態まで）}
 - 次: {次にやること}
 - 触ってよい: {パス}
