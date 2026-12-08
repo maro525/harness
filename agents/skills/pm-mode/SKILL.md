@@ -80,7 +80,7 @@ disable-model-invocation: true
 
 - `read` はスクロールバックで、報告の記録ではない。報告待ちを `read` のループで埋めない（未読があれば `read` の stderr が件数を教える）
 
-- 通知は `報告あり` / `質問あり` / `子が止まった（blocked）` / `報告なしで停止` / `子が消えた` / `監視の寿命切れ`。対応は [manager](../manager/SKILL.md) の「3. 報告を読む」と同じ
+- 通知は `report` / `question` / `child blocked` / `child stopped without a report` / `child gone` / `watch expired`。対応は [manager](../manager/SKILL.md) の「3. 報告を読む」と同じ
 - 報告は意見。`テストが通った` / `PR を作った` は URL・コマンド結果で確かめる。確かめられなければ manager に 1 往復で確認させる
 - 人の質問への答えは manager が pane に書く。PM は `ask` の戻りを読んで人に返す
 

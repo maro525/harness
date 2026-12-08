@@ -39,7 +39,7 @@ $ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --l
 
 **[MUST]** Linear MCP `save_comment` でレビュー開始コメント投稿。
 
-変更の性質を判定:
+変更の性質をVERDICT:
 
 | 性質 | 判定基準 | 検証方法 |
 |------|---------|---------|
@@ -107,14 +107,14 @@ tier に応じたレビュアーを同時に起動する。**レビュー中は�
 
 ## OUTPUT
 
-TASK_FILE の `## team-review` に `### {m}回目` として追記する（FAIL の場合も必ず書き込む。既存の回は上書きしない）。`{m}` は `## team-implement` の最新回と同じ番号（実装・レビューの回数。追加依頼の番号 `{n}` とは別）。`--label` があれば `### {m}回目` のすぐ下（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く（無ければ書かない）。
+TASK_FILE の `## team-review` に `### round {m}` として追記する（FAIL の場合も必ず書き込む。既存の回は上書きしない）。`{m}` は `## team-implement` の最新回と同じ番号（実装・レビューの回数。追加依頼の番号 `{n}` とは別）。`--label` があれば `### round {m}` のすぐ下（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く（無ければ書かない）。
 
 ```markdown
 ## team-review
 
-### {m}回目
+### round {m}
 
-#### 判定: PASS / FAIL / BLOCKED
+#### VERDICT: PASS / FAIL / BLOCKED
 reviewer: {label | なし}
 independent: yes | no
 

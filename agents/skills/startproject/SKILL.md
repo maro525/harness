@@ -23,7 +23,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 | `--tier` | 省略時は `## Meta` の `tier:`、それも無ければ S |
 | `--linear-id` | 省略時は `## Meta` の `linear_id:`。無い／`NOLINEAR` なら Linear には投稿しない |
 | `--label` | 実行者名（例 `{ai}/{model}`）。あれば書いた見出しの直下に `AI: {label}（{日時}）` を書く。**モードは変えない**（候補にするかどうかは `--candidate`） |
-| `--candidate` | 候補モード。`### 案 {k}` を追記する（オーケストレータのフェーズ指定モード用）。無ければ上書きモード |
+| `--candidate` | 候補モード。`### option {k}` を追記する（オーケストレータのフェーズ指定モード用）。無ければ上書きモード |
 
 ### tier の意味
 
@@ -42,19 +42,19 @@ Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変
 
 - 書くのは `## startproject` の中だけ。**`## Meta` の `status:` は絶対に書かない**。`branch:` / `base:` にも触らない。`## startproject` の外には何も追記しない
 - `##` 見出しを増やさない（かんばんが `##` 見出しで列を判定する。`###` 以下は自由）
-- 見出しに実行者名や日時を入れない（`### 案 {k}` のまま）。実行者は見出しの**すぐ下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` と書く。`--label` が無ければこの行は書かない（自分の名前を推定して書かない）
+- 見出しに実行者名や日時を入れない（`### option {k}` のまま）。実行者は見出しの**すぐ下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` と書く。`--label` が無ければこの行は書かない（自分の名前を推定して書かない）
 - 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
 
 | モード | 書き方 |
 |---|---|
-| 候補モード（`--candidate` あり） | `## startproject` の**末尾**に `### 案 {k}` を追記し、直下に `AI: {label}（{YYYY-MM-DD HH:MM}）`（`--label` があるときだけ）、その下に `#### Brief` / `#### Design` / `#### Plan`。k は既存の `### 案 {k}` の最大 + 1（初回は 1）。既存の `### Brief` / `### Design` / `### Plan` と他の `### 案` には触らない（採用・昇格と `採用:` の行は呼び出し元が書く） |
-| 上書きモード（`--candidate` なし） | `### Brief` / `### Design` / `### Plan` を書く（既にあれば上書き）。`--label` があれば `## startproject` の見出し直下に `AI: {label}（{YYYY-MM-DD HH:MM}）` を 1 行書く。既存の `### 案 {k}` は残す |
+| 候補モード（`--candidate` あり） | `## startproject` の**末尾**に `### option {k}` を追記し、直下に `AI: {label}（{YYYY-MM-DD HH:MM}）`（`--label` があるときだけ）、その下に `#### Brief` / `#### Design` / `#### Plan`。k は既存の `### option {k}` の最大 + 1（初回は 1）。既存の `### Brief` / `### Design` / `### Plan` と他の `### 案` には触らない（採用・昇格と `adopted:` の行は呼び出し元が書く） |
+| 上書きモード（`--candidate` なし） | `### Brief` / `### Design` / `### Plan` を書く（既にあれば上書き）。`--label` があれば `## startproject` の見出し直下に `AI: {label}（{YYYY-MM-DD HH:MM}）` を 1 行書く。既存の `### option {k}` は残す |
 
 候補モードの形:
 
 ```markdown
-### 案 {k}
+### option {k}
 AI: {label}（{YYYY-MM-DD HH:MM}）
 
 #### Brief
@@ -168,7 +168,7 @@ Design に書く内容: **採用した方針とその理由** / **検討して�
 - phase: startproject
 - task_file: {絶対パス}
 - written: yes | no（理由）
-- section: `## startproject` > `### 案 {k}` または `### Brief / ### Design / ### Plan`
+- section: `## startproject` > `### option {k}` または `### Brief / ### Design / ### Plan`
 - linear: posted | 未投稿（理由）
 - gate1: auto-approved | approved | revised | 要確認
 

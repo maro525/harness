@@ -67,7 +67,7 @@ $ARGUMENTS を受け取ったら最初にモードを決め、判定結果（モ
 - (b) で該当ファイルが複数あれば「質問の中継」で選ばせる（phase 名 `mode`）
 - 追加修正モードは、`/orchestrate` が PR / MR を出したタスクに追加の変更（レビュー指摘への対応、仕様の追加など）を加えるときに使う。既存 PR への追加変更は必ずこのモードを通し、orchestrator が直接編集して push しない（`AGENTS.md` の「GIT RULES」の「`/orchestrate` で作った PR への追加変更」）
 - 呼び出し形: `/orchestrate "{追加の依頼} --task-file={TASK_FILE}"`（または `/orchestrate "{LINEAR_ID} {追加の依頼}"`）
-- フェーズ指定モードは、既存 TASK_FILE の 1 フェーズだけを **別の CLI / モデル**（`--runner=claude:opus` / `pi:ollama-cloud/deepseek-v4.1-flash` / `codex:gpt-6-sol` など）で 1 回実行し、結果を次の回・次の候補として TASK_FILE に追記するときに使う。起動は `~/.claude/scripts/phase-run.sh`（契約は harness の `docs/phase-contract.md`）。呼び出し形: `/orchestrate "--task-file={TASK_FILE} --phase={phase} --runner={spec}"`、候補の採用は `--adopt=案 {k}`
+- フェーズ指定モードは、既存 TASK_FILE の 1 フェーズだけを **別の CLI / モデル**（`--runner=claude:opus` / `pi:ollama-cloud/deepseek-v4.1-flash` / `codex:gpt-6-sol` など）で 1 回実行し、結果を次の回・次の候補として TASK_FILE に追記するときに使う。起動は `~/.claude/scripts/phase-run.sh`（契約は harness の `docs/phase-contract.md`）。呼び出し形: `/orchestrate "--task-file={TASK_FILE} --phase={phase} --runner={spec}"`、候補の採用は `--adopt=option {k}`
 
 ---
 
@@ -182,7 +182,7 @@ startproject は質問があると `### QUESTIONS` を返して終了する（`-
 | `## Meta` の `issue:` | `ISSUE_REFS`（行が無い・空なら空） |
 | `## deploy` の `PR/MR:` | 既存 PR / MR の URL |
 | `## startproject` > `### Plan` の `#### 追加依頼 {n}` | 追加依頼の通し番号 n（既存の最大 + 1 を次の n にする） |
-| `## team-implement` / `## team-review` の `### {m}回目` | 実装・レビューの回数 m（既存の最大 + 1 を次の m にする） |
+| `## team-implement` / `## team-review` の `### round {m}` | 実装・レビューの回数 m（既存の最大 + 1 を次の m にする） |
 
 n と m は独立に数える（差し戻しで m だけ増えることがある）。
 
@@ -234,7 +234,7 @@ orchestrator が `### Plan` の末尾に以下を追記する（既存の Plan �
 - 依頼内容: {追加の依頼}
 - 対象: {変更するファイル・機能の見込み}
 - 既存 PR: {PR/MR URL}
-- 扱い: team-implement / team-review の {m}回目
+- 扱い: team-implement / team-review の round {m}
 - 前提: 上の Plan は既存 PR で実装済み。この追加依頼だけを実装する
 - issue: {今回の --issue を正規化したもの。--issue が無ければこの行は書かない}
 ```
@@ -247,7 +247,7 @@ orchestrator が `### Plan` の末尾に以下を追記する（既存の Plan �
 
 ### F5: STEP 4 へ
 
-「状態管理」に従い `status` を `implementing` に戻し、Linear を "In Progress" にし、**[MUST]** 「状態管理」の「Linear の description 更新」を行ってから STEP 4 を実行する。STEP 4 → 5 → 6 → 7 は通常モードと同じ（実装・レビューは `{m}回目` として追記。STEP 6 は 6a で既存 PR / MR へ追加 push して `#### 追加 push（追加依頼 {n}）` を `## deploy` の末尾に追記し、6b で `in-review` に戻し、6c で分岐元へ戻る。Gate 2 の差し戻しも同じ）。
+「状態管理」に従い `status` を `implementing` に戻し、Linear を "In Progress" にし、**[MUST]** 「状態管理」の「Linear の description 更新」を行ってから STEP 4 を実行する。STEP 4 → 5 → 6 → 7 は通常モードと同じ（実装・レビューは `round {m}` として追記。STEP 6 は 6a で既存 PR / MR へ追加 push して `#### 追加 push（追加依頼 {n}）` を `## deploy` の末尾に追記し、6b で `in-review` に戻し、6c で分岐元へ戻る。Gate 2 の差し戻しも同じ）。
 
 > **kanban の副作用:** `## deploy` が埋まった TASK_FILE の `status` を `implementing` に戻すため、追加修正中は kanban が deploy 列に stale（status が古い）として表示する。仕様として許容する。STEP 6b で `in-review` に戻ると解消する。また tracked リポジトリでは 6c 後、分岐元を checkout している間は TASK_FILE が作業ツリーに無く kanban に表示されない（PR マージ後に表示される）。これも仕様として許容する。
 
@@ -270,7 +270,7 @@ orchestrator が `### Plan` の末尾に以下を追記する（既存の Plan �
   --tier={tier} --linear-id={LINEAR_ID} {--runner=… | --phase-map="…"} [--answers-file=…]
 ```
 
-- `--phase=startproject` のときは `--candidate` を付ける（`### 案 {k}` として追記させ、`--adopt` で昇格する）。`--label` は実行者名を `AI:` に書くだけでモードは変えない
+- `--phase=startproject` のときは `--candidate` を付ける（`### option {k}` として追記させ、`--adopt` で昇格する）。`--label` は実行者名を `AI:` に書くだけでモードは変えない
 
 - 実行は Bash から**直接**行う（subagent を挟まない。コンテキスト分離はスクリプトが保証する）
 - stderr に `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` / `EXIT=` が出る。`LABEL` を `AI:` の値として使う
@@ -295,9 +295,9 @@ orchestrator が `### Plan` の末尾に以下を追記する（既存の Plan �
 
 Linear のステータスは**変えない**（フェーズ指定は既存タスクへの追記のため）。
 
-### P5: `--adopt=案 {k}`
+### P5: `--adopt=option {k}`
 
-指定があれば、`### 案 {k}` の `#### Brief` / `#### Design` / `#### Plan` を `### Brief` / `### Design` / `### Plan` に昇格し、`AI:` 行の直後に `採用: {YYYY-MM-DD HH:MM}` を追記する（見出しは変えない）。
+指定があれば、`### option {k}` の `#### Brief` / `#### Design` / `#### Plan` を `### Brief` / `### Design` / `### Plan` に昇格し、`AI:` 行の直後に `adopted: {YYYY-MM-DD HH:MM}` を追記する（見出しは変えない）。
 
 ### P6: Linear の description 更新
 
@@ -319,9 +319,9 @@ STEP 7 のフェーズ指定モード用の報告を書く（他のフェーズ�
 @team-implement "{task description} --tier={tier} --task-file={TASK_FILE} --linear-id={LINEAR_ID} --label=opencode/{agent の frontmatter model}"
 ```
 
-team-implement は TASK_FILE の `## team-implement` に `### {m}回目` として追記し、`## Meta` の `branch:` / `base:` に作業ブランチとその分岐元を記入する。変更はコミットしない（deploy がコミットする）。
+team-implement は TASK_FILE の `## team-implement` に `### round {m}` として追記し、`## Meta` の `branch:` / `base:` に作業ブランチとその分岐元を記入する。変更はコミットしない（deploy がコミットする）。
 
-`{m}` は実装・レビューの回数（`## team-implement` の既存の最大 + 1。初回は `### 1回目`）。`{n}` は追加依頼の通し番号にだけ使う（STEP 3F）。
+`{m}` は実装・レビューの回数（`## team-implement` の既存の最大 + 1。初回は `### round 1`）。`{n}` は追加依頼の通し番号にだけ使う（STEP 3F）。
 
 ### 4-1. エスカレーション
 
@@ -426,11 +426,11 @@ TASK_FILE はリポジトリ外にあるので **git の操作は何もしない
 
 「### 質問」は質問しなかったら「なし」の 1 行にする。
 
-deploy 行には PR / MR の URL、`## deploy` の `紐づけ:` 行（追加 push は追記した行）、`Linear 添付:` の結果（新規作成型のみ）、紐づけの申し送り（base がデフォルトブランチでない・ブランチ名に ID が無い）があればそれに加えて **現在のブランチ**を添える。**現在のブランチは必ず示す**（6c を実行しなかった・中止したときは作業ブランチに留まっている。`git branch --show-current` で確認する）。`status` は 6b で `in-review` にしてあるので STEP 7 では書かない。
+deploy 行には PR / MR の URL、`## deploy` の `linked:` 行（追加 push は追記した行）、`Linear 添付:` の結果（新規作成型のみ）、紐づけの申し送り（base がデフォルトブランチでない・ブランチ名に ID が無い）があればそれに加えて **現在のブランチ**を添える。**現在のブランチは必ず示す**（6c を実行しなかった・中止したときは作業ブランチに留まっている。`git branch --show-current` で確認する）。`status` は 6b で `in-review` にしてあるので STEP 7 では書かない。
 
 追加修正モードでは startproject 行を「（追加修正モード: スキップ）」または再設計時の結果にし、deploy 行に既存 PR / MR の URL を書く。
 
-フェーズ指定モードでは実行したフェーズの行だけを書き（書いた見出しと `AI:` の値・代筆の有無・フェーズ固有行）、他の行は「（未実行）」にする。`status` は P4 で更新済みなので STEP 7 では書かない。次に回すフェーズ呼び出し例（`/orchestrate "--task-file=… --phase=… --runner=…"` または `--adopt=案 {k}`）を末尾に添える。
+フェーズ指定モードでは実行したフェーズの行だけを書き（書いた見出しと `AI:` の値・代筆の有無・フェーズ固有行）、他の行は「（未実行）」にする。`status` は P4 で更新済みなので STEP 7 では書かない。次に回すフェーズ呼び出し例（`/orchestrate "--task-file=… --phase=… --runner=…"` または `--adopt=option {k}`）を末尾に添える。
 
 ---
 
@@ -499,7 +499,7 @@ issue を開けば現状が分かるよう、description 末尾の管理セク�
 {Plan の各項目を `- [ ]` のチェックリストで。`## team-implement` に最新回があれば `- [x]`。`#### 追加依頼 {n}` は「追加依頼 {n}: {依頼内容}」の 1 項目にする。未記入なら「（計画中）」}
 
 ### 現在のフェーズ
-- フェーズ: {status}（{表示名}）{回数があれば「・{m}回目」、Gate 2 の FAIL なら「・レビュー差し戻し（判断待ち）」}
+- フェーズ: {status}（{表示名}）{回数があれば「・round {m}」、Gate 2 の FAIL なら「・レビュー差し戻し（判断待ち）」}
 - Tier: {tier}
 - PR / MR: {`## deploy` の URL。無ければ「—」}
 - 更新: {YYYY-MM-DD HH:MM}（`date '+%Y-%m-%d %H:%M'`）

@@ -69,7 +69,7 @@ git は `$HOME/.claude/rules/tool-routing.md` の「Git Operations」（保護�
 
 開始前に必ず TASK_FILE の以下を読む。
 
-1. `## team-review` の最新回 — 直近 verdict（`#### 判定` / `**VERDICT:**`）が **PASS でなければ中止**して報告する（`BLOCKED` / `FAIL` / 欠落。PR は作らない）。申し送り事項は PR 本文に使う
+1. `## team-review` の最新回 — 直近 verdict（`#### VERDICT` / `**VERDICT:**`）が **PASS でなければ中止**して報告する（`BLOCKED` / `FAIL` / 欠落。PR は作らない）。申し送り事項は PR 本文に使う
 2. `## Meta` の `branch:` / `base:` — push する作業ブランチと、その分岐元
 3. `## team-implement` — PR 本文に書く変更内容（新規作成なら全回。追加 push なら `#### 追加依頼 {n}` の「扱い」行に書いた開始回から最新回まで全回。差し戻しがあると追加依頼の本体は最新回より前の回にあるため、最新回だけ読まない）
 4. `## deploy` の `PR/MR:` — 既存 PR / MR の URL（あれば追加 push）
@@ -185,10 +185,10 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 ### DEPLOY
 
 #### PR / MR
-- 作成日時: {timestamp}
+- created: {timestamp}
 - ブランチ: {branch} → {base}
 - PR/MR: {PR/MR URL}
-- 紐づけ: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
+- linked: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
 
 #### 申し送り事項
 - 次タスクへの注意点
@@ -201,7 +201,7 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 - コミット履歴（`git log --oneline` の出力）
 - team-review の結果サマリー
 - PR/MR リンク
-- 紐づけ（`紐づけ:` 行と同じ内容）
+- 紐づけ（`linked:` 行と同じ内容）
 ```
 
 Linear issue への PR の添付（GitHub 連携が無いときの `links` による代替）は deploy では行わない。呼び出し元（`/orchestrate` STEP 6b）が行う。
@@ -216,7 +216,7 @@ Linear issue への PR の添付（GitHub 連携が無いときの `links` に�
 - ブランチ: {branch} → {base}（既存 PR/MR: {URL}）
 - コミット: {追加したコミットの hash}
 - 本文追記: 「## 追加変更（追加依頼 {n}）」
-- 紐づけ: {`### 関連（追加依頼 {n}）` に追記した行} | なし（追記なし）
+- linked: {`### 関連（追加依頼 {n}）` に追記した行} | なし（追記なし）
 - 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 
 ### LINEAR_COMMENT

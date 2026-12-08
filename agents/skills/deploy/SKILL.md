@@ -34,7 +34,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 - 書くのは `## deploy` の節だけ。`## Meta` の `status:` は**絶対に書かない**。`##` 見出しは増やさない（kanban が `##` 見出しで列を判定する。`###` 以下は自由）。`## deploy` の外には何も追記しない
 - 新規作成型: `## deploy` に `#### PR / MR` と `#### 申し送り事項` を書く
 - 追加 push 型: `## deploy` に既に PR / MR URL があれば上書きせず、末尾に `#### 追加 push（追加依頼 {n}）` を追記する（`### Plan` 末尾に `#### 追加依頼 {n}` が無ければ `#### 追加 push（{YYYY-MM-DD HH:MM}）`）
-- 見出しに実行者名を入れない。`--label` があれば、書いた見出し（`#### PR / MR` または `#### 追加 push（…）`）の**すぐ下の行**（空行を挟まない）に `AI: {label}` を書く（日時は `- 作成日時:` / `- 日時:` の行にあるので付けない）。無ければこの行は書かない（自分の名前を推定して書かない）
+- 見出しに実行者名を入れない。`--label` があれば、書いた見出し（`#### PR / MR` または `#### 追加 push（…）`）の**すぐ下の行**（空行を挟まない）に `AI: {label}` を書く（日時は `- created:` / `- 日時:` の行にあるので付けない）。無ければこの行は書かない（自分の名前を推定して書かない）
 - 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
 
@@ -59,7 +59,7 @@ git remote get-url origin        # github.com → gh / それ以外の GitLab（
 
 開始前に必ず TASK_FILE の以下を読む。
 
-1. `## team-review` の最新回 — 直近 verdict（`#### 判定` / `**VERDICT:**`）が **PASS でなければ中止**して報告する（`BLOCKED` / `FAIL` / 欠落。PR は作らない）。申し送り事項は PR 本文に使う
+1. `## team-review` の最新回 — 直近 verdict（`#### VERDICT` / `**VERDICT:**`）が **PASS でなければ中止**して報告する（`BLOCKED` / `FAIL` / 欠落。PR は作らない）。申し送り事項は PR 本文に使う
 2. `## Meta` の `branch:` / `base:` — push する作業ブランチと、その分岐元。**`branch:` が空なら中止**して報告する
 3. `## team-implement` — PR 本文とコミットメッセージに書く変更内容（新規作成なら全回。追加 push なら `#### 追加依頼 {n}` の「扱い」行に書いた開始回から最新回まで全回。差し戻しがあると追加依頼の本体は最新回より前の回にあるため、最新回だけ読まない）
 4. `## deploy` の `PR/MR:` — 既存 PR / MR の URL（あれば追加 push）
@@ -225,10 +225,10 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 ```markdown
 #### PR / MR
 AI: {label}
-- 作成日時: {timestamp}
+- created: {timestamp}
 - ブランチ: {branch} → {base}
 - PR/MR: {PR/MR URL}
-- 紐づけ: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
+- linked: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
 
 #### 申し送り事項
 - 次タスクへの注意点
@@ -245,7 +245,7 @@ AI: {label}
 - ブランチ: {branch} → {base}（既存 PR/MR: {URL}）
 - コミット: {追加したコミットの hash}
 - 本文追記: 「## 追加変更（追加依頼 {n}）」
-- 紐づけ: {`### 関連（…）` に追記した行} | なし（追記なし）
+- linked: {`### 関連（…）` に追記した行} | なし（追記なし）
 - 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 ```
 
@@ -272,7 +272,7 @@ Linear issue への PR の添付（連携が無い環境での `links` による
 - section: `## deploy` > `#### PR / MR` | `#### 追加 push（…）` | `### 中止`
 - linear: posted | 未投稿（理由）
 - pr: {PR/MR URL} | 中止（理由）
-- linked: {`紐づけ:` 行と同じ内容} | なし | 中止
+- linked: {same as the `linked:` line written in the section} | なし | 中止
 
 ### SECTION
 {書いた節を見出し（### …）から丸ごとそのまま。written: no のときも必ず出す}
