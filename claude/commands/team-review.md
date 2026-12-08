@@ -22,10 +22,10 @@ $ARGUMENTS
 
 ### 独立レビュー（必須）
 
-PASS を出すには、実装者と別モデルの独立レビューが取れている必要がある。実装者の `利用AI:` は直近 `## team-implement` から読む。
+PASS を出すには、実装者と別モデルの独立レビューが取れている必要がある。実装者の `AI:` は直近 `## team-implement` から読む。
 
-- 実装者の `利用AI:` が無い → BLOCKED（PASS にしない）
-- 実装者の `利用AI:` に `/` が無い（モデル部分が無い）→ BLOCKED
+- 実装者の `AI:` が無い → BLOCKED（PASS にしない）
+- 実装者の `AI:` に `/` が無い（モデル部分が無い）→ BLOCKED
 - external-review（`~/.agents/skills/external-review/SKILL.md`）で別ファミリのモデルを 1 つ立てて動いた → `REVIEWER: {MODEL= の値}`、`INDEPENDENT: yes`（実装者と別ファミリ）
 - `{AI_MODEL}` が実装者と同じモデル名なら独立とみなさない（その場合は BLOCKED）
 - 動かなかった → 自分の `--label`（無ければ `claude/opus`）と実装者を比較。同じ → BLOCKED、違う → `REVIEWER: {自分の label}`、`INDEPENDENT: yes`
@@ -83,7 +83,7 @@ team-review は map の spec に従って orchestrate から Skill（`claude:opu
 
 ### external-review（別ファミリのレビュアー）
 
-変更内容が長いのでプロンプトはファイルに落として渡す。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**実装者と別ファミリのモデルを 1 つ**立てて `ask` で同期に受ける（連鎖は使わない）。記録は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したときだけこのレビュアーを飛ばし、結果に「セカンドオピニオン不可: {理由}」と書く（成功したら `MODEL=` を「利用AI」として残す）。
+変更内容が長いのでプロンプトはファイルに落として渡す。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**実装者と別ファミリのモデルを 1 つ**立てて `ask` で同期に受ける（連鎖は使わない）。記録は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したときだけこのレビュアーを飛ばし、結果に「セカンドオピニオン不可: {理由}」と書く（成功したら `MODEL=` を「AI」として残す）。
 
 ```bash
 ~/.claude/scripts/herdr-agent.sh ensure codex-review-{LINEAR_ID 小文字} --kind codex \
@@ -127,7 +127,7 @@ XS は動作検証を省いてよい（「未実施: XS のため」と書く）
 
 - **PASS** — 独立レビュー（実装者と別モデルのレビュアー）が取れ、critical / major がゼロ
 - **FAIL** — critical または major が 1 件以上
-- **BLOCKED** — 独立レビューを証明できない（別モデルのレビュアーが取れない / `--label` 無し / 実装者の `利用AI:` 無し / 同一）
+- **BLOCKED** — 独立レビューを証明できない（別モデルのレビュアーが取れない / `--label` 無し / 実装者の `AI:` 無し / 同一）
 
 ## OUTPUT
 
@@ -147,7 +147,7 @@ INDEPENDENT: yes | no
 - [severity] 指摘内容
 
 ##### OpenCode Reviewer
-- 利用AI: {AI_MODEL}（落とした候補があれば `{model} は {理由} で skip`）
+- AI: {AI_MODEL}（落とした候補があれば `{model} は {理由} で skip`）
 - [severity] 指摘内容
 
 ##### Security Reviewer

@@ -96,7 +96,7 @@ kanban は `uv tool install --editable ~/src/harness/kanban`（詳細は `kanban
   --answer-file /tmp/question.answer.md --timeout 20m
 ```
 
-一発だけでよい調べもの（gemini = `agy`）と下書きは `external-ask.sh` を使う（`draft.sh` はそのラッパー）。失敗しても別モデルに切り替えず、`設計相談不可: {理由}` / `セカンドオピニオン不可: {理由}` を書く。`利用AI:` には `ensure` の `MODEL=` か `external-ask.sh` の `AI_MODEL=` を書く。ルールの正本は `claude/rules/tool-routing.md`「external-review（独立レビュー・設計相談）」。
+一発だけでよい調べもの（gemini = `agy`）と下書きは `external-ask.sh` を使う（`draft.sh` はそのラッパー）。失敗しても別モデルに切り替えず、`設計相談不可: {理由}` / `セカンドオピニオン不可: {理由}` を書く。`AI:` には `ensure` の `MODEL=` か `external-ask.sh` の `AI_MODEL=` を書く。ルールの正本は `claude/rules/tool-routing.md`「external-review（独立レビュー・設計相談）」。
 
 ## PM・manager・worker の 3 層
 
@@ -160,7 +160,7 @@ M=$(~/.claude/scripts/herdr-agent.sh manager)   # 常に ~/src
 
 - runner: `claude` / `opencode2` / `opencode` / `pi` / `codex` / `cline`。既定の失敗連鎖は codex → cline → pi（各 CLI の既定モデル）
 - `--dry-run` で起動コマンドだけ確認できる（トークンを使わない）
-- 実際に走った runner / モデルは stderr の `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` で返り、`利用AI:` 行には `--label` でそのまま入る
+- 実際に走った runner / モデルは stderr の `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` で返り、`AI:` 行には `--label` でそのまま入る
 - 契約（引数・書き込み規約・`### RESULT` / `### SECTION`・`### QUESTIONS`・`status:` の専権）は `docs/phase-contract.md`
 - 機械検査: `./checks/phases.sh`（3 系統の定義の揃い / `--task-file`・`--label` / フェーズが `status:` を書いていない / orchestrator の 3F・3P / `phase-run.sh` の runner / 配布対象）
 

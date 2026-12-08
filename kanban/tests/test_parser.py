@@ -356,7 +356,7 @@ def test_untouched_template_has_no_filled_sections() -> None:
         ("### Brief\n<!-- x -->\n\n### Design\n<!-- y -->\n\n### Plan\n<!-- z -->\n", False),
         ("### Brief\nN/A\n", False),
         ("### Plan\n#### 追加依頼 1\n- 依頼日時: x\n", True),
-        ("### 案 2\n利用AI: pi（2026-09-28 10:00）\n#### Brief\n本文がここに入る\n", True),
+        ("### 案 2\nAI: pi（2026-09-28 10:00）\n#### Brief\n本文がここに入る\n", True),
     ],
 )
 def test_heading_only_sections_are_empty(body: str, expected: bool) -> None:
@@ -386,8 +386,8 @@ def test_same_round_reviewed_twice_uses_the_last_verdict_written() -> None:
     """A second AI reviewing the same round adds a second `### 2回目`."""
     body = (
         "### 1回目\n**VERDICT: PASS**\n\n"
-        "### 2回目\n利用AI: pi（2026-09-28 10:00）\n\n#### 判定: FAIL\n\n"
-        "### 2回目\n利用AI: codex（2026-09-28 11:00）\n\n#### 判定: PASS\n"
+        "### 2回目\nAI: pi（2026-09-28 10:00）\n\n#### 判定: FAIL\n\n"
+        "### 2回目\nAI: codex（2026-09-28 11:00）\n\n#### 判定: PASS\n"
     )
     assert _extract_rounds(body) == (2, "PASS")
     assert review_task(body).latest_review_verdict == "PASS"
@@ -443,7 +443,7 @@ def test_empty_review_section_has_no_rounds() -> None:
 def test_verdict_of_an_earlier_round_is_ignored() -> None:
     """A rework round written without a verdict yet has no verdict, not the old FAIL."""
     body = (
-        "### 1回目\n**VERDICT: FAIL**\n\n### 2回目\n利用AI: pi（2026-09-28 10:00）\n\n- pending\n"
+        "### 1回目\n**VERDICT: FAIL**\n\n### 2回目\nAI: pi（2026-09-28 10:00）\n\n- pending\n"
     )
     assert _extract_rounds(body) == (2, None)
 

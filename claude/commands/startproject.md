@@ -91,7 +91,7 @@ Agent ツールが無いため、リサーチはサブエージェント経由�
 リサーチはしない。Phase 1 の理解から方針を 1-2 行で `DESIGN` に書いて Phase 3 へ進む。
 
 ### tier=M
-別の CLI に設計相談する（Bash から直接実行）。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**そのフェーズを実行している CLI と別ファミリのモデルを 1 つ**立てて `ask` で聞く（連鎖は使わない）。呼び出し方と記録方法は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したら設計相談なしで設計し、`DESIGN` に「設計相談不可: {理由}」と書く。成功したら `DESIGN` に `利用AI: {MODEL=}` を残す。
+別の CLI に設計相談する（Bash から直接実行）。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**そのフェーズを実行している CLI と別ファミリのモデルを 1 つ**立てて `ask` で聞く（連鎖は使わない）。呼び出し方と記録方法は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したら設計相談なしで設計し、`DESIGN` に「設計相談不可: {理由}」と書く。成功したら `DESIGN` に `AI: {MODEL=}` を残す。
 
 ### tier=L
 **gemini に先に聞く**（Bash から直接実行。gemini は `agy`、Antigravity CLI）。インターネットの一次情報が要るときだけ、自分で出典を取って足す。

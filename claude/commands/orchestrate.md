@@ -89,10 +89,10 @@ $ARGUMENTS
 
 - (a) / (b) の存在確認は `task-file.sh find` / `resolve` で行う（作業ツリーは見ない）。どちらも見つからなければ、通常モードに落とさず中止して案内する（パスの誤りか、別のリポジトリ）
 - (b) で該当ファイルが複数あれば「質問の中継」で選ばせる（phase 名 `mode`）
-- フェーズ指定モードは、既存 TASK_FILE の 1 フェーズだけを **別の AI（pi / cline / opencode / codex）** で 1 回実行し、結果を次の回・次の候補として TASK_FILE に追記するときに使う。Claude の command は呼ばず、`~/.agents/skills/{phase}/SKILL.md`（一般向けフェーズ定義）を外部 CLI に読ませる。CLI の呼び出し表は harness リポジトリの `agents/README.md`「外部 CLI のフェーズ実行」（`~/.claude` には同期されないので、読み方は STEP 3P P2）。TASK_FILE の見出しは通常モードと同じ（`### {m}回目` / `### 案 {k}`）で、使った AI は見出しの直下の `利用AI:` 行で示す（STEP 3P P1）
+- フェーズ指定モードは、既存 TASK_FILE の 1 フェーズだけを **別の AI（pi / cline / opencode / codex）** で 1 回実行し、結果を次の回・次の候補として TASK_FILE に追記するときに使う。Claude の command は呼ばず、`~/.agents/skills/{phase}/SKILL.md`（一般向けフェーズ定義）を外部 CLI に読ませる。CLI の呼び出し表は harness リポジトリの `agents/README.md`「外部 CLI のフェーズ実行」（`~/.claude` には同期されないので、読み方は STEP 3P P2）。TASK_FILE の見出しは通常モードと同じ（`### {m}回目` / `### 案 {k}`）で、使った AI は見出しの直下の `AI:` 行で示す（STEP 3P P1）
 - 呼び出し形: `/orchestrate "--task-file={TASK_FILE} --phase={phase} --ai={pi|cline|opencode|codex}[:{model}]"`、候補の採用は `/orchestrate "--task-file={TASK_FILE} --phase=startproject --adopt=案 {k}"`
 - 実際の起動は `~/.claude/scripts/phase-run.sh` に一本化されている（`claude/scripts/phase-run.sh`）。`--ai=` は従来どおり受け付け `--runner=` に読み替える。`--runner={claude|opencode2|opencode|pi|codex|cline}[:{model}]` で単発、`--phase-map="startproject=claude:opus,team-review=pi:…"` でフェーズ全体の割り当てを指定できる。契約（引数・書き込み・`### RESULT` / `### SECTION`・`### QUESTIONS`・`status:` 専権）は harness の `docs/phase-contract.md`
-- **`--phase=startproject` のときは `--candidate` を付ける**（`### 案 {k}` として追記させ、`--adopt` で昇格する）。`--label` は実行者名を `利用AI:` に書くだけで、モードは変えない
+- **`--phase=startproject` のときは `--candidate` を付ける**（`### 案 {k}` として追記させ、`--adopt` で昇格する）。`--label` は実行者名を `AI:` に書くだけで、モードは変えない
 - 追加修正モードは、`/orchestrate` が PR / MR を出したタスクに追加の変更（レビュー指摘への対応、仕様の追加など）を加えるときに使う。既存 PR への追加変更は必ずこのモードを通し、orchestrator が直接編集して push しない（`$HOME/.claude/rules/tool-routing.md` の「/orchestrate で作った PR への追加変更」）
 - 呼び出し形: `/orchestrate "{追加の依頼} --task-file={TASK_FILE}"`（または `/orchestrate "{LINEAR_ID} {追加の依頼}"`）
 
@@ -115,7 +115,7 @@ $ARGUMENTS
 
 - **Skill:** `/{phase} "{引数}"` で呼ぶ。モデルは command の frontmatter の `model:` で決まり、呼び出し側からは変えられない
 - **Agent:** frontmatter と違うモデルで動かすときに使う。Agent ツールに command 定義を読ませて起動する（下記）。`best` は Agent の `model` に指定できない
-- `phase-run.sh` で起動したフェーズは **TASK_FILE の自分の節を自分で書く**（`### RESULT` の `written: yes`）。そのときは payload からの書き込みをせず、`written: no` のときだけ `### SECTION` から代筆する。`利用AI:` と Linear コメントもフェーズが書いていれば重ねない
+- `phase-run.sh` で起動したフェーズは **TASK_FILE の自分の節を自分で書く**（`### RESULT` の `written: yes`）。そのときは payload からの書き込みをせず、`written: no` のときだけ `### SECTION` から代筆する。`AI:` と Linear コメントもフェーズが書いていれば重ねない
 - **例外: team-implement の L / XL** は spec が `claude:opus` でも Skill（frontmatter の `best`）で起動する。この 2 tier はサブエージェントに分割する体制で、Agent 経由では回せない（map より強いモデルになる）
 - 独立性は `phase-run.sh` 経由なら起動前に検査される（実装者と同じモデルなら exit 2）。Claude 内で起動したレビューは `REVIEWER` / `INDEPENDENT` を返すので、`INDEPENDENT: no` を PASS として扱わない
 - `--phase-map=` / `--runner=` を受け取ったときは、その 1 回だけ map より優先する
@@ -382,11 +382,11 @@ n と m は独立に数える（差し戻しで m だけ増えることがある
 外部 CLI が書く場合も orchestrate が代筆する場合も同じ形にする（一般向け SKILL.md の「書き込み規約」と同じ内容。ここが Claude 側の定義）。
 
 - **見出しは通常モードと同じ。** team-implement / team-review は `### {m}回目`、startproject の候補は `### 案 {k}`、deploy は `#### PR / MR`（追加 push は `#### 追加 push（追加依頼 {n}）`）。見出しに AI 名や日時を入れない
-- **使った AI は見出しの直下の行**（空行を挟まない）に `利用AI: {label}（{YYYY-MM-DD HH:MM}）` と書く（label は `{ai}/{model}`、model 省略時は `{ai}`。日時は P2 で渡した実行日時）。deploy は `- 作成日時:` / `- 日時:` の行が別にあるので `利用AI: {label}` だけ
-- 同じ回を別の AI でレビューすると `## team-review` に同じ `### {m}回目` が並ぶ。見出しは変えず、区別は `利用AI:` の行で付ける
-- 節の中に「フェーズ指定モードで実行した」「外部 CLI で実行した」といった実行経路の説明は書かない（誰が書いたかは `利用AI:` の行だけで示す）
+- **使った AI は見出しの直下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` と書く（label は `{ai}/{model}`、model 省略時は `{ai}`。日時は P2 で渡した実行日時）。deploy は `- 作成日時:` / `- 日時:` の行が別にあるので `AI: {label}` だけ
+- 同じ回を別の AI でレビューすると `## team-review` に同じ `### {m}回目` が並ぶ。見出しは変えず、区別は `AI:` の行で付ける
+- 節の中に「フェーズ指定モードで実行した」「外部 CLI で実行した」といった実行経路の説明は書かない（誰が書いたかは `AI:` の行だけで示す）
 - **実行したフェーズの節（`## {phase}`）の外には追記しない。** 例外は team-implement の `## Meta` の `branch:` / `base:` だけ。`status:` は CLI が書かない（orchestrate が P4 で更新する）
-- `--adopt` の採用の印は見出しに付けず、候補の `利用AI:` の行の直後に `採用: {YYYY-MM-DD HH:MM}` の行で書く
+- `--adopt` の採用の印は見出しに付けず、候補の `AI:` の行の直後に `採用: {YYYY-MM-DD HH:MM}` の行で書く
 
 ### P1: TASK_FILE を読み、回数と前提を決める
 
@@ -401,15 +401,15 @@ STEP 3F F1 と同じく `## Meta` から `LINEAR_ID` / `tier` / task description
 
 `--issue` があれば、前提の確認が済んだあと・CLI を起動する前に、STEP 3F F4 と同じ要領で `## Meta` の `issue:` に追記する（`## Meta` は orchestrate が書く。形式が不正なら何も書かずに中止して案内する）。
 
-ラベルは `--label={ai}/{model}`（model 省略時は `{ai}`）。ラベルは見出しには入らず、見出し直下の `利用AI:` 行になる。期待する見出し（P4 の確認に使う。**照合キーは見出し行そのもの**で、`### …` は完全一致、`#### 追加 push（` だけ前方一致。見出しに AI 名が無いので、同じ見出しが既にあっても区別せず、`## {phase}` の節の中の出現数を P3（起動前）と P4（起動後）で数えて差で判定する）:
+ラベルは `--label={ai}/{model}`（model 省略時は `{ai}`）。ラベルは見出しには入らず、見出し直下の `AI:` 行になる。期待する見出し（P4 の確認に使う。**照合キーは見出し行そのもの**で、`### …` は完全一致、`#### 追加 push（` だけ前方一致。見出しに AI 名が無いので、同じ見出しが既にあっても区別せず、`## {phase}` の節の中の出現数を P3（起動前）と P4（起動後）で数えて差で判定する）:
 
 | phase | 期待する見出し | 照合キー |
 |---|---|---|
 | `startproject` | `### 案 {k}` | `### 案 {k}`（完全一致） |
-| `team-implement` / `team-review` | `### {m}回目`（team-review で同じ見出しが既にあってもそのまま。区別は `利用AI:` の行） | `### {m}回目`（完全一致。`## team-implement` にも同じ見出しがあるので、数えるのは `## {phase}` の節の中だけ） |
+| `team-implement` / `team-review` | `### {m}回目`（team-review で同じ見出しが既にあってもそのまま。区別は `AI:` の行） | `### {m}回目`（完全一致。`## team-implement` にも同じ見出しがあるので、数えるのは `## {phase}` の節の中だけ） |
 | `deploy` | `#### PR / MR`（既に PR/MR URL があれば `#### 追加 push（…）`） | `#### PR / MR`（完全一致）または `#### 追加 push（`（前方一致） |
 
-`--adopt=案 {k}` のとき: `### 案 {k}` の `#### Brief` / `#### Design` / `#### Plan` の本文を `### Brief` / `### Design` / `### Plan` にコピーし（既存の本文は上書き。`### Plan` 末尾の `#### 追加依頼 {n}` があれば残す）、候補の `利用AI:` 行の直後（無ければ見出しの直後）に `採用: {YYYY-MM-DD HH:MM}` の行を入れて（見出しは変えない。日時は `date '+%Y-%m-%d %H:%M'`）、P2〜P5 を飛ばして P6 へ。ほかの候補に既に `採用:` があってもその行は消さない（日時が新しい方が現行）。該当の候補が無ければ中止して案内する。`## startproject` の外に書くのは `## Meta` の `status:` を `planning` にすることだけ（P4 末尾の表と同じ）。
+`--adopt=案 {k}` のとき: `### 案 {k}` の `#### Brief` / `#### Design` / `#### Plan` の本文を `### Brief` / `### Design` / `### Plan` にコピーし（既存の本文は上書き。`### Plan` 末尾の `#### 追加依頼 {n}` があれば残す）、候補の `AI:` 行の直後（無ければ見出しの直後）に `採用: {YYYY-MM-DD HH:MM}` の行を入れて（見出しは変えない。日時は `date '+%Y-%m-%d %H:%M'`）、P2〜P5 を飛ばして P6 へ。ほかの候補に既に `採用:` があってもその行は消さない（日時が新しい方が現行）。該当の候補が無ければ中止して案内する。`## startproject` の外に書くのは `## Meta` の `status:` を `planning` にすることだけ（P4 末尾の表と同じ）。
 
 ### P2: 呼び出し表を読み、プロンプトを作る
 
@@ -459,8 +459,8 @@ awk -v sec='## {phase}' -v key='{照合キー}' -v prefix=0 '{sub(/[ \t]+$/,"")}
 
 | 結果 | 動作 |
 |---|---|
-| 増えている | そのまま。ただし増えた見出しの直下に `利用AI: {label}…` の行が無ければ、その行を orchestrate が挿入して報告する（「TASK_FILE に書く形」）。`## Meta` の `status:` は CLI が変えていても下表の値で上書きし、`## {phase}` の外（例外: team-implement の `branch:` / `base:`）に追記があればユーザーに報告する（自動では消さない） |
-| 増えていない | 最終メッセージから `### SECTION` 以下を切り出し（下記「最終メッセージの取り出し」）、`## {phase}` の末尾に追記する（代筆）。見出しは P1 の期待する見出しにし、直下に `利用AI: {label}（{日時}）` の行が無ければ足す。実行経路の説明（「代筆」「フェーズ指定モード」など）は節に書かない。team-implement は `### RESULT` の `branch:` / `base:` を `## Meta` に書く |
+| 増えている | そのまま。ただし増えた見出しの直下に `AI: {label}…` の行が無ければ、その行を orchestrate が挿入して報告する（「TASK_FILE に書く形」）。`## Meta` の `status:` は CLI が変えていても下表の値で上書きし、`## {phase}` の外（例外: team-implement の `branch:` / `base:`）に追記があればユーザーに報告する（自動では消さない） |
+| 増えていない | 最終メッセージから `### SECTION` 以下を切り出し（下記「最終メッセージの取り出し」）、`## {phase}` の末尾に追記する（代筆）。見出しは P1 の期待する見出しにし、直下に `AI: {label}（{日時}）` の行が無ければ足す。実行経路の説明（「代筆」「フェーズ指定モード」など）は節に書かない。team-implement は `### RESULT` の `branch:` / `base:` を `## Meta` に書く |
 | 節も `### SECTION` も無い | 失敗として報告する |
 | deploy が `pr: 中止（理由）`（`### SECTION` が `### 中止`） | 代筆せず、中止理由をそのまま報告する |
 
@@ -518,7 +518,7 @@ team-implement はコードと git 操作のみ行い、`IMPLEMENTATION_NOTES` /
 
 `{m}` は実装・レビューの回数（`## team-implement` の既存の最大 + 1。初回は `### 1回目`）。`{n}` は追加依頼の通し番号にだけ使う（STEP 3F）。
 
-**[MUST]** `### {m}回目` の直下（空行を挟まない）に `利用AI: claude/{model}` を書く（model は map の team-implement spec の `claude:` 以降）。`phase-run.sh` で起動したときはフェーズが `利用AI:` を書いているので重ねない。`### {m}回目` の直下に `利用AI:` 行が既にあれば重ねて書かない。
+**[MUST]** `### {m}回目` の直下（空行を挟まない）に `AI: claude/{model}` を書く（model は map の team-implement spec の `claude:` 以降）。`phase-run.sh` で起動したときはフェーズが `AI:` を書いているので重ねない。`### {m}回目` の直下に `AI:` 行が既にあれば重ねて書かない。
 
 **[MUST]** `LINEAR_COMMENT` の本文を `mcp__linear-server__save_comment` で LINEAR_ID に投稿する。
 
@@ -551,7 +551,7 @@ team-review は `VERDICT` / `REVIEW` / `REVIEWER` / `INDEPENDENT` / `LINEAR_COMM
 | `REVIEW` | `## team-review` に `### {m}回目` として追記 |
 | `VERDICT` | `### {m}回目` の直下に `**VERDICT: PASS**` / `**VERDICT: FAIL**` / `**VERDICT: BLOCKED**` の 1 行（kanban が Gate 2 差し戻しの判定に使う。`REVIEW` 本文にこの行が含まれていれば重ねて書かない） |
 
-**[MUST]** `### {m}回目` の直下（空行を挟まない）に `利用AI: claude/{model}` を書く（`{model}` は map の team-review spec の `claude:` 以降。`phase-run.sh` のときはフェーズが書いているので重ねない。`### {m}回目` の直下に `利用AI:` 行が既にあれば重ねない。`REVIEW` 本文中の `##### OpenCode Reviewer` の `利用AI:` は数えない）。
+**[MUST]** `### {m}回目` の直下（空行を挟まない）に `AI: claude/{model}` を書く（`{model}` は map の team-review spec の `claude:` 以降。`phase-run.sh` のときはフェーズが書いているので重ねない。`### {m}回目` の直下に `AI:` 行が既にあれば重ねない。`REVIEW` 本文中の `##### OpenCode Reviewer` の `AI:` は数えない）。
 
 `REVIEWER` と `INDEPENDENT` を控え、STEP 7 の `reviewed by` に使う（`INDEPENDENT` が `no` なら独立レビュー未実施として扱う）。
 
@@ -646,7 +646,7 @@ deploy 行には PR / MR の URL、`DEPLOY` の `紐づけ:` 行（追加 push �
 
 map の startproject が `source=none` になる tier（XS など）では startproject 行を「（{tier}: orchestrate が計画、Gate 1: {GATE1}）」にする。追加修正モードでは startproject 行を「（追加修正モード: スキップ）」または再設計時の結果にし、deploy 行に既存 PR / MR の URL を書く。
 
-フェーズ指定モードでは実行したフェーズの行だけを書き（書いた見出しと `利用AI:` の値・代筆の有無・`### RESULT` のフェーズ固有行: gate1 / escalation / verdict / pr。deploy は現在のブランチも添える。P7 を飛ばしたときは作業ブランチに留まっている旨を書く）、他の行は「（未実行）」にする。`status` は実行したフェーズの値（P4 の表）になっているので、次に回すフェーズと呼び出し例（`/orchestrate "--task-file=… --phase=… --ai=…"` または `--adopt=案 {k}`）を末尾に添える。
+フェーズ指定モードでは実行したフェーズの行だけを書き（書いた見出しと `AI:` の値・代筆の有無・`### RESULT` のフェーズ固有行: gate1 / escalation / verdict / pr。deploy は現在のブランチも添える。P7 を飛ばしたときは作業ブランチに留まっている旨を書く）、他の行は「（未実行）」にする。`status` は実行したフェーズの値（P4 の表）になっているので、次に回すフェーズと呼び出し例（`/orchestrate "--task-file=… --phase=… --ai=…"` または `--adopt=案 {k}`）を末尾に添える。
 
 deploy 以外のフェーズ（startproject / team-implement / team-review）を 6c の後に回した場合、P1 のガードで作業ブランチに移ってから TASK_FILE に追記する（TASK_FILE はリポジトリ外なので、追記が作業ツリーに残ることはない）。その場合は「現在のブランチ」に加えて、分岐元へ戻るには `git switch {base}` すればよい旨を報告に添える。
 

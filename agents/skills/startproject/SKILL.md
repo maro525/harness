@@ -22,7 +22,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 | `--task-file` | **必須**。存在しなければ「TASK_FILE の新規作成」のテンプレートから作る |
 | `--tier` | 省略時は `## Meta` の `tier:`、それも無ければ S |
 | `--linear-id` | 省略時は `## Meta` の `linear_id:`。無い／`NOLINEAR` なら Linear には投稿しない |
-| `--label` | 実行者名（例 `{ai}/{model}`）。あれば書いた見出しの直下に `利用AI: {label}（{日時}）` を書く。**モードは変えない**（候補にするかどうかは `--candidate`） |
+| `--label` | 実行者名（例 `{ai}/{model}`）。あれば書いた見出しの直下に `AI: {label}（{日時}）` を書く。**モードは変えない**（候補にするかどうかは `--candidate`） |
 | `--candidate` | 候補モード。`### 案 {k}` を追記する（オーケストレータのフェーズ指定モード用）。無ければ上書きモード |
 
 ### tier の意味
@@ -42,20 +42,20 @@ Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変
 
 - 書くのは `## startproject` の中だけ。**`## Meta` の `status:` は絶対に書かない**。`branch:` / `base:` にも触らない。`## startproject` の外には何も追記しない
 - `##` 見出しを増やさない（かんばんが `##` 見出しで列を判定する。`###` 以下は自由）
-- 見出しに実行者名や日時を入れない（`### 案 {k}` のまま）。実行者は見出しの**すぐ下の行**（空行を挟まない）に `利用AI: {label}（{YYYY-MM-DD HH:MM}）` と書く。`--label` が無ければこの行は書かない（自分の名前を推定して書かない）
-- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `利用AI:` の行だけで示す）
+- 見出しに実行者名や日時を入れない（`### 案 {k}` のまま）。実行者は見出しの**すぐ下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` と書く。`--label` が無ければこの行は書かない（自分の名前を推定して書かない）
+- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
 
 | モード | 書き方 |
 |---|---|
-| 候補モード（`--candidate` あり） | `## startproject` の**末尾**に `### 案 {k}` を追記し、直下に `利用AI: {label}（{YYYY-MM-DD HH:MM}）`（`--label` があるときだけ）、その下に `#### Brief` / `#### Design` / `#### Plan`。k は既存の `### 案 {k}` の最大 + 1（初回は 1）。既存の `### Brief` / `### Design` / `### Plan` と他の `### 案` には触らない（採用・昇格と `採用:` の行は呼び出し元が書く） |
-| 上書きモード（`--candidate` なし） | `### Brief` / `### Design` / `### Plan` を書く（既にあれば上書き）。`--label` があれば `## startproject` の見出し直下に `利用AI: {label}（{YYYY-MM-DD HH:MM}）` を 1 行書く。既存の `### 案 {k}` は残す |
+| 候補モード（`--candidate` あり） | `## startproject` の**末尾**に `### 案 {k}` を追記し、直下に `AI: {label}（{YYYY-MM-DD HH:MM}）`（`--label` があるときだけ）、その下に `#### Brief` / `#### Design` / `#### Plan`。k は既存の `### 案 {k}` の最大 + 1（初回は 1）。既存の `### Brief` / `### Design` / `### Plan` と他の `### 案` には触らない（採用・昇格と `採用:` の行は呼び出し元が書く） |
+| 上書きモード（`--candidate` なし） | `### Brief` / `### Design` / `### Plan` を書く（既にあれば上書き）。`--label` があれば `## startproject` の見出し直下に `AI: {label}（{YYYY-MM-DD HH:MM}）` を 1 行書く。既存の `### 案 {k}` は残す |
 
 候補モードの形:
 
 ```markdown
 ### 案 {k}
-利用AI: {label}（{YYYY-MM-DD HH:MM}）
+AI: {label}（{YYYY-MM-DD HH:MM}）
 
 #### Brief
 …
@@ -110,7 +110,7 @@ Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変
 - サブエージェント・Web 検索・設計相談・Linear 連携は「使えるなら使う、無ければ自分で行い、その旨を Design に書く」
 - **リサーチ（L / XL、条件付き M）は gemini が先**: `~/.claude/scripts/external-ask.sh --to agy -` に質問を投げて実装知見を取る（gemini は `agy`、Antigravity CLI。`$HOME/.claude/rules/tool-routing.md`「External Research」）。一発だけでセッションを作らない。往復は 1〜4 分。**インターネットの一次情報が要るときだけ**、自分で `firecrawl` MCP（pi なら web fetch）で出典を取って足す
 - **設計相談**は `~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に別ファミリのモデルを 1 つ立てて `ask` で聞く（連鎖は使わない。呼び出し方は `tool-routing.md`「external-review（独立レビュー）」）。manager が居る対話の文脈なら manager に `ask` してもよい
-- 使ったモデルは `利用AI:` に書く（一次情報も取ったなら `利用AI: agy/<model> + claude/opus (firecrawl)` のように併記）。設計相談が失敗したら `設計相談不可: {理由}` と書き、別モデルに切り替えない
+- 使ったモデルは `AI:` に書く（一次情報も取ったなら `AI: agy/<model> + claude/opus (firecrawl)` のように併記）。設計相談が失敗したら `設計相談不可: {理由}` と書き、別モデルに切り替えない
 - Linear: 連携ツールがあれば LINEAR_ID に計画完了コメントを投稿し、無ければ投稿しない。Linear のステータスは変えない
 
 ## PHASE 1: UNDERSTAND

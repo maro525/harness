@@ -437,7 +437,8 @@ cmd_lock() {
 
 # ─── ai: which model ran each phase ──────────────────────────────────
 # phase-run.sh が成功のたびに 1 行追記する（TASK_FILE の隣の .ai.log）。
-# ログが無い古いタスクは TASK_FILE の `利用AI:` 行から拾う。
+# ログが無い古いタスクは TASK_FILE の `AI:` 行から拾う（この形に変える前の
+# タスクファイルは `利用AI:` なので、読み側だけ両方を受ける）。
 cmd_ai() {
   local action=$1
   local file=$LOCK_TASK_FILE
@@ -457,7 +458,7 @@ cmd_ai() {
     show)
       if [[ ! -s "$log" ]]; then
         local fallback
-        fallback=$(grep -m1 '^利用AI:' "$file" | sed 's/^利用AI:[[:space:]]*//') || true
+        fallback=$(grep -m1 -E '^(利用AI|AI):' "$file" | sed -E 's/^(利用AI|AI):[[:space:]]*//') || true
         printf '%s\n' "${fallback:-（記録なし）}"
         return 0
       fi

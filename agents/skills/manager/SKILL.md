@@ -90,7 +90,7 @@ web=$(~/.claude/scripts/herdr-agent.sh manager --parent "$me" --label web)
 - 完了条件（何ができたら終わりか、確認に使うコマンド）
 - 報告に特に含めてほしいこと（**使った AI の名前とモデル**を含める）
 
-PM に報告するときは、子ごとに **どの AI がやったか**を 1 行で添える。`delegate` / `ensure` の stderr `MODEL=` と、子の報告にある `利用AI:` から取る（推測で埋めない。分からなければ `(unknown)`）。子の名前だけでは足りない（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。
+PM に報告するときは、子ごとに **どの AI がやったか**を 1 行で添える。`delegate` / `ensure` の stderr `MODEL=` と、子の報告にある `AI:` から取る（推測で埋めない。分からなければ `(unknown)`）。子の名前だけでは足りない（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。
 
 ```bash
 ~/.claude/scripts/herdr-agent.sh delegate child-a /tmp/req-child-a.md --boss manager-<repo>
