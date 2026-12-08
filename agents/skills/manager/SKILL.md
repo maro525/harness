@@ -84,13 +84,13 @@ web=$(~/.claude/scripts/herdr-agent.sh manager --parent "$me" --label web)
 
 依頼文はファイルに書く（子はこの会話を知らない）。自己完結で次を書く。
 
-**本文は英語で書く。** 子（worker・子 manager）に渡す依頼文の本文は英語にする。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。`delegate` が末尾に付ける節（`How to report` / `Your role`）も英語だ。子の報告、PM への要約、人に返す文面は日本語のまま。
+**本文は英語で書く。** 子（worker・子 manager）に渡す依頼文の本文は英語にする。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。`delegate` が末尾に付ける節（`How to report` / `Your role`）も英語だ。**子の報告、PM への要約、人に返す文面（返答・停止理由・質問）も英語にする。** Linear / Slack / PR・MR 本文と TASK_FILE は日本語のまま（読み手がチームとパーサで、英語化は別の判断）。
 
 - 目的と背景、触ってよいパス（と触ってはいけないパス）
 - 完了条件（何ができたら終わりか、確認に使うコマンド）
 - 報告に特に含めてほしいこと（**使った AI の名前とモデル**を含める）
 
-PM に報告するときは、子ごとに **どの AI がやったか**を 1 行で添える。`delegate` / `ensure` の stderr `MODEL=` と、子の報告にある `利用AI:` から取る（推測で埋めない。分からなければ `（不明）`）。子の名前だけでは足りない（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。
+PM に報告するときは、子ごとに **どの AI がやったか**を 1 行で添える。`delegate` / `ensure` の stderr `MODEL=` と、子の報告にある `利用AI:` から取る（推測で埋めない。分からなければ `(unknown)`）。子の名前だけでは足りない（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。
 
 ```bash
 ~/.claude/scripts/herdr-agent.sh delegate child-a /tmp/req-child-a.md --boss manager-<repo>

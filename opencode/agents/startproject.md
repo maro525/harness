@@ -127,7 +127,7 @@ L と同じ（Researcher と Architect を並列起動して統合）。加え�
 - スコープが曖昧
 - tier=L 以上 かつリスクが高い
 
-Gate 1 発動時は計画を日本語で提示し、**判断が必要な理由と選択肢を明示**してユーザーに承認を求める。
+Gate 1 発動時は計画を英語で提示し、**判断が必要な理由と選択肢を明示**してユーザーに承認を求める。
 `--ask=terminal` なら `question` tool で聞き、承認（または修正）が済んでから呼び出し元へ返す。
 `--ask=linear`（または `question` tool が届かない）なら、Brief / Design / Plan の書き込みと計画完了コメントの投稿を済ませたうえで、最終レスポンスに `GATE1: pending` と `### QUESTIONS`（種別 `gate1`、選択肢「1. 承認 / 2. 修正（内容を書く）」）を返す。修正の回答付きで再起動されたら計画を直して `revised` で返す（再度の Gate 1 は不要）。
 最終レスポンスに `GATE1: auto-approved | approved | revised | pending` を含める。

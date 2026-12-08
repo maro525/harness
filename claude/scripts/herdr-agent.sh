@@ -1553,7 +1553,7 @@ You are the manager (technical director) \`$child\` under \`$boss\`. You do not 
   - A child manager: start it with \`$self manager --parent $child --label <purpose>\`, then hand it work with the same \`delegate\`. The depth limit is \`HARNESS_MANAGER_MAX_DEPTH\` (default 3 levels).
 - One delegation per child. Never hand a child two requests at once (send the next after its report). Never let two children touch the same file.
 - A child's report lands in your inbox: \`$self inbox $child\` (list) → \`read\` → \`ack\`. Check it at each milestone (the notification is only a hint; a missed one leaves the report in the inbox).
-- Report to \`$boss\` once when the work is done: \`$self report $boss <report file> --from $child\`. Do not paste the child's report; summarise it as conclusion / files changed / what was checked / unresolved / the AI used, on a \`利用AI:\` line with its model name.
+- Report to \`$boss\` once when the work is done: \`$self report $boss <report file> --from $child\`. Write it in English. Do not paste the child's report; summarise it as conclusion / files changed / what was checked / unresolved / the AI used, on a \`利用AI:\` line with its model name.
 - Decide what you can decide. Pass up to \`$boss\` only scope calls, irreversible operations and approval dialogs.
 - The repository is read-only for you (\`git log\` / \`status\` / \`diff\`). Editing, tests and commits are the child's work.
 - Do not change files outside the scope you were given. Do not answer a child's approval dialog without the human's confirmation.
@@ -1574,7 +1574,7 @@ protocol_section() {
 
 You are a child agent named \`$child\`, given work by the boss \`$boss\`. The boss does not watch this screen. Send the result with the command below.
 
-- When you are done, write the report in Markdown and send it **once**:
+- When you are done, write the report in Markdown, in English, and send it **once**:
   \`$self report $boss <report file> --from $child\`
   (pass \`-\` instead of the report file to send the body on stdin)
 - The report says: what you did / the files you changed / what you checked (the commands you ran and their results) / anything unresolved or needing a decision / **the AI you used, on a \`利用AI:\` line with its model name**
