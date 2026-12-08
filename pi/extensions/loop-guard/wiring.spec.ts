@@ -31,10 +31,15 @@ type Command = { handler: (args: string, ctx: unknown) => Promise<void> };
 
 const handlers = new Map<string, Handler>();
 const commands = new Map<string, Command>();
-const calls = { notify: 0, abort: 0 };
+const calls = { notify: 0, abort: 0, notifyTypes: [] as (string | undefined)[] };
 const ctx = {
   sessionManager: { getSessionId: () => SESSION_ID },
-  ui: { notify: () => void (calls.notify += 1) },
+  ui: {
+    notify: (_message: string, type?: string) => {
+      calls.notify += 1;
+      calls.notifyTypes.push(type);
+    },
+  },
   abort: () => void (calls.abort += 1),
   shutdown: () => assert.fail("shutdown is off unless PI_LOOP_GUARD_SHUTDOWN is set"),
 };
@@ -67,6 +72,7 @@ test("the turn cap trips once, and later turns stay quiet", async () => {
   assert.equal(trips().length, 1, "the 301st turn trips");
   assert.equal(calls.notify, 1, "one notification");
   assert.equal(calls.abort, 1, "one abort");
+  assert.equal(calls.notifyTypes[0], "error", "a trip is reported as an error");
   assert.match(trips()[0], /\[pid=\d+ sid=01a25322\]/, "the line names the session");
 
   for (let i = 0; i < 5; i++) await turn();
@@ -93,6 +99,7 @@ test("a reset file for another session is ignored and left in place", async () =
   const blocked = (await call("git status")) as { block: boolean };
   assert.equal(blocked.block, true, "still tripped");
   assert.ok(existsSync(RESET), "the foreign file is not consumed");
+  assert.equal(calls.notify, 1, "a foreign reset says nothing");
 });
 
 test("a reset file for this session clears the latch and unlinks itself", async () => {
@@ -100,6 +107,7 @@ test("a reset file for this session clears the latch and unlinks itself", async 
   await turn();
   assert.ok(!existsSync(RESET), "the matching file is consumed");
   assert.match(log(), /reset applied from/);
+  assert.equal(calls.notifyTypes.at(-1), "info", "a reset is reported as info, not as an error");
   assert.equal(await call("git status"), undefined, "tools allowed after reset");
 });
 

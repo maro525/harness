@@ -79,9 +79,9 @@ function guardLog(line: string, ctx?: ExtensionContext): void {
   }
 }
 
-function safeNotify(ctx: ExtensionContext, message: string): void {
+function safeNotify(ctx: ExtensionContext, message: string, type: "info" | "warning" | "error"): void {
   try {
-    ctx.ui.notify(message, "error");
+    ctx.ui.notify(message, type);
   } catch {
     // print / RPC mode has no notification surface
   }
@@ -127,6 +127,7 @@ export default function loopGuard(pi: ExtensionAPI) {
     if (!resetApplies(content, ctx.sessionManager.getSessionId())) return;
     resetCounters();
     guardLog(`loop-guard: reset applied from ${RESET_FILE} (${JSON.stringify(content.trim())})`, ctx);
+    safeNotify(ctx, "loop-guard: 解除しました（カウンタと trip 状態を初期化）", "info");
     try {
       unlinkSync(RESET_FILE);
     } catch {
@@ -152,7 +153,7 @@ export default function loopGuard(pi: ExtensionAPI) {
     if (tripped) return;
     const message = `${reason} ${recoveryHint(ctx)}`;
     guardLog(`trip${DRY_RUN ? " (dry run)" : ""}: ${message}`, ctx);
-    safeNotify(ctx, `loop-guard: ${message}`);
+    safeNotify(ctx, `loop-guard: ${message}`, "error");
     if (DRY_RUN) return;
     tripped = message;
     try {
@@ -219,7 +220,7 @@ export default function loopGuard(pi: ExtensionAPI) {
       if (args.trim() === "reset") {
         resetCounters();
         guardLog("loop-guard: counters reset by /loop-guard reset", ctx);
-        safeNotify(ctx, "loop-guard: counters reset");
+        safeNotify(ctx, "loop-guard: counters reset", "info");
         return;
       }
       const lines = [
@@ -231,7 +232,7 @@ export default function loopGuard(pi: ExtensionAPI) {
         `log: ${LOG}`,
         `reset file: ${RESET_FILE}`,
       ];
-      safeNotify(ctx, lines.join("\n"));
+      safeNotify(ctx, lines.join("\n"), "info");
     },
   });
 }
