@@ -217,7 +217,7 @@ Linear issue への PR の添付（GitHub 連携が無いときの `links` に�
 - コミット: {追加したコミットの hash}
 - 本文追記: 「## 追加変更（追加依頼 {n}）」
 - linked: {`### related (request {n})` に追記した行} | none (nothing added)
-- 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
+- handover: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 
 ### LINEAR_COMMENT
 （Linear に投稿する追加 push 完了コメント本文。以下を含める）

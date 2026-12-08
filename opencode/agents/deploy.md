@@ -227,7 +227,7 @@ Linear の GitHub / GitLab 連携が無い環境でも issue から PR に辿れ
 - コミット: {追加したコミットの hash}
 - 本文追記: 「## 追加変更（追加依頼 {n}）」
 - linked: {`### related (request {n})` に追記した行} | none (nothing added)
-- 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
+- handover: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 ```
 
 TASK_FILE への書き込みはコミットせず、作業ブランチ上に未コミットのまま残す（orchestrator が `status: in-review` を書いた後、Finalize モードがまとめてコミットする）。完了後、PR/MR URL・コミットハッシュ・現在のブランチ（作業ブランチ）を英語で簡潔に返す。
