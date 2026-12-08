@@ -43,11 +43,17 @@
 #                                                       (on success the child's record gets boss)
 #   herdr-agent.sh report <boss> <report-file|-> [--from CHILD] [--kind report|question]
 #                                                       run by the child: inbox file + notify
-#   herdr-agent.sh inbox  [<boss>] [list|read|ack|clear] [<child>|<file>]
+#   herdr-agent.sh inbox  [<boss>] [list|read|ack|clear|wait] [<child>|<file>]
 #                                                       the boss reads its inbox (with the
 #                                                       action first, the boss is resolved
 #                                                       like --boss; ack without a file acks
-#                                                       only what the last read printed)
+#                                                       only what the last read printed).
+#                                                       wait blocks until an unread report
+#                                                       exists, then prints them (returns
+#                                                       at once when some are already unread;
+#                                                       --timeout, default $HERDR_AGENT_TIMEOUT
+#                                                       or 20m; exit 3 on timeout) — one call
+#                                                       instead of polling read in a loop
 #   herdr-agent.sh watch  <child> --boss B [--watch-timeout T]
 #                                                       internal: started detached by delegate
 #
@@ -1224,6 +1230,15 @@ cmd_send() {
 cmd_read() {
   [[ -n "$NAME" ]] || die "read needs a name" 2
   herdr agent read "$NAME" --source recent-unwrapped --lines "$LINES"
+  # Scrollback is not the record: a child's report lands in the caller's inbox.
+  # Say so here, at the moment the caller is polling, instead of in a doc.
+  local boss dir n
+  if boss=$(resolve_boss 2>/dev/null) && dir=$(inbox_dir "$boss") && [[ -d "$dir" ]]; then
+    n=$(inbox_files "$dir" "" | wc -l)
+    if ((n > 0)); then
+      echo "herdr-agent: $boss の inbox に未読の報告が $n 件あります（herdr-agent.sh inbox read で読む / inbox wait で次の報告を待つ。read を繰り返さない）" >&2
+    fi
+  fi
 }
 
 cmd_state() {
@@ -1723,7 +1738,7 @@ inbox_files() {
   done < <(ls -1tr -- "$dir"/*.md 2>/dev/null)
 }
 
-INBOX_ACTIONS="list read ack clear"
+INBOX_ACTIONS="list read ack clear wait"
 
 # The inbox file an ack names: a path in the inbox, or its file name.
 inbox_file_arg() {
@@ -1821,7 +1836,37 @@ cmd_inbox() {
       done
       echo "cleared read reports and stale watcher files for $boss (unread ones are kept)" >&2
       ;;
-    *) die "unknown inbox action: $action (list | read | ack | clear)" 2 ;;
+    wait)
+      # Block until an unread report exists, then print it. One call replaces a
+      # polling loop of reads: drain with `read`, then wait once for the next.
+      local limit waited=0 f i
+      local -a fresh
+      limit=$(timeout_seconds "$TIMEOUT") || exit 2
+      if [[ ! -d "$dir" ]]; then dir=$(ensure_inbox "$boss") || exit 1; fi
+      while :; do
+        fresh=()
+        while IFS= read -r f; do fresh+=("$f"); done < <(inbox_files "$dir" "$child")
+        if ((${#fresh[@]} > 0)); then
+          printf '%s\n' "${fresh[@]}" >"$last_read"
+          i=0
+          for f in "${fresh[@]}"; do
+            ((i > 0)) && printf '\n'
+            printf '===== %s\n' "$f"
+            cat -- "$f"
+            i=$((i + 1))
+          done
+          echo "waited ${waited}s — ${#fresh[@]} report(s); 読んだら inbox ack" >&2
+          return 0
+        fi
+        ((waited >= limit)) && break
+        sleep 2 &
+        wait $! 2>/dev/null
+        waited=$((waited + 2))
+      done
+      echo "nothing unread for $boss in ${limit}s (read はスクロールバック、list は未読一覧)" >&2
+      return 3
+      ;;
+    *) die "unknown inbox action: $action (list | read | ack | clear | wait)" 2 ;;
   esac
 }
 

@@ -108,7 +108,10 @@ PM に報告するときは、子ごとに **どの AI がやったか**を 1 �
 ```bash
 ~/.claude/scripts/herdr-agent.sh inbox manager-<repo> read child-a   # 未読を古い順に
 ~/.claude/scripts/herdr-agent.sh inbox manager-<repo> ack child-a    # いま read で表示したものだけ done/ へ
+~/.claude/scripts/herdr-agent.sh inbox manager-<repo> wait --timeout 10m   # まだ何も来ていないとき: 1 回で待つ
 ```
+
+- 報告待ちを `read`（スクロールバック）のループで埋めない。`inbox wait` は未読が来た時点で戻る（exit 3 = 時間切れ）
 
 - `ack` が既読にするのは、直前の `read` で表示したファイルだけ（子の名前を付けたらその子の分だけ）。`read` の後に届いた報告は未読のまま残るので、もう一度 `read` する。1 件だけ既読にするなら `ack <ファイル名>`
 - 通知を取りこぼしても inbox は残る。作業の節目で `inbox manager-<repo>`（一覧）を見る
