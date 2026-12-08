@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RepeatWindow, canonicalJson, describeCall, toolSignature } from "./loop.ts";
+import { RepeatWindow, canonicalJson, describeCall, findCycle, logPrefix, resetApplies, toolSignature } from "./loop.ts";
 
 test("canonicalJson serialises equal objects identically whatever the key order", () => {
   assert.equal(canonicalJson({ b: 1, a: [true, null] }), canonicalJson({ a: [true, null], b: 1 }));
@@ -85,4 +85,76 @@ test("describeCall keeps one line and truncates long arguments", () => {
   const long = describeCall("write", { content: "x".repeat(500) }, 20);
   assert.ok(long.length <= "write ".length + 21);
   assert.ok(long.endsWith("…"));
+});
+
+test("findCycle catches a 2-cycle", () => {
+  const sigs = ["A", "B", "A", "B", "A", "B"];
+  assert.deepEqual(findCycle(sigs, { maxPeriod: 4, minRepeats: 3 }), { period: 2, repeats: 3 });
+});
+
+test("findCycle catches a 3-cycle", () => {
+  const sigs = ["A", "B", "C", "A", "B", "C", "A", "B", "C"];
+  assert.deepEqual(findCycle(sigs, { maxPeriod: 4, minRepeats: 3 }), { period: 3, repeats: 3 });
+});
+
+test("findCycle catches a 4-cycle", () => {
+  const sigs = ["A", "B", "C", "D", "A", "B", "C", "D", "A", "B", "C", "D"];
+  assert.deepEqual(findCycle(sigs, { maxPeriod: 4, minRepeats: 3 }), { period: 4, repeats: 3 });
+});
+
+test("findCycle does not fire on a cycle longer than maxPeriod", () => {
+  const sigs = ["A", "B", "C", "D", "E", "A", "B", "C", "D", "E", "A", "B", "C", "D", "E"];
+  assert.equal(findCycle(sigs, { maxPeriod: 4, minRepeats: 3 }), undefined);
+});
+
+test("findCycle ignores ordinary varied work", () => {
+  const sigs = [
+    "git status",
+    "rg -n todo docs",
+    "git diff",
+    "uv run pytest",
+    "git status",
+    "rg -n fix docs",
+    "uv run pytest -k api",
+    "git status",
+    "ls",
+  ];
+  assert.equal(findCycle(sigs, { maxPeriod: 4, minRepeats: 4 }), undefined);
+});
+
+test("findCycle returns undefined on an empty or short history", () => {
+  assert.equal(findCycle([], { maxPeriod: 4, minRepeats: 3 }), undefined);
+  assert.equal(findCycle(["A", "B"], { maxPeriod: 4, minRepeats: 3 }), undefined);
+  assert.equal(findCycle(["A", "B", "A", "B"], { maxPeriod: 4, minRepeats: 3 }), undefined);
+});
+
+test("resetApplies accepts the wildcard forms for any session", () => {
+  assert.equal(resetApplies("", "01a25322deadbeef"), true);
+  assert.equal(resetApplies("  *  ", "01a25322deadbeef"), true);
+  assert.equal(resetApplies("*", undefined), true);
+  assert.equal(resetApplies("", undefined), true);
+});
+
+test("resetApplies accepts an exact session id and an 8-char prefix", () => {
+  const sid = "01a25322deadbeef";
+  assert.equal(resetApplies(sid, sid), true);
+  assert.equal(resetApplies("01a25322", sid), true);
+});
+
+test("resetApplies rejects a shorter prefix and a non-matching id", () => {
+  const sid = "01a25322deadbeef";
+  assert.equal(resetApplies("01a2532", sid), false);
+  assert.equal(resetApplies("deadbeef", sid), false);
+});
+
+test("resetApplies rejects a concrete id when the session id is unknown", () => {
+  assert.equal(resetApplies("01a25322", undefined), false);
+});
+
+test("logPrefix renders pid and the first 8 chars of the session id", () => {
+  assert.equal(logPrefix(1234, "01a25322deadbeef"), "[pid=1234 sid=01a25322]");
+});
+
+test("logPrefix omits sid when the session id is unknown", () => {
+  assert.equal(logPrefix(1234, undefined), "[pid=1234]");
 });
