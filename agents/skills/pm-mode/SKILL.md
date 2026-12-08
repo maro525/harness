@@ -55,7 +55,7 @@ disable-model-invocation: true
 | 現況・残骸 | `harness-status.py` / [herdr-cleanup](../herdr-cleanup/SKILL.md) | 読み取り専用 |
 
 - PM は `delegate` を使わない。下の階層（worker / 子 manager）を作るのは manager の仕事で、PM は `ask` で 1 つの manager とだけ話す
-- **manager に渡す依頼文は英語で書く**（`ask <manager> <依頼ファイル>` の本文）。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。人の質問をそのまま渡すときも英語に直す。manager からの報告も、人に返す文面（返答・要約・質問）も英語にする。Linear / Slack / PR・MR 本文と TASK_FILE に書く記録は日本語のまま（読み手がチームとパーサで、英語化は別の判断）
+- **manager に渡す依頼文は英語で書く**（`ask <manager> <依頼ファイル>` の本文）。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。人の質問をそのまま渡すときも英語に直す。manager からの報告も英語で来るので、**人に返す文面（返答・要約・質問）は日本語に直す**。Linear / Slack / PR・MR の本文も日本語。**TASK_FILE に書く記録は英語**（パーサとエージェントが読むので、本文も見出しも英語で書く。既存の日本語の TASK_FILE は書き換えない）
 - PM は `orchestrate-parallel.sh` を回さない（manager の道具。スクリプトも `pm-*` の名前を検知して断る）。PM は `ask` で渡し、どう回すかは manager が決める
 - manager の下の階層は manager が決める。manager は自分の範囲を子 manager（`manager --parent <自分> --label <purpose>`、複数可）に分けられる。PM は子 manager を直接作らず、名前も覚えない（`ask <manager>` だけ）
 - manager の子は manager に報告する。manager が `report <PM>` で PM に返す
