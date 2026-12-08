@@ -74,7 +74,10 @@ disable-model-invocation: true
 | 経路 | 正本 | 読み方 |
 |---|---|---|
 | manager が仕事を終えた | PM の inbox | 通知 → `herdr-agent.sh inbox <PM> read <manager>` → `ack` |
+| まだ何も来ていない | PM の inbox | `herdr-agent.sh inbox <PM> wait --timeout 10m` で 1 回待つ（exit 3 = 時間切れ。`read` を繰り返さない） |
 | 途中経過 | manager の pane | `herdr-agent.sh read <manager>` / `ask <manager>` |
+
+- `read` はスクロールバックで、報告の記録ではない。報告待ちを `read` のループで埋めない（未読があれば `read` の stderr が件数を教える）
 
 - 通知は `報告あり` / `質問あり` / `子が止まった（blocked）` / `報告なしで停止` / `子が消えた` / `監視の寿命切れ`。対応は [manager](../manager/SKILL.md) の「3. 報告を読む」と同じ
 - 報告は意見。`テストが通った` / `PR を作った` は URL・コマンド結果で確かめる。確かめられなければ manager に 1 往復で確認させる
