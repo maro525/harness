@@ -89,10 +89,10 @@ $ARGUMENTS
 
 - (a) / (b) の存在確認は `task-file.sh find` / `resolve` で行う（作業ツリーは見ない）。どちらも見つからなければ、通常モードに落とさず中止して案内する（パスの誤りか、別のリポジトリ）
 - (b) で該当ファイルが複数あれば「質問の中継」で選ばせる（phase 名 `mode`）
-- フェーズ指定モードは、既存 TASK_FILE の 1 フェーズだけを **別の AI（pi / cline / opencode / codex）** で 1 回実行し、結果を次の回・次の候補として TASK_FILE に追記するときに使う。Claude の command は呼ばず、`~/.agents/skills/{phase}/SKILL.md`（一般向けフェーズ定義）を外部 CLI に読ませる。CLI の呼び出し表は harness リポジトリの `agents/README.md`「外部 CLI のフェーズ実行」（`~/.claude` には同期されないので、読み方は STEP 3P P2）。TASK_FILE の見出しは通常モードと同じ（`### {m}回目` / `### 案 {k}`）で、使った AI は見出しの直下の `AI:` 行で示す（STEP 3P P1）
-- 呼び出し形: `/orchestrate "--task-file={TASK_FILE} --phase={phase} --ai={pi|cline|opencode|codex}[:{model}]"`、候補の採用は `/orchestrate "--task-file={TASK_FILE} --phase=startproject --adopt=案 {k}"`
+- フェーズ指定モードは、既存 TASK_FILE の 1 フェーズだけを **別の AI（pi / cline / opencode / codex）** で 1 回実行し、結果を次の回・次の候補として TASK_FILE に追記するときに使う。Claude の command は呼ばず、`~/.agents/skills/{phase}/SKILL.md`（一般向けフェーズ定義）を外部 CLI に読ませる。CLI の呼び出し表は harness リポジトリの `agents/README.md`「外部 CLI のフェーズ実行」（`~/.claude` には同期されないので、読み方は STEP 3P P2）。TASK_FILE の見出しは通常モードと同じ（`### round {m}` / `### option {k}`）で、使った AI は見出しの直下の `AI:` 行で示す（STEP 3P P1）
+- 呼び出し形: `/orchestrate "--task-file={TASK_FILE} --phase={phase} --ai={pi|cline|opencode|codex}[:{model}]"`、候補の採用は `/orchestrate "--task-file={TASK_FILE} --phase=startproject --adopt=option {k}"`
 - 実際の起動は `~/.claude/scripts/phase-run.sh` に一本化されている（`claude/scripts/phase-run.sh`）。`--ai=` は従来どおり受け付け `--runner=` に読み替える。`--runner={claude|opencode2|opencode|pi|codex|cline}[:{model}]` で単発、`--phase-map="startproject=claude:opus,team-review=pi:…"` でフェーズ全体の割り当てを指定できる。契約（引数・書き込み・`### RESULT` / `### SECTION`・`### QUESTIONS`・`status:` 専権）は harness の `docs/phase-contract.md`
-- **`--phase=startproject` のときは `--candidate` を付ける**（`### 案 {k}` として追記させ、`--adopt` で昇格する）。`--label` は実行者名を `AI:` に書くだけで、モードは変えない
+- **`--phase=startproject` のときは `--candidate` を付ける**（`### option {k}` として追記させ、`--adopt` で昇格する）。`--label` は実行者名を `AI:` に書くだけで、モードは変えない
 - 追加修正モードは、`/orchestrate` が PR / MR を出したタスクに追加の変更（レビュー指摘への対応、仕様の追加など）を加えるときに使う。既存 PR への追加変更は必ずこのモードを通し、orchestrator が直接編集して push しない（`$HOME/.claude/rules/tool-routing.md` の「/orchestrate で作った PR への追加変更」）
 - 呼び出し形: `/orchestrate "{追加の依頼} --task-file={TASK_FILE}"`（または `/orchestrate "{LINEAR_ID} {追加の依頼}"`）
 
@@ -292,7 +292,7 @@ startproject は `agent: Plan` の読み取り専用コマンド。`BRIEF` / `DE
 | `## Meta` の `issue:` | `ISSUE_REFS`（行が無い・空なら空） |
 | `## deploy` の `PR/MR:` | 既存 PR / MR の URL |
 | `## startproject` > `### Plan` の `#### 追加依頼 {n}` | 追加依頼の通し番号 n（既存の最大 + 1 を次の n にする） |
-| `## team-implement` / `## team-review` の `### {m}回目` | 実装・レビューの回数 m（既存の最大 + 1 を次の m にする） |
+| `## team-implement` / `## team-review` の `### round {m}` | 実装・レビューの回数 m（既存の最大 + 1 を次の m にする） |
 
 n と m は独立に数える（差し戻しで m だけ増えることがある）。
 
@@ -346,7 +346,7 @@ n と m は独立に数える（差し戻しで m だけ増えることがある
 - 依頼内容: {追加の依頼}
 - 対象: {変更するファイル・機能の見込み}
 - 既存 PR: {PR/MR URL}
-- 扱い: team-implement / team-review の {m}回目
+- 扱い: team-implement / team-review の round {m}
 - 前提: 上の Plan は既存 PR で実装済み。この追加依頼だけを実装する
 - issue: {今回の --issue を正規化したもの。--issue が無ければこの行は書かない}
 ```
@@ -359,7 +359,7 @@ n と m は独立に数える（差し戻しで m だけ増えることがある
 
 ### F5: STEP 4 へ
 
-「状態管理」に従い `status` を `implementing` に戻し、Linear を "In Progress" にし、**[MUST]** 「状態管理」の「Linear の description 更新」を行ってから STEP 4 を実行する。STEP 4 → 5 → 6 → 7 は通常モードと同じ（実装・レビューは `{m}回目` として追記。STEP 6 は 6a で既存 PR / MR へ追加 push し、6b で `#### 追加 push（追加依頼 {n}）` を `## deploy` の末尾に追記して `in-review` に戻し、6c で分岐元へ戻る。Gate 2 の差し戻しも同じ）。
+「状態管理」に従い `status` を `implementing` に戻し、Linear を "In Progress" にし、**[MUST]** 「状態管理」の「Linear の description 更新」を行ってから STEP 4 を実行する。STEP 4 → 5 → 6 → 7 は通常モードと同じ（実装・レビューは `round {m}` として追記。STEP 6 は 6a で既存 PR / MR へ追加 push し、6b で `#### 追加 push（追加依頼 {n}）` を `## deploy` の末尾に追記して `in-review` に戻し、6c で分岐元へ戻る。Gate 2 の差し戻しも同じ）。
 
 > **kanban の副作用:** `## deploy` が埋まった TASK_FILE の `status` を `implementing` に戻すため、追加修正中は kanban が deploy 列に stale（status が古い）として表示する。仕様として許容する。STEP 6b で `in-review` に戻ると解消する。TASK_FILE はリポジトリ外にあるので、ブランチを切り替えても kanban の表示は変わらない。
 
@@ -374,19 +374,19 @@ n と m は独立に数える（差し戻しで m だけ増えることがある
 | `--task-file={TASK_FILE}` | 必須 | 既存の `task-*.md`。作業ツリーに無ければ P1 の手順で履歴から作業ブランチに移って読む。作業ツリーにも履歴にも無ければ中止して案内する（新規タスクは通常モード） |
 | `--phase={phase}` | 必須 | `startproject` / `team-implement` / `team-review` / `deploy` |
 | `--ai={ai}[:{model}]` | `--adopt` 以外で必須 | `pi` / `cline` / `opencode` / `codex`。`:{model}` は各 CLI の `--model` にそのまま渡す（変換しない）。Claude の別モデルは対象外 |
-| `--adopt=案 {k}` | 任意 | `--phase=startproject` 専用。CLI を起動せず、候補 `### 案 {k}` を `### Brief / Design / Plan` に昇格させて終わる |
+| `--adopt=option {k}` | 任意 | `--phase=startproject` 専用。CLI を起動せず、候補 `### option {k}` を `### Brief / Design / Plan` に昇格させて終わる |
 | `--issue={ref}[,{ref}]` | 任意 | 「Input」の「`--issue`」と同じ。P1 で `## Meta` の `issue:` に追記してから CLI を起動する（外部 CLI の deploy は Meta を読む） |
 
 ### TASK_FILE に書く形（このモードの規約）
 
 外部 CLI が書く場合も orchestrate が代筆する場合も同じ形にする（一般向け SKILL.md の「書き込み規約」と同じ内容。ここが Claude 側の定義）。
 
-- **見出しは通常モードと同じ。** team-implement / team-review は `### {m}回目`、startproject の候補は `### 案 {k}`、deploy は `#### PR / MR`（追加 push は `#### 追加 push（追加依頼 {n}）`）。見出しに AI 名や日時を入れない
-- **使った AI は見出しの直下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` と書く（label は `{ai}/{model}`、model 省略時は `{ai}`。日時は P2 で渡した実行日時）。deploy は `- 作成日時:` / `- 日時:` の行が別にあるので `AI: {label}` だけ
-- 同じ回を別の AI でレビューすると `## team-review` に同じ `### {m}回目` が並ぶ。見出しは変えず、区別は `AI:` の行で付ける
+- **見出しは通常モードと同じ。** team-implement / team-review は `### round {m}`、startproject の候補は `### option {k}`、deploy は `#### PR / MR`（追加 push は `#### 追加 push（追加依頼 {n}）`）。見出しに AI 名や日時を入れない
+- **使った AI は見出しの直下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` と書く（label は `{ai}/{model}`、model 省略時は `{ai}`。日時は P2 で渡した実行日時）。deploy は `- created:` / `- 日時:` の行が別にあるので `AI: {label}` だけ
+- 同じ回を別の AI でレビューすると `## team-review` に同じ `### round {m}` が並ぶ。見出しは変えず、区別は `AI:` の行で付ける
 - 節の中に「フェーズ指定モードで実行した」「外部 CLI で実行した」といった実行経路の説明は書かない（誰が書いたかは `AI:` の行だけで示す）
 - **実行したフェーズの節（`## {phase}`）の外には追記しない。** 例外は team-implement の `## Meta` の `branch:` / `base:` だけ。`status:` は CLI が書かない（orchestrate が P4 で更新する）
-- `--adopt` の採用の印は見出しに付けず、候補の `AI:` の行の直後に `採用: {YYYY-MM-DD HH:MM}` の行で書く
+- `--adopt` の採用の印は見出しに付けず、候補の `AI:` の行の直後に `adopted: {YYYY-MM-DD HH:MM}` の行で書く
 
 ### P1: TASK_FILE を読み、回数と前提を決める
 
@@ -394,8 +394,8 @@ STEP 3F F1 と同じく `## Meta` から `LINEAR_ID` / `tier` / task description
 
 | phase | 決めるもの | 前提（満たさなければ中止して案内） |
 |---|---|---|
-| `startproject` | k = `## startproject` の `### 案 {k}` の最大 + 1（初回 1） | — |
-| `team-implement` | m = `## team-implement` の `### {m}回目` の最大 + 1（初回 1） | `### Brief / Design / Plan` が埋まっている（候補だけなら先に `--adopt`） |
+| `startproject` | k = `## startproject` の `### option {k}` の最大 + 1（初回 1） | — |
+| `team-implement` | m = `## team-implement` の `### round {m}` の最大 + 1（初回 1） | `### Brief / Design / Plan` が埋まっている（候補だけなら先に `--adopt`） |
 | `team-review` | m = `## team-implement` の最新回の番号（無ければ 1） | `## team-implement` が埋まっている |
 | `deploy` | — | `## team-review` の最新回が PASS、`branch:` が空でない |
 
@@ -405,11 +405,11 @@ STEP 3F F1 と同じく `## Meta` から `LINEAR_ID` / `tier` / task description
 
 | phase | 期待する見出し | 照合キー |
 |---|---|---|
-| `startproject` | `### 案 {k}` | `### 案 {k}`（完全一致） |
-| `team-implement` / `team-review` | `### {m}回目`（team-review で同じ見出しが既にあってもそのまま。区別は `AI:` の行） | `### {m}回目`（完全一致。`## team-implement` にも同じ見出しがあるので、数えるのは `## {phase}` の節の中だけ） |
+| `startproject` | `### option {k}` | `### option {k}`（完全一致） |
+| `team-implement` / `team-review` | `### round {m}`（team-review で同じ見出しが既にあってもそのまま。区別は `AI:` の行） | `### round {m}`（完全一致。`## team-implement` にも同じ見出しがあるので、数えるのは `## {phase}` の節の中だけ） |
 | `deploy` | `#### PR / MR`（既に PR/MR URL があれば `#### 追加 push（…）`） | `#### PR / MR`（完全一致）または `#### 追加 push（`（前方一致） |
 
-`--adopt=案 {k}` のとき: `### 案 {k}` の `#### Brief` / `#### Design` / `#### Plan` の本文を `### Brief` / `### Design` / `### Plan` にコピーし（既存の本文は上書き。`### Plan` 末尾の `#### 追加依頼 {n}` があれば残す）、候補の `AI:` 行の直後（無ければ見出しの直後）に `採用: {YYYY-MM-DD HH:MM}` の行を入れて（見出しは変えない。日時は `date '+%Y-%m-%d %H:%M'`）、P2〜P5 を飛ばして P6 へ。ほかの候補に既に `採用:` があってもその行は消さない（日時が新しい方が現行）。該当の候補が無ければ中止して案内する。`## startproject` の外に書くのは `## Meta` の `status:` を `planning` にすることだけ（P4 末尾の表と同じ）。
+`--adopt=option {k}` のとき: `### option {k}` の `#### Brief` / `#### Design` / `#### Plan` の本文を `### Brief` / `### Design` / `### Plan` にコピーし（既存の本文は上書き。`### Plan` 末尾の `#### 追加依頼 {n}` があれば残す）、候補の `AI:` 行の直後（無ければ見出しの直後）に `adopted: {YYYY-MM-DD HH:MM}` の行を入れて（見出しは変えない。日時は `date '+%Y-%m-%d %H:%M'`）、P2〜P5 を飛ばして P6 へ。ほかの候補に既に `adopted:` があってもその行は消さない（日時が新しい方が現行）。該当の候補が無ければ中止して案内する。`## startproject` の外に書くのは `## Meta` の `status:` を `planning` にすることだけ（P4 末尾の表と同じ）。
 
 ### P2: 呼び出し表を読み、プロンプトを作る
 
@@ -444,14 +444,14 @@ Work in {リポジトリの絶対パス}. End your final message with the `### R
 - `--ai=codex` は呼び出し表のとおり `-o {last}` で最終メッセージを `.claude/logs/phase-{phase}-{ai}-{YYYYMMDD-HHMM}.last.md` に書かせる（サンドボックスのオプションも表に従う。ここで変えない）
 - 起動は **background Bash** で `timeout -k 1m 30m {cli …} "$(cat {prompt_file})" < /dev/null > {log_file} 2>&1`（`log_file` は `.claude/logs/phase-{phase}-{ai}-{YYYYMMDD-HHMM}.log`）。`< /dev/null` を外さない（stdin が開いたままだとハングする CLI がある）。`2>/dev/null` は付けない
 - **完了通知が来るまで次に進まない。** `pgrep` やログの先読みで完了を推測しない
-- 失敗判定: exit code ≠ 0、または 124 / 137（timeout）、または P4 で節も `### SECTION` も無い。失敗時は log の末尾をユーザーに示して STEP 7 の報告で終わる（TASK_FILE には書かない）
+- 失敗VERDICT: exit code ≠ 0、または 124 / 137（timeout）、または P4 で節も `### SECTION` も無い。失敗時は log の末尾をユーザーに示して STEP 7 の報告で終わる（TASK_FILE には書かない）
 
 ### P4: TASK_FILE を確認し、未書き込みなら代筆する
 
-**[MUST]** TASK_FILE の **`## {phase}` の節の中だけ**を対象に、P1 の照合キーと一致する見出し行を数え、P3 で記録した起動前の数より増えたかで判定する（見出しに AI 名は無いので、同じ見出しが何本並んでいても差で判定する。`### {m}回目` は `## team-implement` にも現れるので、ファイル全体を `grep -c` しない）:
+**[MUST]** TASK_FILE の **`## {phase}` の節の中だけ**を対象に、P1 の照合キーと一致する見出し行を数え、P3 で記録した起動前の数より増えたかで判定する（見出しに AI 名は無いので、同じ見出しが何本並んでいても差で判定する。`### round {m}` は `## team-implement` にも現れるので、ファイル全体を `grep -c` しない）:
 
 ````bash
-# prefix=0: 見出し行と完全一致（### 案 {k} / ### {m}回目 / #### PR / MR）、prefix=1: 前方一致（#### 追加 push（）
+# prefix=0: 見出し行と完全一致（### option {k} / ### round {m} / #### PR / MR）、prefix=1: 前方一致（#### 追加 push（）
 awk -v sec='## {phase}' -v key='{照合キー}' -v prefix=0 '{sub(/[ \t]+$/,"")} /^```/{fence=!fence; next} fence{next} /^## /{f=($0==sec)} f && (prefix ? index($0,key)==1 : $0==key)' {TASK_FILE} | wc -l
 ````
 
@@ -483,7 +483,7 @@ startproject / team-review は TASK_FILE 以外を変更しない前提（SKILL.
 
 ### P6: Linear と報告
 
-`### RESULT` の `linear:` が `未投稿` で LINEAR_ID が実在するなら、書いた節の要約を `mcp__linear-server__save_comment` で LINEAR_ID に投稿する（`posted` なら投稿しない）。**Linear のステータスは変えない**（`## Meta` の `status:` は P4 で更新済み）。`--phase=deploy` で `### RESULT` の `pr:` が URL かつ書いた見出しが `#### PR / MR`（新規作成）なら、STEP 6b の「Linear issue への PR の添付」を同じ手順で行い、結果の 1 行を `## deploy` の `#### 申し送り事項` に追記する（一般向け SKILL.md は添付しない）。**[MUST]** コメント投稿の有無にかかわらず「状態管理」の「Linear の description 更新」を行う（`--adopt` も同じ。ステータスは変えないが、description は P4 で更新した `status` で更新する）。その後 P7（`--phase=deploy` のみ。それ以外は飛ばす）→ STEP 7 へ（Mode 行は `フェーズ指定（{phase}、{ai}[:{model}]、{見出し}）`。`--adopt` なら `フェーズ指定（startproject、案 {k} を採用）`）。実行経路の記録は STEP 7 の報告（ユーザー向け）だけで、TASK_FILE には残さない。
+`### RESULT` の `linear:` が `未投稿` で LINEAR_ID が実在するなら、書いた節の要約を `mcp__linear-server__save_comment` で LINEAR_ID に投稿する（`posted` なら投稿しない）。**Linear のステータスは変えない**（`## Meta` の `status:` は P4 で更新済み）。`--phase=deploy` で `### RESULT` の `pr:` が URL かつ書いた見出しが `#### PR / MR`（新規作成）なら、STEP 6b の「Linear issue への PR の添付」を同じ手順で行い、結果の 1 行を `## deploy` の `#### 申し送り事項` に追記する（一般向け SKILL.md は添付しない）。**[MUST]** コメント投稿の有無にかかわらず「状態管理」の「Linear の description 更新」を行う（`--adopt` も同じ。ステータスは変えないが、description は P4 で更新した `status` で更新する）。その後 P7（`--phase=deploy` のみ。それ以外は飛ばす）→ STEP 7 へ（Mode 行は `フェーズ指定（{phase}、{ai}[:{model}]、{見出し}）`。`--adopt` なら `フェーズ指定（startproject、option {k} を採用）`）。実行経路の記録は STEP 7 の報告（ユーザー向け）だけで、TASK_FILE には残さない。
 
 ### P7: 分岐元に戻る
 
@@ -512,13 +512,13 @@ team-implement はコードと git 操作のみ行い、`IMPLEMENTATION_NOTES` /
 
 | OUTPUT セクション | 書き込み先 |
 |---|---|
-| `IMPLEMENTATION_NOTES` | `## team-implement` に `### {m}回目` として追記 |
+| `IMPLEMENTATION_NOTES` | `## team-implement` に `### round {m}` として追記 |
 | `BRANCH` | `## Meta` の `branch:` |
 | `BASE` | `## Meta` の `base:` |
 
-`{m}` は実装・レビューの回数（`## team-implement` の既存の最大 + 1。初回は `### 1回目`）。`{n}` は追加依頼の通し番号にだけ使う（STEP 3F）。
+`{m}` は実装・レビューの回数（`## team-implement` の既存の最大 + 1。初回は `### round 1`）。`{n}` は追加依頼の通し番号にだけ使う（STEP 3F）。
 
-**[MUST]** `### {m}回目` の直下（空行を挟まない）に `AI: claude/{model}` を書く（model は map の team-implement spec の `claude:` 以降）。`phase-run.sh` で起動したときはフェーズが `AI:` を書いているので重ねない。`### {m}回目` の直下に `AI:` 行が既にあれば重ねて書かない。
+**[MUST]** `### round {m}` の直下（空行を挟まない）に `AI: claude/{model}` を書く（model は map の team-implement spec の `claude:` 以降）。`phase-run.sh` で起動したときはフェーズが `AI:` を書いているので重ねない。`### round {m}` の直下に `AI:` 行が既にあれば重ねて書かない。
 
 **[MUST]** `LINEAR_COMMENT` の本文を `mcp__linear-server__save_comment` で LINEAR_ID に投稿する。
 
@@ -548,14 +548,14 @@ team-review は `VERDICT` / `REVIEW` / `REVIEWER` / `INDEPENDENT` / `LINEAR_COMM
 
 | OUTPUT セクション | 書き込み先 |
 |---|---|
-| `REVIEW` | `## team-review` に `### {m}回目` として追記 |
-| `VERDICT` | `### {m}回目` の直下に `**VERDICT: PASS**` / `**VERDICT: FAIL**` / `**VERDICT: BLOCKED**` の 1 行（kanban が Gate 2 差し戻しの判定に使う。`REVIEW` 本文にこの行が含まれていれば重ねて書かない） |
+| `REVIEW` | `## team-review` に `### round {m}` として追記 |
+| `VERDICT` | `### round {m}` の直下に `**VERDICT: PASS**` / `**VERDICT: FAIL**` / `**VERDICT: BLOCKED**` の 1 行（kanban が Gate 2 差し戻しの判定に使う。`REVIEW` 本文にこの行が含まれていれば重ねて書かない） |
 
-**[MUST]** `### {m}回目` の直下（空行を挟まない）に `AI: claude/{model}` を書く（`{model}` は map の team-review spec の `claude:` 以降。`phase-run.sh` のときはフェーズが書いているので重ねない。`### {m}回目` の直下に `AI:` 行が既にあれば重ねない。`REVIEW` 本文中の `##### OpenCode Reviewer` の `AI:` は数えない）。
+**[MUST]** `### round {m}` の直下（空行を挟まない）に `AI: claude/{model}` を書く（`{model}` は map の team-review spec の `claude:` 以降。`phase-run.sh` のときはフェーズが書いているので重ねない。`### round {m}` の直下に `AI:` 行が既にあれば重ねない。`REVIEW` 本文中の `##### OpenCode Reviewer` の `AI:` は数えない）。
 
 `REVIEWER` と `INDEPENDENT` を控え、STEP 7 の `reviewed by` に使う（`INDEPENDENT` が `no` なら独立レビュー未実施として扱う）。
 
-**FAIL の場合も必ず書き込む**（差し戻し履歴を残すため）。Gate 2 で STEP 4 に戻ったら、次の実装・レビューは m+1 回目として追記する（上書きしない）。
+**FAIL の場合も必ず書き込む**（差し戻し履歴を残すため）。Gate 2 で STEP 4 に戻ったら、次の実装・レビューは round m+1 として追記する（上書きしない）。
 
 **[MUST]** `LINEAR_COMMENT` の本文を `mcp__linear-server__save_comment` で LINEAR_ID に投稿する。
 
@@ -642,11 +642,11 @@ deploy はコミット・push・PR / MR 作成（既存の PR / MR があれば�
 
 「### Questions」は質問しなかったら `none` の 1 行にする。Gate 1 を中継で聞いた場合は startproject 行の Gate 1 にも経路を添える（例: `Gate 1: approved (Linear)`）。
 
-deploy 行には PR / MR の URL、`DEPLOY` の `紐づけ:` 行（追加 push は追記した行）、6b の `Linear 添付:` の結果（新規作成型のみ）、紐づけの申し送り（base がデフォルトブランチでない・ブランチ名に ID が無い）があればそれに加えて **現在のブランチ**を添える。**現在のブランチは必ず示す**（6c で戻れなかった・6c を実行しなかった・P7 を飛ばしたときは作業ブランチに留まっている。`git branch --show-current` で確認する）。`status` は 6b で `in-review` にしてあるので STEP 7 では書かない。
+deploy 行には PR / MR の URL、`DEPLOY` の `linked:` 行（追加 push は追記した行）、6b の `Linear 添付:` の結果（新規作成型のみ）、紐づけの申し送り（base がデフォルトブランチでない・ブランチ名に ID が無い）があればそれに加えて **現在のブランチ**を添える。**現在のブランチは必ず示す**（6c で戻れなかった・6c を実行しなかった・P7 を飛ばしたときは作業ブランチに留まっている。`git branch --show-current` で確認する）。`status` は 6b で `in-review` にしてあるので STEP 7 では書かない。
 
 map の startproject が `source=none` になる tier（XS など）では startproject 行を「（{tier}: orchestrate が計画、Gate 1: {GATE1}）」にする。追加修正モードでは startproject 行を「（追加修正モード: スキップ）」または再設計時の結果にし、deploy 行に既存 PR / MR の URL を書く。
 
-フェーズ指定モードでは実行したフェーズの行だけを書き（書いた見出しと `AI:` の値・代筆の有無・`### RESULT` のフェーズ固有行: gate1 / escalation / verdict / pr。deploy は現在のブランチも添える。P7 を飛ばしたときは作業ブランチに留まっている旨を書く）、他の行は「（未実行）」にする。`status` は実行したフェーズの値（P4 の表）になっているので、次に回すフェーズと呼び出し例（`/orchestrate "--task-file=… --phase=… --ai=…"` または `--adopt=案 {k}`）を末尾に添える。
+フェーズ指定モードでは実行したフェーズの行だけを書き（書いた見出しと `AI:` の値・代筆の有無・`### RESULT` のフェーズ固有行: gate1 / escalation / verdict / pr。deploy は現在のブランチも添える。P7 を飛ばしたときは作業ブランチに留まっている旨を書く）、他の行は「（未実行）」にする。`status` は実行したフェーズの値（P4 の表）になっているので、次に回すフェーズと呼び出し例（`/orchestrate "--task-file=… --phase=… --ai=…"` または `--adopt=option {k}`）を末尾に添える。
 
 deploy 以外のフェーズ（startproject / team-implement / team-review）を 6c の後に回した場合、P1 のガードで作業ブランチに移ってから TASK_FILE に追記する（TASK_FILE はリポジトリ外なので、追記が作業ツリーに残ることはない）。その場合は「現在のブランチ」に加えて、分岐元へ戻るには `git switch {base}` すればよい旨を報告に添える。
 
@@ -742,7 +742,7 @@ issue を開けば現状が分かるよう、description 末尾の管理セク�
 {Plan の各項目を `- [ ]` のチェックリストで。`## team-implement` に最新回があれば `- [x]`。`#### 追加依頼 {n}` は「追加依頼 {n}: {依頼内容}」の 1 項目にする。未記入なら「（計画中）」}
 
 ### 現在のフェーズ
-- フェーズ: {status}（{表示名}）{回数があれば「・{m}回目」、Gate 2 の FAIL なら「・レビュー差し戻し（判断待ち）」}
+- フェーズ: {status}（{表示名}）{回数があれば「・round {m}」、Gate 2 の FAIL なら「・レビュー差し戻し（判断待ち）」}
 - Tier: {tier}
 - PR / MR: {`## deploy` の URL。無ければ「—」}
 - 更新: {YYYY-MM-DD HH:MM}（`date '+%Y-%m-%d %H:%M'`）

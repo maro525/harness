@@ -42,7 +42,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 
 - 書くのは `## team-review` の節だけ。`## Meta` の `status:` は**絶対に書かない**。`##` 見出しは増やさない（kanban が `##` 見出しで列を判定する。`###` 以下は自由）。`## team-review` の外には何も追記しない
 - 既存の回は上書きしない。`## team-review` の**末尾**に追記する
-- 見出しは `### {m}回目`。見出しに実行者名や日時を入れない。`{m}` は `## team-implement` の最新回の番号（無ければ 1）。同じ m を別の実行者が再レビューしてよく、同じ見出しが既にあってもそのまま並べる（区別は次の `AI:` の行で付ける）
+- 見出しは `### round {m}`。見出しに実行者名や日時を入れない。`{m}` は `## team-implement` の最新回の番号（無ければ 1）。同じ m を別の実行者が再レビューしてよく、同じ見出しが既にあってもそのまま並べる（区別は次の `AI:` の行で付ける）
 - `--label` があれば見出しの**すぐ下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く。無ければこの行は書かない（自分の名前を推定して書かない）
 - 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - **FAIL でも必ず書く**（差し戻し履歴を残すため）
@@ -168,10 +168,10 @@ XS は動作検証を省いてよい（「未実施: XS のため」と書く）
 **[MUST]** TASK_FILE の `## team-review` の末尾に以下を追記する（FAIL でも必ず書く）。
 
 ```markdown
-### {m}回目
+### round {m}
 AI: {label}（{YYYY-MM-DD HH:MM}）
 
-#### 判定: PASS / FAIL / BLOCKED
+#### VERDICT: PASS / FAIL / BLOCKED
 
 ##### 独立レビュー不可
 （BLOCKED のときのみ。理由を書く）
@@ -229,7 +229,7 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 - phase: team-review
 - task_file: {絶対パス}
 - written: yes | no（理由）
-- section: `## team-review` > `### {m}回目`
+- section: `## team-review` > `### round {m}`
 - linear: posted | 未投稿（理由）
 - verdict: PASS | FAIL | BLOCKED
 - reviewer: {label | なし}

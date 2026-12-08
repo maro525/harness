@@ -398,6 +398,21 @@ def test_round_number_is_the_max_not_the_number_of_headings() -> None:
     assert _extract_rounds(body) == (1, "FAIL")
 
 
+def test_english_round_headings_and_verdict() -> None:
+    """`### round 2` and `#### VERDICT: PASS` are the shapes the skills write now."""
+    body = (
+        "### round 1\n**VERDICT: FAIL**\n\n"
+        "### round 2\nAI: codex（2026-12-08 10:00）\n\n#### VERDICT: PASS\n"
+    )
+    assert _extract_rounds(body) == (2, "PASS")
+    assert review_task(body).latest_review_verdict == "PASS"
+
+
+def test_mixed_round_headings_compare_by_number() -> None:
+    body = "### 1回目\n**VERDICT: FAIL**\n\n### round 2\n**VERDICT: PASS**\n"
+    assert _extract_rounds(body) == (2, "PASS")
+
+
 @pytest.mark.parametrize(
     ("line", "expected"),
     [

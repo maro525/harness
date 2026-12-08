@@ -720,21 +720,21 @@ cmd_manager() {
   # --explain: how this caller's session was decided, and what was looked at.
   # Creates nothing. This is what to paste when a manager will not start.
   if ((EXPLAIN)); then
-    printf 'SESSION=%s\n' "${key:-（なし）}"
+    printf 'SESSION=%s\n' "${key:-(none)}"
     printf 'SOURCE=%s\n' "$source"
-    printf 'PANE=%s\n' "${HERDR_PANE_ID:-（なし）}"
+    printf 'PANE=%s\n' "${HERDR_PANE_ID:-(none)}"
     if [[ -n "$PROC_CHAIN" ]]; then
       printf 'ANCESTORS=\n%s' "$PROC_CHAIN"
     else
-      printf 'ANCESTORS=（探索していない）\n'
+      printf 'ANCESTORS=(not explored)\n'
     fi
     return 0
   fi
 
   if [[ -z "$key" ]]; then
-    [[ -z "$PROC_CHAIN" ]] || printf 'herdr-agent: 先祖（自分→上へ）:\n%s' "$PROC_CHAIN" >&2
+    [[ -z "$PROC_CHAIN" ]] || printf 'herdr-agent: ancestors (self -> up):\n%s' "$PROC_CHAIN" >&2
     manager_log no-session - "$PWD" -
-    die "no session identity: pass --session <token> (docs/naming.md)。何を見たかは \`manager --explain\` で出る" 2
+    die "no session identity: pass --session <token> (docs/naming.md). `manager --explain` shows what was inspected" 2
   fi
 
   dir=${REPO:-$PWD}
@@ -1236,7 +1236,7 @@ cmd_read() {
   if boss=$(resolve_boss 2>/dev/null) && dir=$(inbox_dir "$boss") && [[ -d "$dir" ]]; then
     n=$(inbox_files "$dir" "" | wc -l)
     if ((n > 0)); then
-      echo "herdr-agent: $boss の inbox に未読の報告が $n 件あります（herdr-agent.sh inbox read で読む / inbox wait で次の報告を待つ。read を繰り返さない）" >&2
+      echo "herdr-agent: $boss has $n unread report(s) in the inbox (read them with `inbox read`, or wait for the next one with `inbox wait`; do not loop on read)" >&2
     fi
   fi
 }
@@ -1478,13 +1478,13 @@ write_inbox() {
 notify_boss() {
   local boss=$1 from=$2 kind=$3 path=$4 label out code sound="done" target=$1
   case "$kind" in
-    report) label="報告あり" ;;
-    question) label="質問あり" ;;
-    blocked) label="子が止まった（blocked）" ;;
-    stalled) label="報告なしで停止" ;;
-    gone) label="子が消えた" ;;
-    expired) label="監視の寿命切れ" ;;
-    *) label="inbox（$kind）" ;;
+    report) label="report" ;;
+    question) label="question" ;;
+    blocked) label="child blocked" ;;
+    stalled) label="child stopped without a report" ;;
+    gone) label="child gone" ;;
+    expired) label="watch expired" ;;
+    *) label="inbox ($kind)" ;;
   esac
   # The prompt goes into the boss's input line: it must stay one line.
   boss=$(one_line "$boss")
@@ -1496,7 +1496,7 @@ notify_boss() {
     return 0
   fi
   if herdr agent get "$target" >/dev/null 2>&1; then
-    if out=$(herdr agent prompt "$target" "$label（$from）: $path" 2>&1); then
+    if out=$(herdr agent prompt "$target" "$label ($from): $path" 2>&1); then
       echo "NOTIFY=prompt" >&2
       return 0
     fi
@@ -1504,7 +1504,7 @@ notify_boss() {
     echo "herdr-agent: warning: could not prompt $boss ($code) — showing a notification instead" >&2
     sound=request
   fi
-  if herdr notification show "$label（$from → $boss）" --body "$path" --sound "$sound" >/dev/null 2>&1; then
+  if herdr notification show "$label ($from -> $boss)" --body "$path" --sound "$sound" >/dev/null 2>&1; then
     echo "NOTIFY=notification" >&2
   else
     echo "herdr-agent: warning: could not notify $boss (the report is in the inbox)" >&2
@@ -1855,7 +1855,7 @@ cmd_inbox() {
             cat -- "$f"
             i=$((i + 1))
           done
-          echo "waited ${waited}s — ${#fresh[@]} report(s); 読んだら inbox ack" >&2
+          echo "waited ${waited}s — ${#fresh[@]} report(s); ack them once read" >&2
           return 0
         fi
         ((waited >= limit)) && break
@@ -1863,7 +1863,7 @@ cmd_inbox() {
         wait $! 2>/dev/null
         waited=$((waited + 2))
       done
-      echo "nothing unread for $boss in ${limit}s (read はスクロールバック、list は未読一覧)" >&2
+      echo "nothing unread for $boss in ${limit}s (read shows scrollback, list shows the unread)" >&2
       return 3
       ;;
     *) die "unknown inbox action: $action (list | read | ack | clear | wait)" 2 ;;
@@ -1893,7 +1893,7 @@ watch_note() {
   path=$( {
     printf '%s\n\n' "$text"
     # shellcheck disable=SC2016 # the backticks are a Markdown fence
-    printf 'pane の末尾（herdr agent read %s --lines 40）:\n\n```\n%s\n```\n' "$NAME" "$tail_text"
+    printf 'tail of the pane (herdr agent read %s --lines 40):\n\n```\n%s\n```\n' "$NAME" "$tail_text"
   } | write_inbox "$BOSS" "$NAME" "$kind") || { echo "watch: could not write the $kind note" >&2; return 0; }
   echo "watch: $kind -> $path" >&2
   notify_boss "$BOSS" "$NAME" "$kind" "$path"
@@ -1907,19 +1907,19 @@ stop_child_at_expiry() {
   local state waited
   state=$(agent_state "$NAME")
   if [[ "$state" != "working" ]]; then
-    printf '子は %s なので止めていません。' "$state"
+    printf 'the child is %s, so it was not stopped.' "$state"
     return 0
   fi
   case "$WATCH_STOP" in
     none)
-      printf '子はまだ working です。止めていません（HERDR_WATCH_STOP=none）。'
+      printf 'the child is still working. It was not stopped (HERDR_WATCH_STOP=none).'
       return 0
       ;;
     close)
       if cmd_close >/dev/null 2>&1; then
-        printf '子はまだ working だったので、セッションごと閉じました。'
+        printf 'the child was still working, so the whole session was closed.'
       else
-        printf '子はまだ working です。閉じようとしましたが失敗しました（close %s）。' "$NAME"
+        printf 'the child is still working. Closing it was attempted and failed (close %s).' "$NAME"
       fi
       return 0
       ;;
@@ -1935,7 +1935,7 @@ stop_child_at_expiry() {
     [[ "$state" == "working" ]] || break
   done
   if [[ "$state" != "working" ]]; then
-    printf '子はまだ working だったので、Esc でターンを止めました（いまは %s）。' "$state"
+    printf 'the child was still working, so Esc ended its turn (now %s).' "$state"
     return 0
   fi
   # The TUI's own interrupt, for a run that did not take the Esc.
@@ -1949,10 +1949,10 @@ stop_child_at_expiry() {
     [[ "$state" == "working" ]] || break
   done
   if [[ "$state" != "working" ]]; then
-    printf '子はまだ working だったので、Ctrl+C で止めました（いまは %s）。' "$state"
+    printf 'the child was still working, so Ctrl+C stopped it (now %s).' "$state"
     return 0
   fi
-  printf '子はまだ working です。Esc と Ctrl+C では止まりませんでした。'
+  printf 'the child is still working. Neither Esc nor Ctrl+C stopped it.'
   return 0
 }
 
@@ -2010,7 +2010,7 @@ cmd_watch() {
       echo "watch: lifetime ($WATCH_TIMEOUT) over without a report — giving up" >&2
       stopped=$(stop_child_at_expiry)
       echo "watch: stop: $stopped" >&2
-      watch_note expired "$NAME の監視が寿命（$WATCH_TIMEOUT）で切れました。報告はまだありません。${stopped} 様子を見て、必要なら同じ子に delegate し直してください（新しい watcher が付きます）。"
+      watch_note expired "The watcher for $NAME hit its lifetime ($WATCH_TIMEOUT). No report yet. ${stopped} Check the pane, and delegate again to the same child if it is still working (that attaches a new watcher)."
       rm -f "$wdir/$(safe_name "$NAME").since"
       return 0
     fi
@@ -2031,21 +2031,21 @@ cmd_watch() {
       blocked)
         idle_since=""
         if ((blocked_noted == 0)); then
-          watch_note blocked "$NAME が blocked で止まっています（承認ダイアログなど）。報告はまだありません。"
+          watch_note blocked "$NAME is blocked (an approval dialog?). No report yet."
           blocked_noted=1
         fi
         ;;
       idle | done)
         [[ -n "$idle_since" ]] || idle_since=$now
         if ((now - idle_since >= grace_s)); then
-          watch_note stalled "$NAME が $state のまま ${grace_s} 秒たちましたが、報告がありません。"
+          watch_note stalled "$NAME has been $state for ${grace_s}s with no report."
           rm -f "$wdir/$(safe_name "$NAME").since"
           return 0
         fi
         ;;
       gone)
         if ((fails >= WATCH_GONE_AFTER)); then
-          watch_note gone "$NAME が見つかりません（pane が閉じた / Herdr サーバが止まった）。報告はありません。"
+          watch_note gone "$NAME was not found (the pane closed, or the Herdr server stopped). No report."
           rm -f "$wdir/$(safe_name "$NAME").since"
           return 0
         fi

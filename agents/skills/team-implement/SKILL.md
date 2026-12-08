@@ -28,7 +28,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 
 - 書くのは `## team-implement` と、`## Meta` の `branch:` / `base:` だけ。**`## Meta` の `status:` は絶対に書かない**。それ以外の場所には何も追記しない
 - `##` 見出しを増やさない（かんばんが `##` 見出しで列を判定する。`###` 以下は自由）
-- `## team-implement` の**末尾**に `### {m}回目` を追記する。見出しに実行者名や日時を入れない。m は既存の `### {m}回目` の最大 + 1（初回は 1）。追加依頼の番号 `{n}` とは別に数える
+- `## team-implement` の**末尾**に `### round {m}` を追記する。見出しに実行者名や日時を入れない。m は既存の `### round {m}` の最大 + 1（初回は 1）。追加依頼の番号 `{n}` とは別に数える
 - `--label` があれば見出しの**すぐ下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く。無ければこの行は書かない（自分の名前を推定して書かない）
 - 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - 既存の回は上書きしない
@@ -36,7 +36,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 
 ### 手順の記録
 
-- `### Plan` / `### {m}回目` の各手順は消さずに残す
+- `### Plan` / `### round {m}` の各手順は消さずに残す
 - やらない手順は `- skip: {理由}`、できない手順は `- BLOCKED: {理由}` に書き換える（行は消さない）
 - 理由の無い `- skip:` は書かない
 
@@ -57,7 +57,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 5. `## team-review`（差し戻し時のみ存在）— 最新回の critical / major 指摘。**これの修正を最優先する**
 6. `## Meta` の `branch:` / `base:` — 作業ブランチの有無
 
-`### Brief` / `### Design` / `### Plan` が無く `### 案 {k}` だけがある場合は、候補が未採用なので中止して報告する（採用は呼び出し元が行う）。
+`### Brief` / `### Design` / `### Plan` が無く `### option {k}` だけがある場合は、候補が未採用なので中止して報告する（採用は呼び出し元が行う）。
 
 `## 再開ブリーフ`（orchestrator が置く 3 行）があれば、全文より先にそれを読む。
 
@@ -108,7 +108,7 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 - 新規依存（ライブラリ・サービス）の追加が必要になる
 - Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変更）に触れた
 
-該当したら**実装を中断**し、今回の `### {m}回目` に `#### ESCALATION` を書き、最終メッセージの `escalation:` に新しい tier と理由を書く。それまでの変更は作業ブランチに残したままにする。tier の更新と計画のやり直しは呼び出し元が行う。
+該当したら**実装を中断**し、今回の `### round {m}` に `#### ESCALATION` を書き、最終メッセージの `escalation:` に新しい tier と理由を書く。それまでの変更は作業ブランチに残したままにする。tier の更新と計画のやり直しは呼び出し元が行う。
 
 ### 完了条件
 
@@ -129,7 +129,7 @@ git status --short   # 意図した変更だけか。`.tmp-*` や一時 config �
 **[MUST]** `## team-implement` の末尾に今回の回を追記し、`## Meta` の `branch:` に作業ブランチ、`base:` に分岐元を記入する（差し戻し・追加修正では既存の `base:` をそのまま残す）。
 
 ```markdown
-### {m}回目
+### round {m}
 AI: {label}（{YYYY-MM-DD HH:MM}）
 
 #### 実装サマリー
@@ -165,7 +165,7 @@ Linear 連携ツールがあれば、LINEAR_ID に実装完了コメント（実
 - phase: team-implement
 - task_file: {絶対パス}
 - written: yes | no（理由）
-- section: `## team-implement` > `### {m}回目`
+- section: `## team-implement` > `### round {m}`
 - linear: posted | 未投稿（理由）
 - branch: {branch}
 - base: {base}

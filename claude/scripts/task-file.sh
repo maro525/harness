@@ -445,7 +445,7 @@ cmd_ai() {
   if [[ -z "$file" ]]; then
     file=$(cmd_find 2> /dev/null | head -n 1) || true
   fi
-  [[ -n "$file" && -f "$file" ]] || die "TASK_FILE が見つからない（--task-file=P を渡す）"
+  [[ -n "$file" && -f "$file" ]] || die "TASK_FILE not found (pass --task-file=P)"
   local log="$file.ai.log"
 
   case "$action" in
@@ -459,7 +459,7 @@ cmd_ai() {
       if [[ ! -s "$log" ]]; then
         local fallback
         fallback=$(grep -m1 -E '^(利用AI|AI):' "$file" | sed -E 's/^(利用AI|AI):[[:space:]]*//') || true
-        printf '%s\n' "${fallback:-（記録なし）}"
+        printf '%s\n' "${fallback:-(no record)}"
         return 0
       fi
       awk -F'\t' '
@@ -477,7 +477,7 @@ cmd_ai() {
           for (i = 1; i <= n; i++) {
             if (order[i] in v) out = out (out == "" ? "" : " / ") order[i] "=" v[order[i]]
           }
-          print (out == "" ? "（記録なし）" : out)
+          print (out == "" ? "(no record)" : out)
         }
       ' "$log"
       ;;
