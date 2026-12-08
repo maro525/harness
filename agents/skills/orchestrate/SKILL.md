@@ -35,8 +35,8 @@ $ARGUMENTS: "{task description} [--tier=XS|S|M|L|XL] [--task-file={TASK_FILE}] [
 - **質問は `### QUESTIONS` プロトコル**（`docs/phase-contract.md`）。フェーズの出力に `### QUESTIONS` があれば、ユーザーに聞けるなら聞き、答えをファイルに書いて `--answers-file=` を付けて同じフェーズを再実行する。聞けないなら質問をそのまま最終メッセージに転記して終了する（推測で答えを作らない）
 - **Linear の状態の書き手は自分（orchestrator）**: ステータス変更と description 更新は自分だけが行う（フェーズには書かせない）。コメントは、フェーズの系統が自分で投稿する場合（汎用 / OpenCode のフェーズ）はそれを尊重し、投稿しない系統（Claude の command）なら自分が `save_comment` で投稿する — **同じ結果を二重投稿しない**。`LINEAR_ID` が `NOLINEAR`、または MCP が無ければ「Linear: unavailable」と記録して続行し、止まらない。失敗も黙って飛ばさず報告する
 - **失敗しても止まらない**: フェーズが失敗（exit ≠ 0 / 空出力 / タイムアウト）したら 1 度だけ別 runner で再試行し（`phase-run.sh` の fallback が自動で行う。既定は conf の `fallback`、無ければ codex → cline → pi）、それでも駄目なら報告して停止する。TASK_FILE には失敗を書かない
-- 報告は日本語。モデル名・runner 名・URL・ブランチ名はそのまま書く
-- **子に渡す依頼文は英語で書く**: `ask` で渡す依頼ファイルの本文。`phase-run.sh` と `orchestrate-parallel.sh` が組む文面も英語だ。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。子の報告と TASK_FILE に書く記録は日本語のまま
+- 報告は英語。人に返す文面（最終メッセージ・停止理由・質問）も英語。モデル名・runner 名・URL・ブランチ名はそのまま書く
+- **子に渡す依頼文は英語で書く**: `ask` で渡す依頼ファイルの本文。`phase-run.sh` と `orchestrate-parallel.sh` が組む文面も英語だ。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。TASK_FILE に書く記録は日本語のまま（パーサとチームが読む）
 
 ## ラフな指示から実行まで（呼び出し側のエージェント向け）
 
@@ -53,7 +53,7 @@ $ARGUMENTS: "{task description} [--tier=XS|S|M|L|XL] [--task-file={TASK_FILE}] [
 
 - runner は自分の CLI 名（Cursor なら `--runner=cursor`）。ロックと `## Meta` の `runner:` に入る
 - **同じ issue を並列で回さない**（実行ロックが止める）。別 issue なら並列可
-- 報告は日本語。Linear を触ったか（投稿 / ステータス / description）を最後に 1 行で添える
+- 報告は英語。Linear を触ったか（投稿 / ステータス / description）を最後に 1 行で添える
 - 途中で相談が必要になったら `~/.agents/skills/external-review/SKILL.md` の手順で別ファミリのセッションを 1 つ立て、`ask` で聞く（前の回答を引き継ぐときは、その回答を依頼文の冒頭に貼る）
 
 ## 並列で回す（複数タスク）
@@ -334,33 +334,35 @@ git switch {base}
 
 ## STEP 7: 完了報告
 
+ユーザーに英語で報告する。
+
 ```
-## 完了: {task description}
+## Done: {task description}
 
 - Linear: {LINEAR_ID}
 - Tier: {tier}
-- Task File: {TASK_FILE}
-- Mode: 通常 | 追加修正（{m}回目） | フェーズ指定（{phase}）
-- Issue: {ISSUE_REFS | なし}
-- 現在のブランチ: {branch}
+- Task file: {TASK_FILE}
+- Mode: normal | follow-up (round {m}) | single phase ({phase})
+- Issue: {ISSUE_REFS | none}
+- Branch: {branch}
 
-### 各フェーズのサマリー
-- startproject: {1 行}（Gate 1: approved / revised / skipped）
-- team-implement: {1 行}（利用AI: {label}）
-- team-review: {VERDICT と主要な指摘}（利用AI: {label}）
-- deploy: {PR / MR の URL}（利用AI: {label}）
+### Per-phase summary
+- startproject: {one line} (Gate 1: approved / revised / skipped)
+- team-implement: {one line} (利用AI: {label})
+- team-review: {VERDICT and the main findings} (利用AI: {label})
+- deploy: {PR / MR URL} (利用AI: {label})
 
-### 質問
-- {なし | phase: 要旨 → 回答の要旨}
+### Questions
+- {none | phase: question → answer}
 
 ### Attention
-- {要確認・未検証の事項}
-- reviewed by {team-review の reviewer}（無ければ `reviewed by なし（独立レビュー未実施）`）
+- {unverified or to confirm}
+- reviewed by {REVIEWER from team-review} (or `reviewed by none (no independent review)`)
 ```
 
-報告の事実には `（実測）` / `（推定）` / `（推測）` を付ける（実測 = 実行・計測した値、推定 = 根拠のある計算、推測 = 根拠の無い見立て）。
+報告の事実には `(measured)` / `(derived)` / `(guess)` を付ける（measured = 実行・計測した値、derived = 根拠のある計算、guess = 根拠の無い見立て）。
 
-`利用AI:` の値は `~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}` の 1 行を使う（`phase-run.sh` が成功のたびに `{TASK_FILE}.ai.log` に書く。stderr の `LABEL=` を拾い損ねてもここから取れる）。`external-ask.sh` を使ったら stderr の `AI_MODEL=`、herdr の子に移譲したら `delegate` の `MODEL=` を併記する（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。取れないときは `（不明）` と書く。
+`利用AI:` の値は `~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}` の 1 行を使う（`phase-run.sh` が成功のたびに `{TASK_FILE}.ai.log` に書く。stderr の `LABEL=` を拾い損ねてもここから取れる）。`external-ask.sh` を使ったら stderr の `AI_MODEL=`、herdr の子に移譲したら `delegate` の `MODEL=` を併記する（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。取れないときは `(unknown)` と書く。
 
 ```bash
 ~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}

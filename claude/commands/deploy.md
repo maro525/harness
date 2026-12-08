@@ -28,7 +28,7 @@ git は `$HOME/.claude/rules/tool-routing.md` の「Git Operations」（保護�
 引数で指示された書き込み系 git 操作（「Git Operations」の書き込み系）を実行する。
 
 - 履歴を書き換える操作（rebase、`reset --hard`、force push）は実行前にユーザーに確認する
-- 完了後、実行したコマンドと結果（コミットハッシュ・ブランチ名・PR/MR URL など）を日本語で簡潔に返す
+- 完了後、実行したコマンドと結果（コミットハッシュ・ブランチ名・PR/MR URL など）を英語で簡潔に返す
 
 ### /orchestrate 由来の PR ブランチへのガード
 

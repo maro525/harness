@@ -612,35 +612,35 @@ deploy はコミット・push・PR / MR 作成（既存の PR / MR があれば�
 
 ## STEP 7: 完了報告
 
-ユーザーに日本語で最終サマリーを報告する。
+ユーザーに英語で最終サマリーを報告する。
 
 ```
-## 完了: {task description}
+## Done: {task description}
 
 - Linear: {LINEAR_ID}
 - Tier: {tier}
-- Task File: {TASK_FILE}
-- Mode: 通常 | 追加修正（追加依頼 {n}、{m}回目） | フェーズ指定（{phase}、{ai}[:{model}]、{見出し}）
-- Issue: {ISSUE_REFS | なし}
+- Task file: {TASK_FILE}
+- Mode: normal | follow-up (request {n}, round {m}) | single phase ({phase}, {ai}[:{model}], {section})
+- Issue: {ISSUE_REFS | none}
 
-### 各フェーズのサマリー
-- startproject: ...（Gate 1: {GATE1}）
+### Per-phase summary
+- startproject: ... (Gate 1: {GATE1})
 - team-implement: ...
 - team-review: ...
 - deploy: ...
 
-### 質問
-- {phase}: {質問の要旨} → {回答の要旨}（{Linear | ターミナル}{Linear なら返信 URL}）
-- ログ: .claude/logs/ask-{LINEAR_ID}-….md
+### Questions
+- {phase}: {question} → {answer} ({Linear | terminal}, plus the reply URL when Linear)
+- Log: .claude/logs/ask-{LINEAR_ID}-….md
 
 ### Attention
-- {要確認・未検証の事項}
-- reviewed by {team-review の REVIEWER}（無ければ `reviewed by なし（独立レビュー未実施）`）
+- {unverified or to confirm}
+- reviewed by {REVIEWER from team-review} (or `reviewed by none (no independent review)`)
 ```
 
-報告の事実には `（実測）` / `（推定）` / `（推測）` を付ける（実測 = 実行・計測した値、推定 = 根拠のある計算、推測 = 根拠の無い見立て）。
+報告の事実には `(measured)` / `(derived)` / `(guess)` を付ける（measured = 実行・計測した値、derived = 根拠のある計算、guess = 根拠の無い見立て）。
 
-「### 質問」は質問しなかったら「なし」の 1 行にする。Gate 1 を中継で聞いた場合は startproject 行の Gate 1 にも経路を添える（例: `Gate 1: approved（Linear）`）。
+「### Questions」は質問しなかったら `none` の 1 行にする。Gate 1 を中継で聞いた場合は startproject 行の Gate 1 にも経路を添える（例: `Gate 1: approved (Linear)`）。
 
 deploy 行には PR / MR の URL、`DEPLOY` の `紐づけ:` 行（追加 push は追記した行）、6b の `Linear 添付:` の結果（新規作成型のみ）、紐づけの申し送り（base がデフォルトブランチでない・ブランチ名に ID が無い）があればそれに加えて **現在のブランチ**を添える。**現在のブランチは必ず示す**（6c で戻れなかった・6c を実行しなかった・P7 を飛ばしたときは作業ブランチに留まっている。`git branch --show-current` で確認する）。`status` は 6b で `in-review` にしてあるので STEP 7 では書かない。
 

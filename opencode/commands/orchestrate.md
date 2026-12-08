@@ -75,7 +75,7 @@ $ARGUMENTS を受け取ったら最初にモードを決め、判定結果（モ
 
 `AGENTS.md` の「ADAPTIVE EXECUTION」の基準で tier を判定する。
 
-判定結果と根拠をユーザーに日本語で報告。上書き指示がない限り即 STEP 1 へ。
+判定結果と根拠をユーザーに英語で報告。上書き指示がない限り即 STEP 1 へ。
 
 **tier=XS の場合:** orchestrate を明示的に呼ばれたら STEP 1 以降も進む（`claude/phase-map.conf` に XS の startproject 行が無いので、計画は自分が書く）。1 ファイル・数行で orchestrate を通さないなら、直接直してよい。
 
@@ -396,33 +396,33 @@ TASK_FILE はリポジトリ外にあるので **git の操作は何もしない
 
 ## STEP 7: 完了報告
 
-ユーザーに日本語で最終サマリーを報告:
+ユーザーに英語で最終サマリーを報告:
 
 ```
-## 完了: {task description}
+## Done: {task description}
 
 - Linear: {LINEAR_ID}
 - Tier: {tier}
-- Task File: {TASK_FILE}
-- Mode: 通常 | 追加修正（追加依頼 {n}、{m}回目） | フェーズ指定（{phase}、{label}、{見出し}）
-- Issue: {ISSUE_REFS | なし}
+- Task file: {TASK_FILE}
+- Mode: normal | follow-up (request {n}, round {m}) | single phase ({phase}, {label}, {section})
+- Issue: {ISSUE_REFS | none}
 
-### 各フェーズのサマリー
-- startproject: ...（Gate 1: {GATE1}）
+### Per-phase summary
+- startproject: ... (Gate 1: {GATE1})
 - team-implement: ...
 - team-review: ...
 - deploy: ...
 
-### 質問
-- {phase}: {質問の要旨} → {回答の要旨}（{Linear | ターミナル}）
-- ログ: .claude/logs/ask-{LINEAR_ID}-….md
+### Questions
+- {phase}: {question} → {answer} ({Linear | terminal})
+- Log: .claude/logs/ask-{LINEAR_ID}-….md
 
 ### Attention
-- {要確認・未検証の事項}
-- reviewed by {team-review の reviewer}（無ければ `reviewed by なし（独立レビュー未実施）`）
+- {unverified or to confirm}
+- reviewed by {reviewer from team-review} (or `reviewed by none (no independent review)`)
 ```
 
-報告の事実には `（実測）` / `（推定）` / `（推測）` を付ける（実測 = 実行・計測した値、推定 = 根拠のある計算、推測 = 根拠の無い見立て）。
+報告の事実には `(measured)` / `(derived)` / `(guess)` を付ける（measured = 実行・計測した値、derived = 根拠のある計算、guess = 根拠の無い見立て）。
 
 「### 質問」は質問しなかったら「なし」の 1 行にする。
 

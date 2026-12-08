@@ -20,7 +20,7 @@ git は `AGENTS.md` の「GIT RULES」（保護ブランチ・ホスティング
 $ARGUMENTS で指示された書き込み系 git 操作（「GIT RULES」の書き込み系）を実行する。
 
 - 履歴を書き換える操作（rebase、`reset --hard`、force push）は実行前にユーザーに確認する
-- 完了後、実行したコマンドと結果（コミットハッシュ・ブランチ名・PR/MR URL など）を日本語で簡潔に返す
+- 完了後、実行したコマンドと結果（コミットハッシュ・ブランチ名・PR/MR URL など）を英語で簡潔に返す
 
 ### /orchestrate 由来の PR ブランチへのガード
 
@@ -230,6 +230,6 @@ Linear の GitHub / GitLab 連携が無い環境でも issue から PR に辿れ
 - 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 ```
 
-TASK_FILE への書き込みはコミットせず、作業ブランチ上に未コミットのまま残す（orchestrator が `status: in-review` を書いた後、Finalize モードがまとめてコミットする）。完了後、PR/MR URL・コミットハッシュ・現在のブランチ（作業ブランチ）を日本語で簡潔に返す。
+TASK_FILE への書き込みはコミットせず、作業ブランチ上に未コミットのまま残す（orchestrator が `status: in-review` を書いた後、Finalize モードがまとめてコミットする）。完了後、PR/MR URL・コミットハッシュ・現在のブランチ（作業ブランチ）を英語で簡潔に返す。
 
 ---
