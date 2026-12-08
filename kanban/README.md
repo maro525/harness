@@ -104,7 +104,7 @@ leaves a finished task); the review phase itself is `reviewing`.
 headings: a `## startproject` holding only `### Brief / Design / Plan` and
 comments is empty): `## startproject`, `## team-implement`, `## team-review`,
 `## deploy`. Only the `##` heading decides the section; the `### {m}回目` /
-`### 案 {k}` sub-headings and the `利用AI:` / `採用:` lines inside them do not
+`### 案 {k}` sub-headings and the `AI:` / `採用:` lines inside them do not
 move a card. Files written before the current layout are still read: the old
 section names (`## Brief`, `## Implementation Notes`, `## Review`) count for
 the same phases, and so do their Decision Log entry prefixes

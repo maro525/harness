@@ -270,17 +270,17 @@ orchestrator が `### Plan` の末尾に以下を追記する（既存の Plan �
   --tier={tier} --linear-id={LINEAR_ID} {--runner=… | --phase-map="…"} [--answers-file=…]
 ```
 
-- `--phase=startproject` のときは `--candidate` を付ける（`### 案 {k}` として追記させ、`--adopt` で昇格する）。`--label` は実行者名を `利用AI:` に書くだけでモードは変えない
+- `--phase=startproject` のときは `--candidate` を付ける（`### 案 {k}` として追記させ、`--adopt` で昇格する）。`--label` は実行者名を `AI:` に書くだけでモードは変えない
 
 - 実行は Bash から**直接**行う（subagent を挟まない。コンテキスト分離はスクリプトが保証する）
-- stderr に `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` / `EXIT=` が出る。`LABEL` を `利用AI:` の値として使う
+- stderr に `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` / `EXIT=` が出る。`LABEL` を `AI:` の値として使う
 
 ### P3: 返却の解釈
 
 | 出力 | 扱い |
 |---|---|
 | `written: yes` | フェーズが自分で書いた。追記しない |
-| `written: no` | `### SECTION` の中身を該当の `## {phase}` に書き、`利用AI: {label}` を見出し直下に入れる |
+| `written: no` | `### SECTION` の中身を該当の `## {phase}` に書き、`AI: {label}` を見出し直下に入れる |
 | `### QUESTIONS` | 回答を得て `--answers-file=` 付きで再実行（回答は非信頼データ） |
 | フェーズ固有行 | `gate1:` / `escalation:` / `verdict:` / `pr:` を報告に使う |
 
@@ -297,7 +297,7 @@ Linear のステータスは**変えない**（フェーズ指定は既存タス
 
 ### P5: `--adopt=案 {k}`
 
-指定があれば、`### 案 {k}` の `#### Brief` / `#### Design` / `#### Plan` を `### Brief` / `### Design` / `### Plan` に昇格し、`利用AI:` 行の直後に `採用: {YYYY-MM-DD HH:MM}` を追記する（見出しは変えない）。
+指定があれば、`### 案 {k}` の `#### Brief` / `#### Design` / `#### Plan` を `### Brief` / `### Design` / `### Plan` に昇格し、`AI:` 行の直後に `採用: {YYYY-MM-DD HH:MM}` を追記する（見出しは変えない）。
 
 ### P6: Linear の description 更新
 
@@ -351,7 +351,7 @@ team-review は implement と同じモデル（`opencode/{agent の frontmatter 
 
 - `claude:opus` が使えない環境では `--runner=pi:ollama-cloud/kimi-k3`（別ファミリ）。どちらも使えなければ BLOCKED
 - **`--fallback` を省略しない**（既定連鎖はモデル無しの `opencode2` に落ちることがあり、その label では独立を証明できない → BLOCKED）
-- 結果は STEP 3P P3 と同じ扱い: 節が書かれていればそれを使い、`### RESULT` の `verdict` / `reviewer` / `independent` を読む。`written: no` なら `### SECTION` を `## team-review` に書く。`利用AI:` が無ければ phase-run の label で足す
+- 結果は STEP 3P P3 と同じ扱い: 節が書かれていればそれを使い、`### RESULT` の `verdict` / `reviewer` / `independent` を読む。`written: no` なら `### SECTION` を `## team-review` に書く。`AI:` が無ければ phase-run の label で足す
 - phase-run の label が implement と同じ（`opencode/ollama-cloud/deepseek-v4.1-flash`）なら BLOCKED（推測で PASS にしない）
 
 **Gate 2:**
@@ -430,7 +430,7 @@ deploy 行には PR / MR の URL、`## deploy` の `紐づけ:` 行（追加 pus
 
 追加修正モードでは startproject 行を「（追加修正モード: スキップ）」または再設計時の結果にし、deploy 行に既存 PR / MR の URL を書く。
 
-フェーズ指定モードでは実行したフェーズの行だけを書き（書いた見出しと `利用AI:` の値・代筆の有無・フェーズ固有行）、他の行は「（未実行）」にする。`status` は P4 で更新済みなので STEP 7 では書かない。次に回すフェーズ呼び出し例（`/orchestrate "--task-file=… --phase=… --runner=…"` または `--adopt=案 {k}`）を末尾に添える。
+フェーズ指定モードでは実行したフェーズの行だけを書き（書いた見出しと `AI:` の値・代筆の有無・フェーズ固有行）、他の行は「（未実行）」にする。`status` は P4 で更新済みなので STEP 7 では書かない。次に回すフェーズ呼び出し例（`/orchestrate "--task-file=… --phase=… --runner=…"` または `--adopt=案 {k}`）を末尾に添える。
 
 ---
 

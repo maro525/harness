@@ -27,15 +27,15 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--
 | `--task-file` | **必須。** 無ければ中止して報告する |
 | `--tier` | 省略時は `## Meta` の `tier:`、それも無ければ S |
 | `--linear-id` | 省略時は `## Meta` の `linear_id:`。無い／`NOLINEAR` なら Linear には投稿しない |
-| `--label` | 実行者名（例 `{ai}/{model}`）。呼び出し元が付ける。書いた見出しの直下の `利用AI:` 行に書く。直接呼ぶときは省略可 |
+| `--label` | 実行者名（例 `{ai}/{model}`）。呼び出し元が付ける。書いた見出しの直下の `AI:` 行に書く。直接呼ぶときは省略可 |
 
 ## 書き込み規約
 
 - 書くのは `## deploy` の節だけ。`## Meta` の `status:` は**絶対に書かない**。`##` 見出しは増やさない（kanban が `##` 見出しで列を判定する。`###` 以下は自由）。`## deploy` の外には何も追記しない
 - 新規作成型: `## deploy` に `#### PR / MR` と `#### 申し送り事項` を書く
 - 追加 push 型: `## deploy` に既に PR / MR URL があれば上書きせず、末尾に `#### 追加 push（追加依頼 {n}）` を追記する（`### Plan` 末尾に `#### 追加依頼 {n}` が無ければ `#### 追加 push（{YYYY-MM-DD HH:MM}）`）
-- 見出しに実行者名を入れない。`--label` があれば、書いた見出し（`#### PR / MR` または `#### 追加 push（…）`）の**すぐ下の行**（空行を挟まない）に `利用AI: {label}` を書く（日時は `- 作成日時:` / `- 日時:` の行にあるので付けない）。無ければこの行は書かない（自分の名前を推定して書かない）
-- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `利用AI:` の行だけで示す）
+- 見出しに実行者名を入れない。`--label` があれば、書いた見出し（`#### PR / MR` または `#### 追加 push（…）`）の**すぐ下の行**（空行を挟まない）に `AI: {label}` を書く（日時は `- 作成日時:` / `- 日時:` の行にあるので付けない）。無ければこの行は書かない（自分の名前を推定して書かない）
+- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
 
 ## git ルール
@@ -112,7 +112,7 @@ Related to #34
 ```
 
 帰ってきた文面を**確かめてから** `--description-file` / `-F` に渡す（事実・数値・ID は自分で照合する）。
-使ったら `## deploy` の `利用AI:` に `文面: pi/<model>` を併記する。`draft.sh` が exit 1 なら
+使ったら `## deploy` の `AI:` に `文面: pi/<model>` を併記する。`draft.sh` が exit 1 なら
 下書きフェーズを飛ばして自分で書き、そうしたことを報告に残す（往復は 1〜4 分）。
 
 禁則（magic word として読ませるため）:
@@ -144,7 +144,7 @@ Related to #34
 - **TASK_FILE のスコープ外の変更は巻き込まない**（Brief の対象外のファイル・別タスクの持ち越し変更は `git add` しない。`git add -A` は使わずファイルを指定する）
 - **TASK_FILE 自体はコミットしない**（そもそもリポジトリ外にある。`## deploy` はこの後 STEP 4 で書く）
 - メッセージは `## team-implement` の内容から作る。追加 push なら本文に `追加依頼 {n}` を書く
-- **下書きは `draft.sh` に任せる**（本文が 3 行以上になるとき）。`~/.claude/scripts/draft.sh --kind=commit` に `## team-implement` の要約を渡し、帰ってきた文面を確かめてから使う。使ったときは報告の `利用AI:` に「メッセージ: pi/{model}」を併記する（件名だけなら自分で書いてよい）
+- **下書きは `draft.sh` に任せる**（本文が 3 行以上になるとき）。`~/.claude/scripts/draft.sh --kind=commit` に `## team-implement` の要約を渡し、帰ってきた文面を確かめてから使う。使ったときは報告の `AI:` に「メッセージ: pi/{model}」を併記する（件名だけなら自分で書いてよい）
 
 ```bash
 git status --porcelain                       # 対象ファイルを確認
@@ -224,7 +224,7 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 
 ```markdown
 #### PR / MR
-利用AI: {label}
+AI: {label}
 - 作成日時: {timestamp}
 - ブランチ: {branch} → {base}
 - PR/MR: {PR/MR URL}
@@ -240,7 +240,7 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 
 ```markdown
 #### 追加 push（追加依頼 {n}）
-利用AI: {label}
+AI: {label}
 - 日時: {timestamp}
 - ブランチ: {branch} → {base}（既存 PR/MR: {URL}）
 - コミット: {追加したコミットの hash}
@@ -249,7 +249,7 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 - 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 ```
 
-非対話実行で推定した前提があれば、書いた見出し（`利用AI:` の行があればその後）の直後に `#### 前提（推定）` を添える。
+非対話実行で推定した前提があれば、書いた見出し（`AI:` の行があればその後）の直後に `#### 前提（推定）` を添える。
 
 **[MUST]** Linear 連携ツールがあれば `LINEAR_ID` にコメントを投稿する（ステータスは変えない）。
 

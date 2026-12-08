@@ -6,7 +6,7 @@
 #   1. every phase definition exists for claude / opencode / agents skills
 #   2. every definition takes --task-file
 #   3. the self-writing systems (opencode agents, agents skills) support --label
-#      and therefore write 利用AI:
+#      and therefore write the AI line
 #   4. orchestrator 専権: no phase definition contains a `status:` assignment
 #      (the three orchestrators do own it)
 #   5. the three orchestrators know all 4 phases and both extra modes (3F / 3P)
@@ -62,8 +62,8 @@ for phase in "${PHASES[@]}"; do
     [[ -f $(readonly_path "$rel") ]] || continue
     grep -q -- '--label' "$(readonly_path "$rel")" ||
       ng "--label の記述が無い: $rel"
-    grep -q '利用AI' "$(readonly_path "$rel")" ||
-      ng "利用AI の記述が無い: $rel"
+    grep -qE '(^|[^A-Za-z])AI:' "$(readonly_path "$rel")" ||
+      ng "AI: の記述が無い: $rel"
   done
 done
 
@@ -281,13 +281,13 @@ check_tokens() {
     grep -qF -- "$token" "$(readonly_path "$rel")" || ng "$rel に '$token' の記述が無い"
   done
 }
-check_tokens claude/commands/orchestrate.md '利用AI: claude/' '--label=claude/' '--show-map' '起動方法とモデル'
+check_tokens claude/commands/orchestrate.md 'AI: claude/' '--label=claude/' '--show-map' '起動方法とモデル'
 check_tokens claude/commands/team-review.md 'REVIEWER' 'INDEPENDENT'
 check_tokens opencode/commands/orchestrate.md 'phase-run.sh --phase=team-review' '--fallback=pi:ollama-cloud/kimi-k3'
-check_tokens agents/skills/team-review/SKILL.md 'モデル部分' '実装者の `利用AI:` に `/` が無い' '`--label` に `/` が無い'
-check_tokens docs/phase-contract.md '実装者の `利用AI:` に `/` が無い' '`LABEL=` を正として'
-check_tokens claude/commands/team-review.md '実装者の `利用AI:` に `/` が無い'
-check_tokens opencode/agents/team-review.md '`--label` に `/` が無い' '実装者の `利用AI:` に `/` が無い'
+check_tokens agents/skills/team-review/SKILL.md 'モデル部分' '実装者の `AI:` に `/` が無い' '`--label` に `/` が無い'
+check_tokens docs/phase-contract.md '実装者の `AI:` に `/` が無い' '`LABEL=` を正として'
+check_tokens claude/commands/team-review.md '実装者の `AI:` に `/` が無い'
+check_tokens opencode/agents/team-review.md '`--label` に `/` が無い' '実装者の `AI:` に `/` が無い'
 check_tokens agents/skills/orchestrate/SKILL.md '`LABEL=`'
 
 if [[ $fail -eq 0 ]]; then

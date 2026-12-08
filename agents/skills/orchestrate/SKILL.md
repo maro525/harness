@@ -260,7 +260,7 @@ Linear が使えるなら、この時点で**「実行開始」コメントを 1
 
 返ってきた `### RESULT` を読む。`written: yes` なら TASK_FILE の `## startproject` は書けている。`written: no` なら `### SECTION` の中身を `## startproject` として書く。`### QUESTIONS` があれば「Gate 1」として扱い、回答を得て `--answers-file=` 付きで再実行する。
 
-`--candidate` を付けていないので、`### Brief` / `### Design` / `### Plan` が直接書かれるはず。`### 案 {k}` しか無い場合は採用されていないので、最新の `### 案 {k}` を `### Brief` / `### Design` / `### Plan` に昇格し、`利用AI:` 行の直後に `採用: {YYYY-MM-DD HH:MM}` を入れてから STEP 4 へ進む（候補を残したまま実装に進まない）。
+`--candidate` を付けていないので、`### Brief` / `### Design` / `### Plan` が直接書かれるはず。`### 案 {k}` しか無い場合は採用されていないので、最新の `### 案 {k}` を `### Brief` / `### Design` / `### Plan` に昇格し、`AI:` 行の直後に `採用: {YYYY-MM-DD HH:MM}` を入れてから STEP 4 へ進む（候補を残したまま実装に進まない）。
 
 ## STEP 4: team-implement
 
@@ -274,17 +274,17 @@ Linear が使えるなら、この時点で**「実行開始」コメントを 1
 - `## Meta` の `branch:` / `base:` はフェーズが書く（`written: no` なら `### SECTION` から拾って代筆）
 - `### RESULT` に `escalation:` があれば、tier を上げて `## Meta` の `tier:` を更新し、STEP 3 からやり直す（作業ブランチの変更はそのまま）
 - `## team-implement` に `### {m}回目` が入ったことを確認して STEP 5 へ
-- 実装者の `利用AI:`（`## team-implement` の直近回）を控え、STEP 5 の独立レビュー判定に使う
-- その `利用AI:` がモデル部分を持たない（`codex` など）ときも同じ規則で、`phase-run.sh` の stderr `LABEL=`（または `~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}` の `team-implement=` の値）を正として**見出し直下の `利用AI:` 行だけ**を上書き（日時は残す）してから STEP 5 へ（本文は変えない）
+- 実装者の `AI:`（`## team-implement` の直近回）を控え、STEP 5 の独立レビュー判定に使う
+- その `AI:` がモデル部分を持たない（`codex` など）ときも同じ規則で、`phase-run.sh` の stderr `LABEL=`（または `~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}` の `team-implement=` の値）を正として**見出し直下の `AI:` 行だけ**を上書き（日時は残す）してから STEP 5 へ（本文は変えない）
 
 ## STEP 5: team-review
 
 `status:` を `reviewing` に更新してから起動する。**team-review は team-implement と別のモデルで起動する**（独立レビュー）。選び方は下のとおり。
 
-- STEP 4 で控えた実装者の `利用AI:`（LABEL）を読む
+- STEP 4 で控えた実装者の `AI:`（LABEL）を読む
 - runner とモデルは map が決める（既定 `~/.claude/phase-map.conf`。`--kind={kind}` を渡す）。`--phase-map` / `--runner` が渡されていればそれを使う（明示の上書き）
 - 解決結果が空のときだけ自分で実装者と別系統の runner を選ぶ（例: `pi/*` → `--runner=claude:opus`、`opencode2/*` / `opencode/*` → `--runner=claude:opus`、`codex/*` / `cline/*` → `--runner=claude:opus`）
-- 実装者の `利用AI:` にモデル部分（`/` 以降）が無い（例 `opencode2`）→ 独立を証明できない → BLOCKED を想定する
+- 実装者の `AI:` にモデル部分（`/` 以降）が無い（例 `opencode2`）→ 独立を証明できない → BLOCKED を想定する
 - 選んだ runner が全滅して同じモデルになったら BLOCKED（推測で PASS にしない）
 - `--fallback` を渡すときもモデル付きの spec にする（モデル無しの label は BLOCKED）
 
@@ -348,9 +348,9 @@ git switch {base}
 
 ### Per-phase summary
 - startproject: {one line} (Gate 1: approved / revised / skipped)
-- team-implement: {one line} (利用AI: {label})
-- team-review: {VERDICT and the main findings} (利用AI: {label})
-- deploy: {PR / MR URL} (利用AI: {label})
+- team-implement: {one line} (AI: {label})
+- team-review: {VERDICT and the main findings} (AI: {label})
+- deploy: {PR / MR URL} (AI: {label})
 
 ### Questions
 - {none | phase: question → answer}
@@ -362,7 +362,7 @@ git switch {base}
 
 報告の事実には `(measured)` / `(derived)` / `(guess)` を付ける（measured = 実行・計測した値、derived = 根拠のある計算、guess = 根拠の無い見立て）。
 
-`利用AI:` の値は `~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}` の 1 行を使う（`phase-run.sh` が成功のたびに `{TASK_FILE}.ai.log` に書く。stderr の `LABEL=` を拾い損ねてもここから取れる）。`external-ask.sh` を使ったら stderr の `AI_MODEL=`、herdr の子に移譲したら `delegate` の `MODEL=` を併記する（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。取れないときは `(unknown)` と書く。
+`AI:` の値は `~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}` の 1 行を使う（`phase-run.sh` が成功のたびに `{TASK_FILE}.ai.log` に書く。stderr の `LABEL=` を拾い損ねてもここから取れる）。`external-ask.sh` を使ったら stderr の `AI_MODEL=`、herdr の子に移譲したら `delegate` の `MODEL=` を併記する（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。取れないときは `(unknown)` と書く。
 
 ```bash
 ~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}
@@ -389,9 +389,9 @@ STEP 7 まで来ずに中止・失敗した場合も、終了前に同じ releas
 
 1. `--task-file` が必須。`## Meta` から `tier:` / `linear_id:` を復元する
 2. `phase-run.sh --phase={phase} --task-file={TASK_FILE} {--runner=...} [--answers-file=...]` を実行する（startproject は `--candidate` を付けて `### 案 {k}` として追記させる）
-3. `written: no` なら `### SECTION` を該当節に書き、`利用AI: {label}` を書いた見出しの直下に入れる
+3. `written: no` なら `### SECTION` を該当節に書き、`AI: {label}` を書いた見出しの直下に入れる
 4. `status:` を実行したフェーズの値に更新する（startproject → `planning` / team-implement → `implementing` / team-review → `reviewing` / deploy → `in-review`）。**Linear のステータスは変えない**（フェーズ指定は既存タスクへの追記のため）
-5. `--adopt=案 {k}` が指定されていれば、`### 案 {k}` の `#### Brief` / `#### Design` / `#### Plan` を `### Brief` / `### Design` / `### Plan` に昇格し、`利用AI:` の直後に `採用: {YYYY-MM-DD HH:MM}` を足す
+5. `--adopt=案 {k}` が指定されていれば、`### 案 {k}` の `#### Brief` / `#### Design` / `#### Plan` を `### Brief` / `### Design` / `### Plan` に昇格し、`AI:` の直後に `採用: {YYYY-MM-DD HH:MM}` を足す
 6. Linear が使えるなら、「状態管理」の規則で description を更新する。コメントは **実行したフェーズが自分で投稿していないときだけ** `save_comment`（ステータスは変えない）
 7. STEP 7 の報告をフェーズ指定モード用に書く（他のフェーズは「（未実行）」、次に回すフェーズと `phase-run.sh` の呼び出し例を添える）
 
