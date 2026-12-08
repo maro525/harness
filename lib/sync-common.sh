@@ -42,19 +42,32 @@ SYNC_DIRECTION=""
 # Skills installed from the Cloudflare plugin bundle — vendor content, not
 # personal config, so they stay out of the repo (cloudflare/ alone is 300+
 # files of reference docs). The same bundle lands in ~/.claude/skills,
-# ~/.config/opencode/skills and ~/.cline/skills, so all three sync scripts
-# exclude this one list.
+# ~/.config/opencode/skills, ~/.cline/skills and ~/.gemini/skills, so every
+# sync script for those roots excludes this one list. Keep it complete: a name
+# missing here gets committed as soon as that root is synced.
 SYNC_COMMON_CLOUDFLARE_SKILLS=(
   agents-sdk
+  basin
+  cf-cli
   cloudflare
+  cloudflare-app-bootstrap
   cloudflare-email-service
   cloudflare-one
   cloudflare-one-migrations
   durable-objects
+  frameworks-on-cloudflare
+  gateway-workers
+  k2
+  nextjs-on-cloudflare
+  sandbox-migrate-to-next
+  sandbox-next
   sandbox-sdk
+  sandbox-stable
   turnstile-spin
   web-perf
   workers-best-practices
+  workers-development
+  workers-profiling
   wrangler
 )
 
