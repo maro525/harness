@@ -42,16 +42,16 @@ $ARGUMENTS
 
 - 1 回の返却に聞きたいことを**全部まとめる**（往復は 1 フェーズ 3 回まで。超えたら orchestrator が `AskUserQuestion` に切り替える）
 - 質問だけ返すとき（PHASE 1 のヒアリング）は `### QUESTIONS` と `#### STATE` だけを返す（`BRIEF` 以降は返さない）
-- Gate 1 は計画一式（`BRIEF` / `DESIGN` / `PLAN` / `LINEAR_COMMENT`）に `GATE1: pending` と `### QUESTIONS`（種別 `gate1`）を添えて返す（PHASE 3）
+- Gate 1 は計画一式（`BRIEF` / `DESIGN` / `PLAN` / `LINEAR_COMMENT`）に `GATE1: pending` と `### QUESTIONS`（`kind: gate1`）を添えて返す（PHASE 3）
 - `#### STATE` には再開時にコードを読み直さずに済む要点を 15 行以内で書く（読んだファイル・判明した事実・未確定点・暫定方針）
 
 ```markdown
 ### QUESTIONS
 #### Q1
-- 種別: choice | free | gate1
-- 質問: （1 文で。前提が要るなら 1–2 行添える）
-- 選択肢: 1. … / 2. … （free は省略。gate1 は「1. 承認 / 2. 修正（内容を書く）」）
-- 推奨: 1（理由を 1 行）
+- kind: choice | free | gate1
+- question: (one sentence; add 1–2 lines when the reader needs context)
+- choices: 1. … / 2. … (omit for free; gate1 uses "1. approve / 2. revise (say what)")
+- recommended: 1 (one line of why)
 
 #### Q2
 ...
@@ -125,7 +125,7 @@ Gate 1 発動時は計画を英語で提示し、**判断が必要な理由と�
 | `--ask` | 承認の求め方 |
 |---|---|
 | `terminal`（`AskUserQuestion` が使える） | `AskUserQuestion` で聞く。承認なら `GATE1: approved` で返す。差し戻しならフィードバックで計画を直して `revised` で返す |
-| `linear`、または `AskUserQuestion` 不可 | 計画一式に `GATE1: pending` と `### QUESTIONS`（種別 `gate1`。判断が必要な理由と選択肢を質問文に書く）を添えて返す。承認なら orchestrator がそのまま進む（再起動しない）。修正なら `--answers-file` 付きで再起動されるので、計画を直して `GATE1: revised` で返す（再度の Gate 1 は不要。直した点を `DESIGN` に書く） |
+| `linear`、または `AskUserQuestion` 不可 | 計画一式に `GATE1: pending` と `### QUESTIONS`（`kind: gate1`。判断が必要な理由と選択肢を質問文に書く）を添えて返す。承認なら orchestrator がそのまま進む（再起動しない）。修正なら `--answers-file` 付きで再起動されるので、計画を直して `GATE1: revised` で返す（再度の Gate 1 は不要。直した点を `DESIGN` に書く） |
 
 ## OUTPUT
 

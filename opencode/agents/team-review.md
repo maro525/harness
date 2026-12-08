@@ -115,7 +115,7 @@ TASK_FILE の `## team-review` に `### round {m}` として追記する（FAIL 
 ### round {m}
 
 #### VERDICT: PASS / FAIL / BLOCKED
-reviewer: {label | なし}
+reviewer: {label | none}
 independent: yes | no
 
 #### コードレビュー統合結果
@@ -147,7 +147,7 @@ independent: yes | no
 - 結果サマリー
 - 失敗したテスト
 
-#### 申し送り事項（minor）
+#### handover notes（minor）
 - deploy フェーズへの注意点
 - リファクタ推奨（次タスクで対応）
 ```

@@ -165,7 +165,7 @@ base は `base:` のブランチ（空ならリポジトリのデフォルトブ
 
 `## team-implement` は差し戻しで複数回になることがあるので、開始回（追加依頼の本体）から最新回（差し戻し対応）まで全回を要約する。team-review は最終回（PASS）だけを書く。
 
-**紐づけの追記:** 既存の本文を読み、次の行のうち本文に**まだ無い行だけ**を上の追記の直後に `### 関連（追加依頼 {n}）` として足す（書く行が無ければ見出しごと省く。書き方と禁則は「紐づけの規則」）。
+**紐づけの追記:** 既存の本文を読み、次の行のうち本文に**まだ無い行だけ**を上の追記の直後に `### related (request {n})` として足す（書く行が無ければ見出しごと省く。書き方と禁則は「紐づけの規則」）。
 
 - `Part of {LINEAR_ID}` — 本文に `{LINEAR_ID}` を含む magic word の行（`Part of` / `Closes` / `Fixes` / `Resolves` / `Refs` / `Related to` など + ID）が無いとき（旧形式の「関連 Linear タスク: {ID}」だけの PR を補う。`NOLINEAR` なら書かない）
 - `## Meta` の `issue:` の各要素の行（`Closes {ref}` / `Related to {ref}`）— 同じ行が本文に無いとき（追加依頼で増えた分が入る）
@@ -190,7 +190,7 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 - PR/MR: {PR/MR URL}
 - linked: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
 
-#### 申し送り事項
+#### handover notes
 - 次タスクへの注意点
 - team-review の minor 指摘（対応推奨）
 - 紐づけの注意（該当時のみ）: base がデフォルトブランチでない（`Closes` は自動では閉じない）／ブランチ名に Linear ID が無い／`issue:` の形式が崩れていて書かなかった要素
@@ -206,17 +206,17 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 
 Linear issue への PR の添付（GitHub 連携が無いときの `links` による代替）は deploy では行わない。呼び出し元（`/orchestrate` STEP 6b）が行う。
 
-**追加 push 型**（呼び出し元は `## deploy` の末尾に追記する。`#### 申し送り事項` を分けず 1 見出しにまとめる）:
+**追加 push 型**（呼び出し元は `## deploy` の末尾に追記する。`#### handover notes` を分けず 1 見出しにまとめる）:
 
 ```markdown
 ### DEPLOY
 
-#### 追加 push（追加依頼 {n}）
+#### additional push (request {n})
 - 日時: {timestamp}
 - ブランチ: {branch} → {base}（既存 PR/MR: {URL}）
 - コミット: {追加したコミットの hash}
 - 本文追記: 「## 追加変更（追加依頼 {n}）」
-- linked: {`### 関連（追加依頼 {n}）` に追記した行} | なし（追記なし）
+- linked: {`### related (request {n})` に追記した行} | none (nothing added)
 - 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 
 ### LINEAR_COMMENT

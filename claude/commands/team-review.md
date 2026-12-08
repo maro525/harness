@@ -171,7 +171,7 @@ INDEPENDENT: yes | no
 - 結果サマリー
 - 失敗したテスト（あれば）
 
-#### 申し送り事項（minor）
+#### handover notes（minor）
 - deploy フェーズへの注意点
 - リファクタリング推奨（次タスクで対応）
 

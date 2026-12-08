@@ -70,7 +70,7 @@ Plan のタスクがすべて完了し、テストがすべて通過したら OU
 ```markdown
 ### IMPLEMENTATION_NOTES
 
-#### 実装サマリー
+#### implementation summary
 - 実装したモジュール・ファイル一覧
 - 主要な実装判断とその理由
 

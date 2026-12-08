@@ -48,7 +48,7 @@ Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変
 
 | モード | 書き方 |
 |---|---|
-| 候補モード（`--candidate` あり） | `## startproject` の**末尾**に `### option {k}` を追記し、直下に `AI: {label}（{YYYY-MM-DD HH:MM}）`（`--label` があるときだけ）、その下に `#### Brief` / `#### Design` / `#### Plan`。k は既存の `### option {k}` の最大 + 1（初回は 1）。既存の `### Brief` / `### Design` / `### Plan` と他の `### 案` には触らない（採用・昇格と `adopted:` の行は呼び出し元が書く） |
+| 候補モード（`--candidate` あり） | `## startproject` の**末尾**に `### option {k}` を追記し、直下に `AI: {label}（{YYYY-MM-DD HH:MM}）`（`--label` があるときだけ）、その下に `#### Brief` / `#### Design` / `#### Plan`。k は既存の `### option {k}` の最大 + 1（初回は 1）。既存の `### Brief` / `### Design` / `### Plan` と他の `### option` には触らない（採用・昇格と `adopted:` の行は呼び出し元が書く） |
 | 上書きモード（`--candidate` なし） | `### Brief` / `### Design` / `### Plan` を書く（既にあれば上書き）。`--label` があれば `## startproject` の見出し直下に `AI: {label}（{YYYY-MM-DD HH:MM}）` を 1 行書く。既存の `### option {k}` は残す |
 
 候補モードの形:
@@ -120,7 +120,7 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 3. プロジェクト概要書（Brief）を作る
    - `**Current State**` / `**Goal**` / `**Scope**` / `**Constraints**` / `**Success Criteria**`
    - 確認（または推定）で決まった要件は、理由も添えて Scope / Constraints に書く
-   - 推定した前提があれば `**前提（推定）**` 項目にまとめる
+   - 推定した前提があれば `**Assumptions (inferred)**` 項目にまとめる
 
 ## PHASE 2: RESEARCH & DESIGN
 
@@ -157,7 +157,7 @@ Design に書く内容: **採用した方針とその理由** / **検討して�
 | 環境 | 動作 |
 |---|---|
 | 質問できる（上書きモード） | 計画を英語で提示し、判断が必要な理由と選択肢を明示して承認を待つ。承認なら `gate1: approved`、修正が入れば計画を直して `gate1: revised` |
-| 候補モード（`--candidate` あり）または非対話環境 | 待たない。Design に `**判断が必要な点**` として選択肢と推奨を書き、`gate1: 要確認` とする |
+| 候補モード（`--candidate` あり）または非対話環境 | 待たない。Design に `**判断が必要な点**` として選択肢と推奨を書き、`gate1: needs-review` とする |
 
 ## 最終メッセージ
 
@@ -166,12 +166,12 @@ Design に書く内容: **採用した方針とその理由** / **検討して�
 ```markdown
 ### RESULT
 - phase: startproject
-- task_file: {絶対パス}
-- written: yes | no（理由）
-- section: `## startproject` > `### option {k}` または `### Brief / ### Design / ### Plan`
-- linear: posted | 未投稿（理由）
-- gate1: auto-approved | approved | revised | 要確認
+- task_file: {absolute path}
+- written: yes | no (reason)
+- section: `## startproject` > `### option {k}` or `### Brief / ### Design / ### Plan`
+- linear: posted | not posted (reason)
+- gate1: auto-approved | approved | revised | needs-review
 
 ### SECTION
-{書いた節を見出し（### …）から丸ごとそのまま。written: no のときも必ず出す}
+{the section verbatim from its heading (### …); include it even when written: no}
 ```

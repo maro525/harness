@@ -23,7 +23,7 @@ $ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --l
 
 ## 質問の返し方（`### QUESTIONS`）
 
-`--ask=linear`、または `question` tool が届かないときは、ユーザーに直接聞かず、質問を最終レスポンスの `### QUESTIONS` にまとめて返して終了する。orchestrator が Linear で聞き、`--answers-file` 付きで再起動する（`commands/orchestrate.md`「質問の中継（Linear）」）。形式は Claude Code 版 `startproject.md` の「質問の返し方」と同じ（`#### Q{n}` に 種別 `choice` / `free` / `gate1`・質問・選択肢・推奨、`#### STATE` は 15 行以内）。
+`--ask=linear`、または `question` tool が届かないときは、ユーザーに直接聞かず、質問を最終レスポンスの `### QUESTIONS` にまとめて返して終了する。orchestrator が Linear で聞き、`--answers-file` 付きで再起動する（`commands/orchestrate.md`「質問の中継（Linear）」）。形式は Claude Code 版 `startproject.md` の「質問の返し方」と同じ（`#### Q{n}` に `kind` (`choice` / `free` / `gate1`)・`question`・`choices`・`recommended`、`#### STATE` は 15 行以内）。
 
 - 1 回の返却に聞きたいことを全部まとめる（往復は 1 フェーズ 3 回まで）
 - ヒアリングで返すときは TASK_FILE に書かない（`### QUESTIONS` だけ返す）
@@ -129,6 +129,6 @@ L と同じ（Researcher と Architect を並列起動して統合）。加え�
 
 Gate 1 発動時は計画を英語で提示し、**判断が必要な理由と選択肢を明示**してユーザーに承認を求める。
 `--ask=terminal` なら `question` tool で聞き、承認（または修正）が済んでから呼び出し元へ返す。
-`--ask=linear`（または `question` tool が届かない）なら、Brief / Design / Plan の書き込みと計画完了コメントの投稿を済ませたうえで、最終レスポンスに `GATE1: pending` と `### QUESTIONS`（種別 `gate1`、選択肢「1. 承認 / 2. 修正（内容を書く）」）を返す。修正の回答付きで再起動されたら計画を直して `revised` で返す（再度の Gate 1 は不要）。
+`--ask=linear`（または `question` tool が届かない）なら、Brief / Design / Plan の書き込みと計画完了コメントの投稿を済ませたうえで、最終レスポンスに `GATE1: pending` と `### QUESTIONS`（`kind: gate1`、選択肢「1. 承認 / 2. 修正（内容を書く）」）を返す。修正の回答付きで再起動されたら計画を直して `revised` で返す（再度の Gate 1 は不要）。
 最終レスポンスに `GATE1: auto-approved | approved | revised | pending` を含める。
 
