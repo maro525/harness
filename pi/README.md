@@ -63,10 +63,12 @@ Herdr の watcher は子が `idle` になったのを見て `.stalled` を boss 
 | `PI_LOOP_GUARD_SHUTDOWN` | 未設定 | `1` なら中断だけでなく pi を終了する |
 
 `/loop-guard` でカウンタ・上限・リセットファイルの場所を出し、`/loop-guard reset` でカウンタの
-初期化。数える部分は `loop.ts` に切り出してあり、pi 無しでテストできる。
+初期化。数える部分は `loop.ts` に切り出してあり、pi 無しでテストできる。配線（trip の重複抑止・
+ログの識別子・リセットファイル・周期検出）は偽の pi API を当てる `wiring.spec.ts` が見る。
 
 ```bash
-node --test pi/extensions/loop-guard/loop.spec.ts
+node --test pi/extensions/loop-guard/loop.spec.ts    # 数える部分（21 本）
+node --test pi/extensions/loop-guard/wiring.spec.ts  # 拡張の配線（8 本）
 ```
 
 Herdr 側にも保険がある（watcher の寿命が切れたときに子を止める。`HERDR_WATCH_STOP`）。
