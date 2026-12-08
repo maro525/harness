@@ -11,7 +11,8 @@
 | **XS** | 1 | No logic change | None | Not needed |
 | **S** | 1-3 | Single pattern | Low | Not needed |
 | **M** | 4-10 | Multi-pattern | Medium | If needed |
-| **L** | 10+ | Architecture change | High | Required |
+| **L** | 11-20 | Architecture change | High | Required |
+| **XL** | 21+ / multiple repos / staged migration | Several systems, migration involved | High + irreversible (production, data, identity) | Required |
 
 ### Classification Logic
 
@@ -32,21 +33,19 @@
 | Fix typo in README | XS | 1 file, no logic, no risk |
 | Add input validation to existing endpoint | S | 1-2 files, clear pattern |
 | Add new API endpoint with tests | M | 4-6 files, some design decisions |
-| Implement user authentication system | L | 10+ files, architecture change, auth (hard trigger) |
+| Implement user authentication system | L | 11-20 files, architecture change, auth (hard trigger) |
+| Migrate the auth stack across several repositories | XL | Multiple repos, staged migration, irreversible (identity) |
 | Refactor 3 related modules | M | 4-10 files, multi-pattern, medium risk |
 | Add new external library integration | L | New core dependency (hard trigger) |
 
 ## Workflow per Tier
 
-Per-phase team structure is defined in each command (`startproject` / `team-implement` / `team-review`). XS skips `/orchestrate` and is implemented directly.
+Per-phase team structure is defined in each command (`startproject` / `team-implement` / `team-review`). XS is implemented directly unless `/orchestrate` is called explicitly; called explicitly, it runs with the XS row.
 
-Phases and models per tier (how each phase is launched: `orchestrate.md` "tier 別のフェーズ構成"):
+Models and runners come from the phase map. `claude/phase-map.conf` is the only source of truth for them, so no table here repeats it; `phase-run.sh --show-map --tier={tier} --kind={kind}` prints the resolved assignment.
 
-| Tier | startproject | team-implement | team-review | deploy |
-|------|--------------|----------------|-------------|--------|
-| **S** | Skipped (orchestrate plans) | sonnet | sonnet | haiku |
-| **M** | best | opus | opus | haiku |
-| **L** | best | best | opus | haiku |
+- Decide whether `startproject` runs from that resolution. `source=none` means the orchestrator writes Brief / Design / Plan itself; a named `source` means `startproject` runs. XS has no `startproject` row on purpose, so it resolves to `none`.
+- Every tier, XS included, runs with its own row in the map. S used to skip `startproject`; the map now carries an `S.startproject` row, so S launches it.
 
 Both tables below use their own invocation: research asks gemini first (`~/.claude/scripts/external-ask.sh --to agy -`; gemini runs on the Antigravity CLI, `agy`) and takes sourced facts only when the question needs internet information, while the design consultation and second opinion use the `external-review` skill (`herdr-agent.sh ensure` + `ask --answer-file`, one named target and no chain; read-only for a review). Always run them directly with background Bash (no subagent).
 
@@ -60,6 +59,7 @@ gemini answers first with implementation know-how. Sourced facts (firecrawl / We
 | **S** | Never |
 | **M** | Only if task involves unknown libraries or external APIs |
 | **L** | Standard |
+| **XL** | Standard |
 
 ### OpenCode Design Consultation
 
@@ -69,10 +69,11 @@ gemini answers first with implementation know-how. Sourced facts (firecrawl / We
 | **S** | Only if debugging a non-obvious issue |
 | **M** | Design questions |
 | **L** | Standard |
+| **XL** | Standard |
 
 ## Escalation
 
-Tasks escalate upward during execution (never downward).
+Tasks escalate upward during execution (never downward). The ceilings are one file for XS, 3 for S, 10 for M, 20 for L, and no limit for XL; crossing one is an escalation.
 
 ### Checkpoints
 
@@ -82,7 +83,7 @@ Tasks escalate upward during execution (never downward).
 
 ### Escalation Triggers
 
-- File count exceeds tier threshold
+- File count exceeds the tier's ceiling (XS 1, S 3, M 10, L 20, XL none)
 - Unresolved design questions accumulate
 - New dependency added mid-implementation
 - Risk dimension changes (e.g., touching auth code unexpectedly)

@@ -25,7 +25,7 @@ $ARGUMENTS
 ## Input
 
 ```
-引数の形式: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--ask={linear|terminal}] [--answers-file={path}]"
+引数の形式: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--ask={linear|terminal}] [--answers-file={path}]"
 ```
 
 | 引数 | 説明 |
@@ -42,16 +42,16 @@ $ARGUMENTS
 
 - 1 回の返却に聞きたいことを**全部まとめる**（往復は 1 フェーズ 3 回まで。超えたら orchestrator が `AskUserQuestion` に切り替える）
 - 質問だけ返すとき（PHASE 1 のヒアリング）は `### QUESTIONS` と `#### STATE` だけを返す（`BRIEF` 以降は返さない）
-- Gate 1 は計画一式（`BRIEF` / `DESIGN` / `PLAN` / `LINEAR_COMMENT`）に `GATE1: pending` と `### QUESTIONS`（種別 `gate1`）を添えて返す（PHASE 3）
+- Gate 1 は計画一式（`BRIEF` / `DESIGN` / `PLAN` / `LINEAR_COMMENT`）に `GATE1: pending` と `### QUESTIONS`（`kind: gate1`）を添えて返す（PHASE 3）
 - `#### STATE` には再開時にコードを読み直さずに済む要点を 15 行以内で書く（読んだファイル・判明した事実・未確定点・暫定方針）
 
 ```markdown
 ### QUESTIONS
 #### Q1
-- 種別: choice | free | gate1
-- 質問: （1 文で。前提が要るなら 1–2 行添える）
-- 選択肢: 1. … / 2. … （free は省略。gate1 は「1. 承認 / 2. 修正（内容を書く）」）
-- 推奨: 1（理由を 1 行）
+- kind: choice | free | gate1
+- question: (one sentence; add 1–2 lines when the reader needs context)
+- choices: 1. … / 2. … (omit for free; gate1 uses "1. approve / 2. revise (say what)")
+- recommended: 1 (one line of why)
 
 #### Q2
 ...
@@ -84,11 +84,14 @@ Agent ツールが無いため、リサーチはサブエージェント経由�
 
 引数に「opencodeに相談」「opencode相談」「opencodeで設計」等のキーワードがあれば、tier に関係なく OpenCode に相談する。それ以外は tier で切り替える。
 
+### tier=XS
+`/orchestrate` の通常フローでは XS で startproject は呼ばれない（`claude/phase-map.conf` に XS 行が無く、orchestrate が自分で計画する）。直接呼ばれた場合はリサーチをせず、Phase 1 の理解から方針を 1 行で `DESIGN` に書いて Phase 3 へ進む。
+
 ### tier=S
-`/orchestrate` の通常フローでは S で startproject は呼ばれない（orchestrate が自分で計画する）。直接呼ばれた場合はリサーチはしない。Phase 1 の理解から方針を 1-2 行で `DESIGN` に書いて Phase 3 へ進む。
+リサーチはしない。Phase 1 の理解から方針を 1-2 行で `DESIGN` に書いて Phase 3 へ進む。
 
 ### tier=M
-別の CLI に設計相談する（Bash から直接実行）。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**そのフェーズを実行している CLI と別ファミリのモデルを 1 つ**立てて `ask` で聞く（連鎖は使わない）。呼び出し方と記録方法は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したら設計相談なしで設計し、`DESIGN` に「設計相談不可: {理由}」と書く。成功したら `DESIGN` に `利用AI: {MODEL=}` を残す。
+別の CLI に設計相談する（Bash から直接実行）。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**そのフェーズを実行している CLI と別ファミリのモデルを 1 つ**立てて `ask` で聞く（連鎖は使わない）。呼び出し方と記録方法は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したら設計相談なしで設計し、`DESIGN` に「設計相談不可: {理由}」と書く。成功したら `DESIGN` に `AI: {MODEL=}` を残す。
 
 ### tier=L
 **gemini に先に聞く**（Bash から直接実行。gemini は `agy`、Antigravity CLI）。インターネットの一次情報が要るときだけ、自分で出典を取って足す。
@@ -99,6 +102,9 @@ Agent ツールが無いため、リサーチはサブエージェント経由�
 | 一次情報 | `firecrawl_search` → `firecrawl_scrape`（無ければ `WebFetch` / `curl`） | 出典 URL が要るとき / 最新版・公式仕様を確かめるときだけ |
 
 結果はファイルに保存せず統合して `DESIGN` にまとめる。**食い違いは一次情報を優先**し、相違点と採用した方を `DESIGN` に残す。gemini が落ちたら別モデルに切り替えず、`DESIGN` に「外部リサーチ不可: {理由}」と書いて自分の知識で進む。
+
+### tier=XL
+L と同じ（gemini に先に聞き、要るなら一次情報を足す）。加えて `DESIGN` に段階移行の位相（フェーズ境界）とロールバック手順を書く。
 
 ## PHASE 3: PLAN
 
@@ -112,14 +118,14 @@ Agent ツールが無いため、リサーチはサブエージェント経由�
 - タスクの解釈が複数考えられる
 - 実装方針に大きなトレードオフがある（例: 既存コード大幅変更 vs 新規作成）
 - スコープが曖昧で確認が必要
-- tier=L かつリスクが高い
+- tier=L 以上 かつリスクが高い
 
-Gate 1 発動時は計画を日本語で提示し、**判断が必要な理由と選択肢を明示**して承認を求める。
+Gate 1 発動時は計画を英語で提示し、**判断が必要な理由と選択肢を明示**して承認を求める。
 
 | `--ask` | 承認の求め方 |
 |---|---|
 | `terminal`（`AskUserQuestion` が使える） | `AskUserQuestion` で聞く。承認なら `GATE1: approved` で返す。差し戻しならフィードバックで計画を直して `revised` で返す |
-| `linear`、または `AskUserQuestion` 不可 | 計画一式に `GATE1: pending` と `### QUESTIONS`（種別 `gate1`。判断が必要な理由と選択肢を質問文に書く）を添えて返す。承認なら orchestrator がそのまま進む（再起動しない）。修正なら `--answers-file` 付きで再起動されるので、計画を直して `GATE1: revised` で返す（再度の Gate 1 は不要。直した点を `DESIGN` に書く） |
+| `linear`、または `AskUserQuestion` 不可 | 計画一式に `GATE1: pending` と `### QUESTIONS`（`kind: gate1`。判断が必要な理由と選択肢を質問文に書く）を添えて返す。承認なら orchestrator がそのまま進む（再起動しない）。修正なら `--answers-file` 付きで再起動されるので、計画を直して `GATE1: revised` で返す（再度の Gate 1 は不要。直した点を `DESIGN` に書く） |
 
 ## OUTPUT
 
@@ -130,7 +136,7 @@ Gate 1 発動時は計画を日本語で提示し、**判断が必要な理由�
 （Current State / Goal / Scope / Constraints / Success Criteria）
 
 ### DESIGN
-（採用した方針と理由 / 却下した案 / 主要な変更ファイル。tier=S は1-2行）
+（採用した方針と理由 / 却下した案 / 主要な変更ファイル。tier XS / S は1-2行）
 
 ### PLAN
 1. ...

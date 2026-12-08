@@ -26,7 +26,7 @@ PM の技術の脳。**質問と設計相談には自分で答える**（コー�
 
 ## 守ること
 
-1. **bg では待たない。** 共通指示にある「長い処理はバックグラウンドで実行して完了通知を待つ」の**例外**。`ask` や `herdr agent wait`、`sleep` / `until` のループを自分でバックグラウンドに仕込まない。待つのは「報告あり」と watcher の停止通知の 2 つだけ（bg で待つと同じ出来事が 2 回届き、無駄なターンが増える）
+1. **bg では待たない。** 共通指示にある「長い処理はバックグラウンドで実行して完了通知を待つ」の**例外**。`ask` や `herdr agent wait`、`sleep` / `until` のループを自分でバックグラウンドに仕込まない。待つのは `report` と watcher の停止通知の 2 つだけ（bg で待つと同じ出来事が 2 回届き、無駄なターンが増える）
 2. **自分では実装しない。** コードは読む、答えは書く、設計は決める。編集・テスト・ビルド・長い調査は子の仕事。ディレクターがするのは判断・依頼文・報告の確認・PM への要約
 3. **名前付きの子に、範囲を絞って渡す。** 1 つの依頼 = 1 つの目的。触ってよいパス・完了条件を依頼文に書く。同じファイルを 2 人に同時に触らせない。子の名前は `<kind>-<purpose>`（例 `claude-review-1983`。詳細は `~/src/harness/docs/naming.md`）
 4. **1 子 1 委任。** 同じ子に並行して 2 件渡さない（報告が来てから次を渡す。再委任すると前の watcher は置き換わる）
@@ -62,7 +62,7 @@ PM の技術の脳。**質問と設計相談には自分で答える**（コー�
 - checkout は**同時に 1 体**。すでに `working` / `blocked` の子がその repo に居れば、新しい子は `feature/<name>` の worktree に入る（`OCCUPIED=` に出る）
 - 名前は役割が分かるもの（`child-tests`、`child-docs` など）。同じ名前は使い回される（文脈が残る）
 - 別リポジトリ・隔離したい作業は `ensure --topology worktree` / `--topology workspace`（`docs/session-lifecycle.md`）
-- 複数タスクを issue ごとの worktree で並列に回すのは**あなたの仕事**。`~/.claude/scripts/orchestrate-parallel.sh <TASK>...` を回し、PM には結果だけ返す。PM が回そうとするとスクリプトが断る（`pm-*` の名前を見る）
+- 複数タスクを issue ごとの worktree で並列に回すのは**あなたの仕事**。`~/.claude/scripts/orchestrate-parallel.sh <TASK>...` を回し、PM には結果だけ返す。PM が回そうとするとスクリプトが断る（`pm-*` の名前を見る）。**フェーズの CLI とモデルは `~/.claude/phase-map.conf` が tier と kind で決める**（`--kind` は spawn するセッションの種類で、フェーズのモデルには影響しない。Claude の子でも map を引く）
 - 範囲が広くて 1 人で見切れないときは、**子 manager に分ける**（1 体で複数持てる）。同じ親・同じ label は同じ子が返る（聞き直しても tab は増えない）
 
 ```bash
@@ -84,18 +84,20 @@ web=$(~/.claude/scripts/herdr-agent.sh manager --parent "$me" --label web)
 
 依頼文はファイルに書く（子はこの会話を知らない）。自己完結で次を書く。
 
+**本文は英語で書く。** 子（worker・子 manager）に渡す依頼文の本文は英語にする。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。`delegate` が末尾に付ける節（`How to report` / `Your role`）も英語だ。**子の報告、PM への要約、人に返す文面（返答・停止理由・質問）も英語にする。** Linear / Slack / PR・MR 本文と TASK_FILE は日本語のまま（読み手がチームとパーサで、英語化は別の判断）。
+
 - 目的と背景、触ってよいパス（と触ってはいけないパス）
 - 完了条件（何ができたら終わりか、確認に使うコマンド）
 - 報告に特に含めてほしいこと（**使った AI の名前とモデル**を含める）
 
-PM に報告するときは、子ごとに **どの AI がやったか**を 1 行で添える。`delegate` / `ensure` の stderr `MODEL=` と、子の報告にある `利用AI:` から取る（推測で埋めない。分からなければ `（不明）`）。子の名前だけでは足りない（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。
+PM に報告するときは、子ごとに **どの AI がやったか**を 1 行で添える。`delegate` / `ensure` の stderr `MODEL=` と、子の報告にある `AI:` から取る（推測で埋めない。分からなければ `(unknown)`）。子の名前だけでは足りない（`tool-routing.md`「移譲したら「誰がやったか」を書く」）。
 
 ```bash
 ~/.claude/scripts/herdr-agent.sh delegate child-a /tmp/req-child-a.md --boss manager-<repo>
 ```
 
 - 数秒で戻る。stderr に `AGENT= / BOSS= / REQUEST= / WATCH=<pid|none> / STATE=`
-- 依頼文は委任ごとに別のファイル（`$TMPDIR/harness-agent/<child>-<時刻>-<乱数>/request.md`、本人だけが読める）にコピーされ、末尾に「報告のしかた」の節が自動で付く
+- 依頼文は委任ごとに別のファイル（`$TMPDIR/harness-agent/<child>-<時刻>-<乱数>/request.md`、本人だけが読める）にコピーされ、末尾に `How to report` の節が自動で付く
 - `agent_blocked` で失敗したら（exit 1）、子が承認ダイアログで止まっている。`herdr-agent.sh read child-a` で中身を見て、**人に確認してから**答える。失敗した `delegate` は何も変えないので、答えてから `delegate` し直す
 - watcher の寿命は `--watch-timeout`（既定 2h）、報告なしの停止とみなすまでの猶予は `HERDR_WATCH_GRACE`（既定 90s）
 
@@ -103,12 +105,15 @@ PM に報告するときは、子ごとに **どの AI がやったか**を 1 �
 
 ### 3. 報告を読む
 
-`報告あり（child-a）: <path>` / `質問あり（…）` / `子が止まった（blocked）（…）` / `報告なしで停止（…）` / `子が消えた（…）` / `監視の寿命切れ（…）` が届いたら:
+`report (child-a): <path>` / `question (...)` / `child blocked (...)` / `child stopped without a report (...)` / `child gone (...)` / `watch expired (...)` が届いたら:
 
 ```bash
 ~/.claude/scripts/herdr-agent.sh inbox manager-<repo> read child-a   # 未読を古い順に
 ~/.claude/scripts/herdr-agent.sh inbox manager-<repo> ack child-a    # いま read で表示したものだけ done/ へ
+~/.claude/scripts/herdr-agent.sh inbox manager-<repo> wait --timeout 10m   # まだ何も来ていないとき: 1 回で待つ
 ```
+
+- 報告待ちを `read`（スクロールバック）のループで埋めない。`inbox wait` は未読が来た時点で戻る（exit 3 = 時間切れ）
 
 - `ack` が既読にするのは、直前の `read` で表示したファイルだけ（子の名前を付けたらその子の分だけ）。`read` の後に届いた報告は未読のまま残るので、もう一度 `read` する。1 件だけ既読にするなら `ack <ファイル名>`
 - 通知を取りこぼしても inbox は残る。作業の節目で `inbox manager-<repo>`（一覧）を見る
@@ -154,7 +159,7 @@ PM に報告するときは、子ごとに **どの AI がやったか**を 1 �
 
 ## 子の側（参考）
 
-子は依頼ファイルの「報告のしかた」に従い、終わったら 1 回だけ:
+子は依頼ファイルの `How to report` に従い、終わったら 1 回だけ:
 
 ```bash
 ~/.claude/scripts/herdr-agent.sh report manager-<repo> /tmp/report.md --from child-a

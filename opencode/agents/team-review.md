@@ -1,5 +1,5 @@
 ---
-description: Review subagent — parallel reviewers by tier (S: self / M: +Second Opinion, Security / L: +Simplify), browser/test verification. Outputs PASS / FAIL / BLOCKED to TASK_FILE.
+description: Review subagent — parallel reviewers by tier (XS/S: self / M: +Second Opinion, Security / L, XL: +Simplify), browser/test verification. Outputs PASS / FAIL / BLOCKED to TASK_FILE.
 mode: subagent
 model: ollama-cloud/deepseek-v4.1-flash
 permission:
@@ -15,17 +15,17 @@ permission:
 
 ### 独立レビュー（必須）
 
-PASS を出すには、直近 `## team-implement` の `利用AI:` と**異なる**モデルでレビューする（独立）。OpenCode は呼び出しごとのモデル指定が弱いので、同一モデルでしか回せない場合は BLOCKED にする。
+PASS を出すには、直近 `## team-implement` の `AI:` と**異なる**モデルでレビューする（独立）。OpenCode は呼び出しごとのモデル指定が弱いので、同一モデルでしか回せない場合は BLOCKED にする。
 
-- 実装者の `利用AI:` と異なるモデルでレビューできた場合だけ `independent: yes`、`reviewer:` にそのラベルを書く
-- 同一モデル / 実装者の `利用AI:` が無い / `--label` が無い → 独立を証明できない → BLOCKED（理由を書く）。PASS にしない
+- 実装者の `AI:` と異なるモデルでレビューできた場合だけ `independent: yes`、`reviewer:` にそのラベルを書く
+- 同一モデル / 実装者の `AI:` が無い / `--label` が無い → 独立を証明できない → BLOCKED（理由を書く）。PASS にしない
 - `--label` に `/` が無い（モデル部分が無い）→ 独立を証明できない → BLOCKED
-- 実装者の `利用AI:` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
+- 実装者の `AI:` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
 
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
+$ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
 ```
 
 ---
@@ -39,7 +39,7 @@ $ARGUMENTS: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-
 
 **[MUST]** Linear MCP `save_comment` でレビュー開始コメント投稿。
 
-変更の性質を判定:
+変更の性質をVERDICT:
 
 | 性質 | 判定基準 | 検証方法 |
 |------|---------|---------|
@@ -54,9 +54,11 @@ tier に応じたレビュアーを同時に起動する。**レビュー中は�
 
 | tier | レビュアー |
 |------|----------|
+| XS | Primary |
 | S | Primary |
 | M | Primary / Second Opinion / Security |
 | L | Primary / Second Opinion / Security / Simplify |
+| XL | Primary / Second Opinion / Security / Simplify |
 
 | レビュアー | 方法 |
 |-----------|------|
@@ -99,21 +101,21 @@ tier に応じたレビュアーを同時に起動する。**レビュー中は�
 
 - **PASS** — 独立レビューが取れ、critical / major がゼロ
 - **FAIL** — critical または major が 1 件以上
-- **BLOCKED** — 独立レビューを証明できない（同一モデル / 実装者の `利用AI:` 無し / `--label` 無し / `--label` にモデル部分が無い）
+- **BLOCKED** — 独立レビューを証明できない（同一モデル / 実装者の `AI:` 無し / `--label` 無し / `--label` にモデル部分が無い）
 
 ---
 
 ## OUTPUT
 
-TASK_FILE の `## team-review` に `### {m}回目` として追記する（FAIL の場合も必ず書き込む。既存の回は上書きしない）。`{m}` は `## team-implement` の最新回と同じ番号（実装・レビューの回数。追加依頼の番号 `{n}` とは別）。`--label` があれば `### {m}回目` のすぐ下（空行を挟まない）に `利用AI: {label}（{YYYY-MM-DD HH:MM}）` を書く（無ければ書かない）。
+TASK_FILE の `## team-review` に `### round {m}` として追記する（FAIL の場合も必ず書き込む。既存の回は上書きしない）。`{m}` は `## team-implement` の最新回と同じ番号（実装・レビューの回数。追加依頼の番号 `{n}` とは別）。`--label` があれば `### round {m}` のすぐ下（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く（無ければ書かない）。
 
 ```markdown
 ## team-review
 
-### {m}回目
+### round {m}
 
-#### 判定: PASS / FAIL / BLOCKED
-reviewer: {label | なし}
+#### VERDICT: PASS / FAIL / BLOCKED
+reviewer: {label | none}
 independent: yes | no
 
 #### コードレビュー統合結果
@@ -145,7 +147,7 @@ independent: yes | no
 - 結果サマリー
 - 失敗したテスト
 
-#### 申し送り事項（minor）
+#### handover notes（minor）
 - deploy フェーズへの注意点
 - リファクタ推奨（次タスクで対応）
 ```

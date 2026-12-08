@@ -77,7 +77,7 @@ EOF
 - `agy` は print モードでも**ツールを持てる**（`pi -p --no-tools` に相当するフラグが無い。作業ディレクトリとコマンドを触れる）。`external-ask.sh` は一時ディレクトリで走らせて、書き散らかしが呼び出し元のリポジトリに落ちないようにしている。だから回答にファイル編集を混ぜない依頼にする
 - モデルは省略すると `agy` の既定（`~/.gemini/antigravity-cli/settings.json` の `model`）に従う。固定したいときだけ `-m <agy models の id>` を付ける。**id は入れ替わる**: 2026-12-01 の間に `gemini-3.8-flash-*` が一覧から消え、`-m` を固定していた呼び出しは全部落ちた。固定するなら `agy models` で先に確かめる
 - **gemini が 429 / 認証エラー / 無出力で落ちても、別のモデルに切り替えない。** 理由を書いて自分の知識で進む（`外部リサーチ不可: {理由}`）
-- 記録は `利用AI:` に使った方を書く（例: `利用AI: agy/<AI_MODEL の値>`。`-m` を省くと `agy/default`。一次情報も取ったなら `+ claude/opus (firecrawl)`）
+- 記録は `AI:` に使った方を書く（例: `AI: agy/<AI_MODEL の値>`。`-m` を省くと `agy/default`。一次情報も取ったなら `+ claude/opus (firecrawl)`）
 
 ### external-review（独立レビュー・設計相談）
 
@@ -96,7 +96,7 @@ EOF
 - ターゲットは **そのフェーズを実行している CLI（`--label`）と別のファミリ**から選ぶ。`--label` が分からなければ `codex`
 - CLI の答えは鵜吞みにしない。コードを読まずに答えることがあるので、根拠は自分で確かめてから採用する
 - 1 回で終わり。失敗（未認証 / quota / timeout / 空出力）したら**別モデルに切り替えない**。`設計相談不可: {理由}` / `セカンドオピニオン不可: {理由}` を書いて、そのフェーズを飛ばすか自分の判断で進む
-- `利用AI:` には `ensure` の stderr `MODEL=` を `<kind>/<model>` の形で書く（`ask` の前に控える）
+- `AI:` には `ensure` の stderr `MODEL=` を `<kind>/<model>` の形で書く（`ask` の前に控える）
 - manager が居る対話の文脈では、設計相談は manager に `ask` で聞いてもよい（同じリポジトリを読んでいる）
 - Herdr が無い環境では `external-ask.sh` を使う（一発だけで、セッションを作らない）
 
@@ -144,7 +144,7 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 
 サブエージェントは使わず、メインセッションで進める。
 
-1. **まず gemini に聞く**: `~/.claude/scripts/external-ask.sh --to agy -` を Bash で実行し、出力を `~/.local/share/harness/tasks/{repo}/research/{topic}-gemini.md` に落とす（`{repo}` の求め方は「調べものの記録の置き場所」。stderr の `AI_MODEL` を `利用AI:` として記録する）
+1. **まず gemini に聞く**: `~/.claude/scripts/external-ask.sh --to agy -` を Bash で実行し、出力を `~/.local/share/harness/tasks/{repo}/research/{topic}-gemini.md` に落とす（`{repo}` の求め方は「調べものの記録の置き場所」。stderr の `AI_MODEL` を `AI:` として記録する）
 2. **インターネットの一次情報が要るときだけ**: `firecrawl_search` → 公式ドキュメント／リリースノートを `firecrawl_scrape`（pi は web fetch）。主張ごとに出典 URL を控え、`{topic}-sources.md` に置く
 3. 両方あるときは突き合わせて統合する（食い違いは一次情報を優先）。gemini が落ちたら一次情報だけで進み、理由を残す
 
@@ -178,7 +178,7 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 **`/orchestrate` が PR / MR を出したブランチへのコードの追加変更は、必ず `/orchestrate` の追加修正モード（orchestrate.md「STEP 3F: 追加修正モード」）で行い、team-implement → team-review → deploy を通す。**
 
 - 判定基準: 対象ブランチが TASK_FILE（`~/.local/share/harness/tasks/{repo}/task-*.md`。`~/.claude/scripts/task-file.sh find` で探す）の `## Meta` `branch:` に一致し、その `## deploy` に PR / MR URL がある
-- 禁止: orchestrator やメインセッションがファイルを直接編集して `/deploy`（Ad-hoc Git モード）で commit / push すること。レビューを通らない変更が PR に載る（実例: `task-NOLINEAR-claude_config_simplify` の 2回目は後追いレビューで major が見つかり取り消しになった）
+- 禁止: orchestrator やメインセッションがファイルを直接編集して `/deploy`（Ad-hoc Git モード）で commit / push すること。レビューを通らない変更が PR に載る（実例: `task-NOLINEAR-claude_config_simplify` の round 2は後追いレビューで major が見つかり取り消しになった）
 - 呼び出し形: `/orchestrate "{追加の依頼} --task-file={TASK_FILE}"`（または `/orchestrate "{LINEAR_ID} {追加の依頼}"`）
 - `/deploy` の Ad-hoc Git モードは対象ブランチを検出したら実行せず、追加修正モードを案内して確認する（deploy.md「/orchestrate 由来の PR ブランチへのガード」）
 - 例外（追加修正モードを通さなくてよい）: コードを変えない操作 — PR / MR の本文・タイトル修正、ラベル・レビュアー設定、読み取り系 git、マージ済み PR のブランチ削除。ユーザーが承知のうえで Ad-hoc 実行を明示した場合も実行するが、レビューを通っていない旨を報告する
@@ -194,16 +194,16 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 
 ## 移譲したら「誰がやったか」を書く
 
-子・外部モデルに仕事を渡したら、**報告・PR 本文・TASK_FILE の `利用AI:` に使った AI を書く**（推測で書かない。次の 3 つから取る）。
+子・外部モデルに仕事を渡したら、**報告・PR 本文・TASK_FILE の `AI:` に使った AI を書く**（推測で書かない。次の 3 つから取る）。
 
 | 何に移譲したか | どこから取るか |
 |---|---|
 | フェーズ（`phase-run.sh`） | `~/.claude/scripts/task-file.sh ai show --task-file={TASK_FILE}` の 1 行（`startproject=claude/opus / team-implement=pi/ollama-cloud/kimi-k3`）。`phase-run.sh` が成功のたびに `{TASK_FILE}.ai.log` へ書く（stderr の `LABEL=` を拾い損ねてもここから取れる） |
 | consult / draft（gemini・claude・codex） | stderr の `AI_MODEL=`（`draft.sh` は `文面: agy/<model>`） |
-| Herdr の子（`herdr-agent.sh`） | `delegate` / `ensure` の stderr `MODEL=` と、子の報告にある `利用AI:` |
+| Herdr の子（`herdr-agent.sh`） | `delegate` / `ensure` の stderr `MODEL=` と、子の報告にある `AI:` |
 
-- 報告の形: `利用AI: startproject=claude/opus / team-implement=pi/ollama-cloud/kimi-k3 / team-review=codex/gpt-6-sol`
-- 取れなかったときは `利用AI: （不明）` と書く（空欄や推測で埋めない）
+- 報告の形: `AI: startproject=claude/opus / team-implement=pi/ollama-cloud/kimi-k3 / team-review=codex/gpt-6-sol`
+- 取れなかったときは `AI: (unknown)` と書く（空欄や推測で埋めない）
 - 人が読むのは「どのタスクを、どのモデルが、いくらでやったか」なので、**子の名前（タブ名）だけでは足りない**
 
 ## 対外文書の下書き（`draft.sh`）
@@ -223,7 +223,7 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 - kind は `pr` / `comment` / `commit` / `section` / `reply`。stdout が本文、stderr に `ANSWER_FILE=` と `文面: agy/<model>`
 - **作成・投稿は自分（メインセッション）が行う。** 下書きモデルには MCP を渡さない。`agy` はツールを持てるので、`draft.sh` は一時ディレクトリで走らせ（呼び出し元のリポジトリを触らせない）、返ってきた文面は自分で確かめてから使う
 - 帰ってきた文面を**確かめてから**使う（事実・数値・固有名詞は自分で照合する）
-- 依頼したら記録に「文面: agy/<model>」を添える（`利用AI:` / `### RESULT` / PR 本文）
+- 依頼したら記録に「文面: agy/<model>」を添える（`AI:` / `### RESULT` / PR 本文）
 - **往復は 1〜4 分**（実測 66〜232 秒）。1 行の要約・ラベル・定型文は自分で書く（往復のほうが高い）
 - 失敗したら `draft.sh` は exit 1 で止まる。下書きフェーズを飛ばして自分で書く
 - 使わなかったときは理由を 1 行残す（例: 「件名だけなので自分で書いた」）

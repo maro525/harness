@@ -32,6 +32,8 @@
 #   --base REF      base for the branches (default: origin/HEAD, else origin/main)
 #   --prefix STR    branch prefix (default: feature/)
 #   --kind KIND     agent kind for the session: claude (default) | codex | pi | cline
+#                   (the phase CLI and model come from ~/.claude/phase-map.conf;
+#                    --kind picks the session, not the phase models)
 #   --model MODEL   claude: --model (default: sonnet)
 #   --runner NAME   runner recorded in the lock and Linear (default: <kind>)
 #   --ensure-only   create the worktrees and tabs, do not send the request
@@ -70,6 +72,8 @@ Options:
   --base REF      base for the branches (default: origin/HEAD, else origin/main)
   --prefix STR    branch prefix (default: feature/)
   --kind KIND     agent kind: claude (default) | codex | pi | cline
+                  (the phase CLI and model come from ~/.claude/phase-map.conf;
+                   --kind picks the session, not the phase models)
   --model MODEL   claude: --model (default: sonnet)
   --runner NAME   runner recorded in the lock and Linear (default: <kind>)
   --ensure-only   create the worktrees and tabs, do not send the request
@@ -274,13 +278,14 @@ for task in "${TASKS[@]}"; do
 $entry
 
 - Linear: $ID
-- feature（TASK_FILE の名前に使う）: $FEATURE
+- feature (the task file's name uses it): $FEATURE
 - runner: $RUNNER
-- このセッションはすでに $BRANCH の worktree で起動しています（ブランチを切り替えない）
-- 実行ロック: STEP 2 で \`task-file.sh lock acquire --linear-id=$ID --feature=$FEATURE --runner=$RUNNER\`、
-  各 STEP で refresh、STEP 7 または中止時に release
-- Linear はあなたが書く（コメント / ステータス / description。フェーズは触らない）
-- 終わったら、この pane に最終報告（やったこと / PR の URL / 残っているもの）を出して終了
+- This session already runs in the worktree for $BRANCH. Do not switch branches.
+- Execution lock: \`task-file.sh lock acquire --linear-id=$ID --feature=$FEATURE --runner=$RUNNER\`
+  at STEP 2, refresh it at each step, and release it at STEP 7 or when you abort.
+- You write to Linear (comments / status / description). Do not touch the phases.
+- When you are done, print the final report in this pane (what you did / the PR URL / what is
+  left) and exit.
 EOF
 )
     if ! printf '%s\n' "$prompt" | "$HERDR_AGENT" ask "$NAME" - --no-wait; then

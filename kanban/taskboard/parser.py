@@ -56,7 +56,7 @@ _WRAPPERS = str.maketrans("", "", "*`_")
 #: Bodies that are present but say nothing. Treated as an empty section so the
 #: evidence-based phase derivation is not fooled by placeholder text.
 _PLACEHOLDER = re.compile(
-    r"\A(?:n/?a|tbd|-+|—+|未着手|未定|未実施|なし|後述|"
+    r"\A(?:n/?a|tbd|none|todo|pending|-+|—+|未着手|未定|未実施|なし|後述|"
     r"（[^）]*(?:フェーズ|後)で記入）|\([^)]*(?:phase|later)[^)]*\))[。.、,]?\Z",
     re.IGNORECASE,
 )
@@ -76,18 +76,27 @@ _HEADING_LINE = re.compile(r"^[ \t]*#{1,6}[ \t].*$", re.MULTILINE)
 #: the closing fence must be at least as long as the opening one.
 _FENCE = re.compile(r"^[ \t]*(`{3,}).*?(?:^[ \t]*\1`*[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)
 
-#: `### {m}回目` -- one implementation or review round. Exactly level three:
-#: `#### 判定` and other deeper headings live inside a round.
-_ROUND_HEADING = re.compile(r"^###[ \t]+(\d+)回目[ \t]*$", re.MULTILINE)
+#: `### round {m}` (and the legacy `### {m}回目`) -- one implementation or
+#: review round. Exactly level three: `#### VERDICT` and other deeper headings
+#: live inside a round.
+_ROUND_HEADING = re.compile(
+    r"^###[ \t]+(?:(?P<legacy>\d+)回目|round[ \t]+(?P<round>\d+))[ \t]*$",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def _round_of(match: re.Match[str]) -> int:
+    """The round number of a `_ROUND_HEADING` match, in either spelling."""
+    return int(match.group("legacy") or match.group("round"))
 
 #: A verdict line in any of the shapes found in real files: `**VERDICT: FAIL**`,
-#: `### 判定: FAIL`, `判定: **PASS**`, `#### 判定：FAIL`, `Verdict: PASS`.
+#: `### 判定: FAIL`, `判定: **PASS**`, `#### VERDICT：FAIL`, `Verdict: PASS`.
 _VERDICT = re.compile(
     r"^[ \t]*(?:#{1,6}[ \t]+)?[*_`]*(?:判定|verdict)[*_`]*[ \t]*[:：][ \t]*[*_`]*(PASS|FAIL)\b",
     re.MULTILINE | re.IGNORECASE,
 )
 
-#: The team-review template writes `#### 判定: PASS / FAIL` before a verdict is
+#: The team-review template writes `#### VERDICT: PASS / FAIL` before a verdict is
 #: chosen. A line naming both outcomes is that template, not a verdict.
 _BOTH_OUTCOMES = re.compile(r"\bPASS\b.*\bFAIL\b|\bFAIL\b.*\bPASS\b", re.IGNORECASE)
 
@@ -137,9 +146,9 @@ def _last_verdict(text: str) -> Verdict | None:
 def _extract_rounds(body: str) -> tuple[int, Verdict | None]:
     """Return (latest round number, its verdict) for a `## team-review` body.
 
-    The round number is the largest `### {m}回目` present, not the number of
-    such headings: reviewing the same round with a second AI adds a second
-    `### 2回目`. The verdict is the last one written under that round, so a
+    The round number is the largest `### round {m}` (legacy `### {m}回目`) present,
+    not the number of such headings: reviewing the same round with a second AI
+    adds a second `### round 2`. The verdict is the last one written under that round, so a
     FAIL followed by another AI's PASS on the same round reads as PASS.
 
     A body without round headings (the older `## Review` layout) is one round
@@ -152,10 +161,10 @@ def _extract_rounds(body: str) -> tuple[int, Verdict | None]:
             return 0, None
         return 1, _last_verdict(text)
 
-    latest = max(int(match.group(1)) for match in headings)
+    latest = max(_round_of(match) for match in headings)
     verdict: Verdict | None = None
     for index, match in enumerate(headings):
-        if int(match.group(1)) != latest:
+        if _round_of(match) != latest:
             continue
         end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
         verdict = _last_verdict(text[match.end() : end]) or verdict

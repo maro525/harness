@@ -1,6 +1,6 @@
 ---
 name: team-review
-description: Review phase — parallel reviewers by tier (S: Claude / M: +OpenCode, Security / L: +Simplify), browser check or test execution; returns a review payload. The caller writes TASK_FILE and posts to Linear. Called by /orchestrate with tier, task-file, linear-id.
+description: Review phase — parallel reviewers by tier (XS/S: Claude / M: +OpenCode, Security / L, XL: +Simplify), browser check or test execution; returns a review payload. The caller writes TASK_FILE and posts to Linear. Called by /orchestrate with tier, task-file, linear-id.
 context: fork
 agent: general-purpose
 model: opus
@@ -22,10 +22,10 @@ $ARGUMENTS
 
 ### 独立レビュー（必須）
 
-PASS を出すには、実装者と別モデルの独立レビューが取れている必要がある。実装者の `利用AI:` は直近 `## team-implement` から読む。
+PASS を出すには、実装者と別モデルの独立レビューが取れている必要がある。実装者の `AI:` は直近 `## team-implement` から読む。
 
-- 実装者の `利用AI:` が無い → BLOCKED（PASS にしない）
-- 実装者の `利用AI:` に `/` が無い（モデル部分が無い）→ BLOCKED
+- 実装者の `AI:` が無い → BLOCKED（PASS にしない）
+- 実装者の `AI:` に `/` が無い（モデル部分が無い）→ BLOCKED
 - external-review（`~/.agents/skills/external-review/SKILL.md`）で別ファミリのモデルを 1 つ立てて動いた → `REVIEWER: {MODEL= の値}`、`INDEPENDENT: yes`（実装者と別ファミリ）
 - `{AI_MODEL}` が実装者と同じモデル名なら独立とみなさない（その場合は BLOCKED）
 - 動かなかった → 自分の `--label`（無ければ `claude/opus`）と実装者を比較。同じ → BLOCKED、違う → `REVIEWER: {自分の label}`、`INDEPENDENT: yes`
@@ -34,7 +34,7 @@ PASS を出すには、実装者と別モデルの独立レビューが取れて
 ## Input
 
 ```
-引数の形式: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
+引数の形式: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
 ```
 
 | 引数 | 説明 |
@@ -66,11 +66,13 @@ tier に応じたレビュアーを同時に起動する。**レビュー中は�
 
 | tier | レビュアー |
 |---|---|
+| XS | Claude |
 | S | Claude |
 | M | Claude / OpenCode / Security |
 | L | Claude / OpenCode / Security / Simplify |
+| XL | Claude / OpenCode / Security / Simplify |
 
-S は orchestrate から Skill（opus）で起動されるため、Claude レビュアーは自分が担当し、Agent ツールは使わない（orchestrate.md「tier 別のフェーズ構成」）。
+team-review は map の spec に従って orchestrate から Skill（`claude:opus`）または Agent（`claude:sonnet` / `claude:haiku`）で起動され、`pi:` / `codex:` の spec では `phase-run.sh` が起動する。どの経路でも Claude レビュアーは自分が担当し、Agent ツールは使わない（orchestrate.md「起動方法とモデル」）。
 
 | レビュアー | 方法 |
 |---|---|
@@ -81,7 +83,7 @@ S は orchestrate から Skill（opus）で起動されるため、Claude レビ
 
 ### external-review（別ファミリのレビュアー）
 
-変更内容が長いのでプロンプトはファイルに落として渡す。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**実装者と別ファミリのモデルを 1 つ**立てて `ask` で同期に受ける（連鎖は使わない）。記録は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したときだけこのレビュアーを飛ばし、結果に「セカンドオピニオン不可: {理由}」と書く（成功したら `MODEL=` を「利用AI」として残す）。
+変更内容が長いのでプロンプトはファイルに落として渡す。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**実装者と別ファミリのモデルを 1 つ**立てて `ask` で同期に受ける（連鎖は使わない）。記録は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したときだけこのレビュアーを飛ばし、結果に「セカンドオピニオン不可: {理由}」と書く（成功したら `MODEL=` を「AI」として残す）。
 
 ```bash
 ~/.claude/scripts/herdr-agent.sh ensure codex-review-{LINEAR_ID 小文字} --kind codex \
@@ -111,6 +113,8 @@ DO NOT USE ANY TOOLS.
 - **ブラウザ表示系:** 対象ページを開いて操作し、各状態のスクリーンショットを記録する。使うツールは問わない
 - **ロジック系:** プロジェクトのテストを実行し、新規実装に対応するテストがあるかも確認する
 
+XS は動作検証を省いてよい（「未実施: XS のため」と書く）。
+
 ## STEP 4: 判定
 
 統合レビュー結果と動作検証結果をもとに判定する。
@@ -123,7 +127,7 @@ DO NOT USE ANY TOOLS.
 
 - **PASS** — 独立レビュー（実装者と別モデルのレビュアー）が取れ、critical / major がゼロ
 - **FAIL** — critical または major が 1 件以上
-- **BLOCKED** — 独立レビューを証明できない（別モデルのレビュアーが取れない / `--label` 無し / 実装者の `利用AI:` 無し / 同一）
+- **BLOCKED** — 独立レビューを証明できない（別モデルのレビュアーが取れない / `--label` 無し / 実装者の `AI:` 無し / 同一）
 
 ## OUTPUT
 
@@ -143,7 +147,7 @@ INDEPENDENT: yes | no
 - [severity] 指摘内容
 
 ##### OpenCode Reviewer
-- 利用AI: {AI_MODEL}（落とした候補があれば `{model} は {理由} で skip`）
+- AI: {AI_MODEL}（落とした候補があれば `{model} は {理由} で skip`）
 - [severity] 指摘内容
 
 ##### Security Reviewer
@@ -167,7 +171,7 @@ INDEPENDENT: yes | no
 - 結果サマリー
 - 失敗したテスト（あれば）
 
-#### 申し送り事項（minor）
+#### handover notes（minor）
 - deploy フェーズへの注意点
 - リファクタリング推奨（次タスクで対応）
 

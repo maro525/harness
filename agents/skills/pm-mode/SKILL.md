@@ -66,7 +66,8 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 | 外に残る文章の下書き | `ask <manager>` | manager が pi の子に振る。子が残るときは渡した同じターンで babysit を始める |
 | 現況・残骸 | `harness-status.py` / [herdr-cleanup](../herdr-cleanup/SKILL.md) | 読み取り専用 |
 
-- PM は `delegate` を使わない。下の階層（worker / 子 manager）を作るのは manager の仕事で、PM は `ask` で 1 つの manager とだけ話す
+- PM は `delegate` を使わない。下の階層（worker / 子 manager）を作るのは manager の仕事で、PM は `ask` で 1 つの manager とだけ話す（manager が依頼を受けられないときだけ、生きている子に渡す。下の「止まって見えるとき」）
+- **manager に渡す依頼文は英語で書く**（`ask <manager> <依頼ファイル>` の本文）。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。人の質問をそのまま渡すときも英語に直す。manager からの報告も英語で来るので、**人に返す文面（返答・要約・質問）は日本語に直す**。Linear / Slack / PR・MR の本文も日本語。**TASK_FILE に書く記録は英語**（パーサとエージェントが読むので、本文も見出しも英語で書く。既存の日本語の TASK_FILE は書き換えない）
 - PM は `orchestrate-parallel.sh` を回さない（manager の道具。スクリプトも `pm-*` の名前を検知して断る）。PM は `ask` で渡し、どう回すかは manager が決める
 - manager の下の階層は manager が決める。manager は自分の範囲を子 manager（`manager --parent <自分> --label <purpose>`、複数可）に分けられる。PM は子 manager を直接作らず、名前も覚えない（`ask <manager>` だけ）
 - manager の子は manager に報告する。manager が `report <PM>` で PM に返す
@@ -86,11 +87,24 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 | 経路 | 正本 | 読み方 |
 |---|---|---|
 | manager が仕事を終えた | PM の inbox | 通知 → `herdr-agent.sh inbox <PM> read <manager>` → `ack` |
+| まだ何も来ていない | PM の inbox | `herdr-agent.sh inbox <PM> wait --timeout 10m` で 1 回待つ（exit 3 = 時間切れ。`read` を繰り返さない） |
 | 途中経過 | manager の pane | `herdr-agent.sh read <manager>` / `ask <manager>` |
 
-- 通知は `報告あり` / `質問あり` / `子が止まった（blocked）` / `報告なしで停止` / `子が消えた` / `監視の寿命切れ`。対応は [manager](../manager/SKILL.md) の「3. 報告を読む」と同じ
+- `read` はスクロールバックで、報告の記録ではない。報告待ちを `read` のループで埋めない（未読があれば `read` の stderr が件数を教える）
+
+- 通知は `report` / `question` / `child blocked` / `child stopped without a report` / `child gone` / `watch expired`。対応は [manager](../manager/SKILL.md) の「3. 報告を読む」と同じ
 - 報告は意見。`テストが通った` / `PR を作った` は URL・コマンド結果で確かめる。確かめられなければ manager に 1 往復で確認させる
 - 人の質問への答えは manager が pane に書く。PM は `ask` の戻りを読んで人に返す
+
+## 止まって見えるとき
+
+manager が止まって見えたら、まず `ask <manager>` を 1 回だけ投げる。`state` が `done` / `idle` でも同じ。
+
+- スクロールバックの古いエラー（利用枠切れ・失敗）は、止まった証拠にしない。前のターンのまま残っていることがある
+- ターンが始まったかは、`ask` の stderr の `STATE=` と pane の末尾で見る。同じエラーのままで `done` / `idle` なら、始まっていない
+- 始められないとき（利用枠切れ・モデルの不一致）だけ、人がすでに決めた次の一手を、`list` で生きている子（`SESSION` / `PARENT` がこの会話のもの）に `ask` で渡す
+- 別の司令塔は立てない（`ensure` で 2 つ目を作らない。`restart` もしない）。Codex など別の AI へ直に回さない
+- 誰に何を渡したかは人に書く
 
 ## 人へ返す
 
@@ -127,7 +141,9 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 1. **子（manager の仕事）**: manager が報告を ack し、その子に続きを渡さないと決めた直後に `close` する。`done` では閉じない。節目の確認からは閉じない（見るだけ）。人の判断をその子に返すあいだは残す。PM は子を直接閉じない。節目で manager に `ask` して確かめる: 「ack 済みで、続きを渡さない子は `close` しろ。残すのは、人の判断を返す子と、続きを渡す子だけ」
 2. **manager**: 仕事が終わったら manager に「子を閉じて終われ」と `ask` し、`herdr-agent.sh close <manager>` で閉じる。worktree の manager は worktree ごと消える（ブランチ `pm/<repo>-<suffix>` は残るので、要らなければ消す）。PM の inbox を `clear`
 
-閉じるのは**自分が作った** tab だけ。残骸は `herdr-cleanup.sh`（既定はレポートのみ）で見る。子を閉じ忘れたままでも `done` の子は動かないが、tab・プロセス・context は残る。
+**人が閉じると言ったときの例外。** manager が `ask` を受けられない（ターンを始められない・pane が無い）と、子を閉じる依頼も届かない。そのときは PM が、**この会話で作った子だけ**を `close` する。`list` の `SESSION` と `PARENT` で自分たちのものと確かめ、他人の tab は閉じない。閉じた名前は人に書く。
+
+閉じるのは**自分が作った** tab だけ（例外は上の 1 段落だけ）。残骸は `herdr-cleanup.sh`（既定はレポートのみ）で見る。子を閉じ忘れたままでも `done` の子は動かないが、tab・プロセス・context は残る。
 
 ## やらないこと
 
@@ -139,7 +155,8 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 - `orchestrate-parallel.sh` を自分で回す（manager の道具。`ask` で渡す）
 - manager を介さず `external-review` / `delegate` / `orchestrate` を直に使う
 - サブエージェントを立てる（他の AI に渡すのは Herdr 経由だけ）
-- manager の子を直接 `close` する（閉じるのは manager の判断。PM は manager に `ask` する）
+- manager が止まって見えるときに、`read` の古いエラーを根拠に Codex など別の AI へ直に回す（まず `ask` を 1 回。上の「止まって見えるとき」）
+- manager の子を直接 `close` する（閉じるのは manager の判断。PM は manager に `ask` する。人が閉じると言い、manager が依頼を受けられないときだけ、この会話で作った子を PM が閉じる）
 - manager の名前・居場所・worktree を自分で決める（`herdr-agent.sh manager` が決める）
 - 子の報告をそのまま貼る
 - Herdr の外でセッションを立てる

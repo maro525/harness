@@ -38,26 +38,37 @@ gemini-3-flash-preview）が同じ `grep` を 5,500 回以上・6 時間 14 分�
 | 条件 | 動き |
 |---|---|
 | 同じツールを同じ引数で、直近 10 回中 5 回 | そのターンを中断し、以降のツール呼び出しを block |
+| 同じ並び（周期 4 以下）を 4 回くり返す | そのターンを中断し、以降のツール呼び出しを block |
 | 1 プロセスで 300 ターン | そのターンを中断 |
 
 中断で止めるのは意図的で、プロセスは殺さない。boss はスクロールバックをそのまま読め、
 Herdr の watcher は子が `idle` になったのを見て `.stalled` を boss に届ける。当たった内容は
-`$XDG_CACHE_HOME/harness/loop-guard.log` に残る（`~/.cache/harness/loop-guard.log`）。
+`$XDG_CACHE_HOME/harness/loop-guard.log` に残る（`~/.cache/harness/loop-guard.log`）。ログの各行には
+`[pid=… sid=…]` を付け、複数セッションが同じファイルに書いても区別できる。
+
+止まった後もプロセスは生きているので、外から復帰できる。`~/.cache/harness/loop-guard.reset`
+（`$XDG_CACHE_HOME` があればそちら）に `*`（全セッション）か当該セッションの ID を書くと、
+次のターン・ツール呼び出しの先頭で読み、カウンタと trip 状態を初期化してファイルを消す。
+同じことは `/loop-guard reset` でもできる。
 
 | 環境変数 | 既定 | 意味 |
 |---|---|---|
 | `PI_LOOP_GUARD_WINDOW` | 10 | 何回分のツール呼び出しを見るか |
 | `PI_LOOP_GUARD_REPEATS` | 5 | その中に同じ呼び出しが何回で止めるか |
+| `PI_LOOP_GUARD_CYCLE_MAX_PERIOD` | 4 | 並び検出の最大周期 |
+| `PI_LOOP_GUARD_CYCLE_REPEATS` | 4 | 同じ並びが何回で止めるか |
 | `PI_LOOP_GUARD_MAX_TURNS` | 300 | 1 プロセスのターン上限 |
 | `PI_LOOP_GUARD_DISABLE` | 未設定 | `1` で無効 |
 | `PI_LOOP_GUARD_DRY_RUN` | 未設定 | `1` なら記録と通知だけ（block も中断もしない。敷居の調整用） |
 | `PI_LOOP_GUARD_SHUTDOWN` | 未設定 | `1` なら中断だけでなく pi を終了する |
 
-`/loop-guard` でカウンタと上限、`/loop-guard reset` でカウンタの初期化。数える部分は
-`loop.ts` に切り出してあり、pi 無しでテストできる。
+`/loop-guard` でカウンタ・上限・リセットファイルの場所を出し、`/loop-guard reset` でカウンタの
+初期化。数える部分は `loop.ts` に切り出してあり、pi 無しでテストできる。配線（trip の重複抑止・
+ログの識別子・リセットファイル・周期検出）は偽の pi API を当てる `wiring.spec.ts` が見る。
 
 ```bash
-node --test pi/extensions/loop-guard/loop.spec.ts
+node --test pi/extensions/loop-guard/loop.spec.ts    # 数える部分（21 本）
+node --test pi/extensions/loop-guard/wiring.spec.ts  # 拡張の配線（8 本）
 ```
 
 Herdr 側にも保険がある（watcher の寿命が切れたときに子を止める。`HERDR_WATCH_STOP`）。
@@ -87,7 +98,7 @@ pi は TTY が無いと未許可の bash を拒否するので、`~/.pi/agent/ex
 ## 使い方
 
 ```text
-/orchestrate "<task> [--tier=S|M|L] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]"
+/orchestrate "<task> [--tier=XS|S|M|L|XL] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]"
 ```
 
 `/skill:orchestrate` でも同じ `SKILL.md` に入れる。引数は SKILL.md の Input と同じで、`--phase` が

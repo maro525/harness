@@ -14,13 +14,13 @@ metadata:
 
 ### 独立レビュー（必須）
 
-PASS を出すには、直近 `## team-implement` の `利用AI:` と**異なる** `--label` でレビューする（独立）。
+PASS を出すには、直近 `## team-implement` の `AI:` と**異なる** `--label` でレビューする（独立）。
 
-- `--label` が無い / 実装者の `利用AI:` が無い / 同じモデル → 独立を証明できない
+- `--label` が無い / 実装者の `AI:` が無い / 同じモデル → 独立を証明できない
 - 比較はラベルの**モデル部分**（最初の `/` 以降）で行う。CLI 名だけの違い（`codex/X` と `pi/X`）は独立とみなさない
 - `--label` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
-- 実装者の `利用AI:` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
-- 独立が取れない → `**VERDICT: BLOCKED**` + `##### 独立レビュー不可`（理由）+ RESULT `verdict: BLOCKED`。PASS にしない
+- 実装者の `AI:` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
+- 独立が取れない → `**VERDICT: BLOCKED**` + `##### independent review unavailable`（理由）+ RESULT `verdict: BLOCKED`。PASS にしない
 - 独立を救済できるのは**別ラベル（別モデル）**のセカンドオピニオンだけで、その結果を反映した場合だけ `reviewer:` にそのラベルを書く
 - 同一モデルのセカンドオピニオンは取ってよいが `independent: no` のまま（PASS にできない。BLOCKED）。`reviewer:` には書かない
 - BLOCKED は PASS でも FAIL でもない（deploy しない）
@@ -28,7 +28,7 @@ PASS を出すには、直近 `## team-implement` の `利用AI:` と**異なる
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
 ```
 
 | 引数 | 説明 |
@@ -36,21 +36,21 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear
 | `--task-file` | **必須。** 無ければ中止して報告する |
 | `--tier` | 省略時は `## Meta` の `tier:`、それも無ければ S |
 | `--linear-id` | 省略時は `## Meta` の `linear_id:`。無い／`NOLINEAR` なら Linear には投稿しない |
-| `--label` | 実行者名（例 `{ai}/{model}`）。見出しの直下の `利用AI:` 行に書く。呼び出し元が付ける。直接呼ぶときは省略可 |
+| `--label` | 実行者名（例 `{ai}/{model}`）。見出しの直下の `AI:` 行に書く。呼び出し元が付ける。直接呼ぶときは省略可 |
 
 ## 書き込み規約
 
 - 書くのは `## team-review` の節だけ。`## Meta` の `status:` は**絶対に書かない**。`##` 見出しは増やさない（kanban が `##` 見出しで列を判定する。`###` 以下は自由）。`## team-review` の外には何も追記しない
 - 既存の回は上書きしない。`## team-review` の**末尾**に追記する
-- 見出しは `### {m}回目`。見出しに実行者名や日時を入れない。`{m}` は `## team-implement` の最新回の番号（無ければ 1）。同じ m を別の実行者が再レビューしてよく、同じ見出しが既にあってもそのまま並べる（区別は次の `利用AI:` の行で付ける）
-- `--label` があれば見出しの**すぐ下の行**（空行を挟まない）に `利用AI: {label}（{YYYY-MM-DD HH:MM}）` を書く。無ければこの行は書かない（自分の名前を推定して書かない）
-- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `利用AI:` の行だけで示す）
+- 見出しは `### round {m}`。見出しに実行者名や日時を入れない。`{m}` は `## team-implement` の最新回の番号（無ければ 1）。同じ m を別の実行者が再レビューしてよく、同じ見出しが既にあってもそのまま並べる（区別は次の `AI:` の行で付ける）
+- `--label` があれば見出しの**すぐ下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く。無ければこの行は書かない（自分の名前を推定して書かない）
+- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - **FAIL でも必ず書く**（差し戻し履歴を残すため）
 - 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
 
 ## 対話・外部ツール
 
-- ユーザーに質問できる環境なら質問してよい。できない（非対話実行）なら止まらず妥当な推定で続行し、置いた前提を節内に `#### 前提（推定）` として残す
+- ユーザーに質問できる環境なら質問してよい。できない（非対話実行）なら止まらず妥当な推定で続行し、置いた前提を節内に `#### assumptions (inferred)` として残す
 - サブエージェント・ブラウザ・Linear 連携は「使えるなら使う、無ければ自分で行い、その旨を節に書く」
 - 外部 AI にレビューを頼むときは `~/.agents/skills/external-review/SKILL.md` の手順を使う（`herdr-agent.sh ensure` で実装者と別ファミリのモデルを 1 つ立て、`ask --answer-file` で同期に受ける）。呼び出し方は `$HOME/.claude/rules/tool-routing.md`「external-review（独立レビュー）」。失敗したら `セカンドオピニオン不可: {理由}` と書き、別モデルに切り替えない
 - Linear: 連携ツールがあれば `LINEAR_ID` にレビュー結果コメントを投稿し、無ければ投稿しない。Linear のステータスは変えない
@@ -94,9 +94,11 @@ git diff                           # 追跡済みファイルの差分。未追�
 
 | tier | 観点 |
 |---|---|
+| XS | Quality / Logic |
 | S | Quality / Logic |
 | M | Quality / Logic、Security |
 | L | Quality / Logic、Security、Simplify |
+| XL | Quality / Logic、Security、Simplify |
 
 各観点で、指摘を severity（critical / major / minor）付きで列挙する。
 
@@ -106,7 +108,7 @@ git diff                           # 追跡済みファイルの差分。未追�
 
 - Plan の手順が `- skip:` になっている場合は理由が書かれているかを見る（理由の無い skip は minor）
 
-独立レビュー（別モデル）が取れないときの救済として、サブエージェント（別コンテキスト）が使えれば同じ観点のセカンドオピニオンを 1 回だけ取ってよい（同一モデルなので `independent: no` のまま。PASS にできない＝ BLOCKED。`reviewer:` には書かない）。変更内容が長いのでプロンプトはファイルに落として渡す。使えない・エラー・空返却なら再試行せず `##### セカンドオピニオン` に「セカンドオピニオン不可: {理由}」と書く。
+独立レビュー（別モデル）が取れないときの救済として、サブエージェント（別コンテキスト）が使えれば同じ観点のセカンドオピニオンを 1 回だけ取ってよい（同一モデルなので `independent: no` のまま。PASS にできない＝ BLOCKED。`reviewer:` には書かない）。変更内容が長いのでプロンプトはファイルに落として渡す。使えない・エラー・空返却なら再試行せず `##### second opinion` に「セカンドオピニオン不可: {理由}」と書く。
 
 ### Security（tier M 以上）
 
@@ -120,7 +122,7 @@ git diff                           # 追跡済みファイルの差分。未追�
 - [ ] ログに秘密情報・個人情報を出していない
 - [ ] 新しい依存はバージョンを固定している（`==`）。不要な依存を増やしていない
 
-### Simplify（tier L）
+### Simplify（tier L 以上）
 
 変更ファイルを読み、過剰な複雑さ・重複・再利用できる既存コードの観点で指摘する。**コードは書き換えない**（指摘のみ）。
 
@@ -141,6 +143,8 @@ git diff                           # 追跡済みファイルの差分。未追�
 - **ブラウザ表示系:** 対象ページを開いて操作し、各状態を確認する。使うツールは問わない。ブラウザを操作できる環境でなければ「未実施: {理由}」と書く
 - **ロジック系:** プロジェクトのテストを実行し、新規実装に対応するテストがあるかも確認する。テストが無い・実行できない場合は「未実施: {理由}」と書く
 
+XS は動作検証を省いてよい（「未実施: XS のため」と書く）。
+
 ---
 
 ## STEP 4: 判定
@@ -155,7 +159,7 @@ git diff                           # 追跡済みファイルの差分。未追�
 
 - **PASS** — 独立レビューが取れ、critical / major がゼロ
 - **FAIL** — critical または major が 1 件以上
-- **BLOCKED** — 独立レビューを証明できない（`--label` 無し / 実装者の `利用AI:` 無し / 実装者と同一）。FAIL ではない（差し戻さない）
+- **BLOCKED** — 独立レビューを証明できない（`--label` 無し / 実装者の `AI:` 無し / 実装者と同一）。FAIL ではない（差し戻さない）
 
 ---
 
@@ -164,15 +168,15 @@ git diff                           # 追跡済みファイルの差分。未追�
 **[MUST]** TASK_FILE の `## team-review` の末尾に以下を追記する（FAIL でも必ず書く）。
 
 ```markdown
-### {m}回目
-利用AI: {label}（{YYYY-MM-DD HH:MM}）
+### round {m}
+AI: {label}（{YYYY-MM-DD HH:MM}）
 
-#### 判定: PASS / FAIL / BLOCKED
+#### VERDICT: PASS / FAIL / BLOCKED
 
-##### 独立レビュー不可
+##### independent review unavailable
 （BLOCKED のときのみ。理由を書く）
 
-#### 前提（推定）
+#### assumptions (inferred)
 （非対話実行で推定した前提があるときのみ）
 
 #### コードレビュー統合結果
@@ -180,14 +184,14 @@ git diff                           # 追跡済みファイルの差分。未追�
 ##### Quality / Logic
 - [severity] 指摘内容
 
-##### セカンドオピニオン
+##### second opinion
 - [severity] 指摘内容（取れなかった場合は「セカンドオピニオン不可: {理由}」）
 
 ##### Security
-- [severity] 指摘内容（tier S では「対象外」）
+- [severity] 指摘内容（tier M 未満では「対象外」）
 
 ##### Simplify
-- [severity] 指摘内容（tier S / M では「対象外」）
+- [severity] 指摘内容（tier L 未満では「対象外」）
 
 ##### 統合サマリー
 - 複数観点で共通の指摘（severity 引き上げ）
@@ -205,14 +209,14 @@ git diff                           # 追跡済みファイルの差分。未追�
 - 結果サマリー
 - 失敗したテスト（あれば）
 
-#### 申し送り事項（minor）
+#### handover notes（minor）
 - deploy フェーズへの注意点
 - リファクタリング推奨（次タスクで対応）
 ```
 
 **[MUST]** Linear 連携ツールがあれば `LINEAR_ID` に PASS / FAIL とサマリーをコメント投稿する（ステータスは変えない）。
 
-コメントが 3 行以上になるなら、文面は `~/.claude/scripts/draft.sh --kind=reply` に下書きさせる（投稿は自分。返ってきた文面は事実・数値を照合してから使う）。指摘への返信を書くときも同じ。使ったら `利用AI:` に `文面: pi/<model>` を併記する。
+コメントが 3 行以上になるなら、文面は `~/.claude/scripts/draft.sh --kind=reply` に下書きさせる（投稿は自分。返ってきた文面は事実・数値を照合してから使う）。指摘への返信を書くときも同じ。使ったら `AI:` に `文面: pi/<model>` を併記する。
 
 ---
 
@@ -223,14 +227,14 @@ git diff                           # 追跡済みファイルの差分。未追�
 ```markdown
 ### RESULT
 - phase: team-review
-- task_file: {絶対パス}
-- written: yes | no（理由）
-- section: `## team-review` > `### {m}回目`
-- linear: posted | 未投稿（理由）
+- task_file: {absolute path}
+- written: yes | no (reason)
+- section: `## team-review` > `### round {m}`
+- linear: posted | not posted (reason)
 - verdict: PASS | FAIL | BLOCKED
-- reviewer: {label | なし}
+- reviewer: {label | none}
 - independent: yes | no
 
 ### SECTION
-{書いた節を見出し（### …）から丸ごとそのまま。written: no のときも必ず出す}
+{the section verbatim from its heading (### …); include it even when written: no}
 ```

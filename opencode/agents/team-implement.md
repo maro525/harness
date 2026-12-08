@@ -13,7 +13,7 @@ permission:
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
+$ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
 ```
 
 ---
@@ -37,16 +37,18 @@ feature ブランチで作業し（TASK_FILE の `## Meta` に `branch:` があ�
 
 | tier | 体制 |
 |------|------|
+| XS | 自分で実装する |
 | S | 自分で実装する |
 | M | 自分で実装するか、独立したモジュールを 1-2 subagent（`task` tool）に並列で任せて統合する |
 | L | モジュール単位で分割して subagent に割り当てる（実装・テストまで担当モジュール内で完結）。依存の調整と統合は自分が行う |
+| XL | L と同じ。移行を伴うなら Design の位相（フェーズ境界）ごとに区切って実装し、位相の最後でテストを通す |
 
 ---
 
 ## 実装中のエスカレーション確認
 
 `AGENTS.md` の「ADAPTIVE EXECUTION」のエスカレーションに従って tier を再評価する。
-引き上げが必要と判断したら**実装を中断**し、今回の `### {m}回目` に `#### ESCALATION` を書き、最終レスポンスで `ESCALATION: {新しい tier}: {理由}` を返す。
+引き上げが必要と判断したら**実装を中断**し、今回の `### round {m}` に `#### ESCALATION` を書き、最終レスポンスで `ESCALATION: {新しい tier}: {理由}` を返す。
 それまでの変更は作業ブランチに残したままにする。tier の更新と計画のやり直しは orchestrate が行う。
 
 ---
@@ -59,14 +61,14 @@ Plan のタスクがすべて完了し、テストがすべて通過したら OU
 
 ## OUTPUT
 
-TASK_FILE の `## team-implement` に `### {m}回目` として追記する（既存の回は上書きしない。`{m}` は既存の最大 + 1、初回は `1回目`。追加依頼の番号 `{n}` とは別）。`--label` があれば `### {m}回目` のすぐ下（空行を挟まない）に `利用AI: {label}（{YYYY-MM-DD HH:MM}）` を書く（無ければ書かない）。作業ブランチ名を `## Meta` の `branch:` に、作業ブランチを切ったときにいたブランチを `base:` に記入する（差し戻し時・追加修正時は既存の `base:` をそのまま残す）。
+TASK_FILE の `## team-implement` に `### round {m}` として追記する（既存の回は上書きしない。`{m}` は既存の最大 + 1、初回は `round 1`。追加依頼の番号 `{n}` とは別）。`--label` があれば `### round {m}` のすぐ下（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く（無ければ書かない）。作業ブランチ名を `## Meta` の `branch:` に、作業ブランチを切ったときにいたブランチを `base:` に記入する（差し戻し時・追加修正時は既存の `base:` をそのまま残す）。
 
 ```markdown
 ## team-implement
 
-### {m}回目
+### round {m}
 
-#### 実装サマリー
+#### implementation summary
 - 実装したモジュール・ファイル一覧
 - 主要な実装判断とその理由
 

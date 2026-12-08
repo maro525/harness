@@ -126,7 +126,7 @@ ask=("$CONSULT" --to "$TARGET")
 if ! "${ask[@]}" - < "$tmpdir/prompt.md" > "$out" 2> "$err"; then
   echo "$PROG: gemini が書けなかった（下書きは作っていない）。材料かネットワークを確かめる" >&2
   sed 's/^/  /' "$err" >&2
-  echo "$PROG: 下書きフェーズは飛ばす。呼び出し元が自分で書き、利用AI: に自分のモデルを書く" >&2
+  echo "$PROG: 下書きフェーズは飛ばす。呼び出し元が自分で書き、AI: に自分のモデルを書く" >&2
   exit 1
 fi
 

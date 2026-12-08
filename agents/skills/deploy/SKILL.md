@@ -19,7 +19,7 @@ metadata:
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
 ```
 
 | 引数 | 説明 |
@@ -27,15 +27,15 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear
 | `--task-file` | **必須。** 無ければ中止して報告する |
 | `--tier` | 省略時は `## Meta` の `tier:`、それも無ければ S |
 | `--linear-id` | 省略時は `## Meta` の `linear_id:`。無い／`NOLINEAR` なら Linear には投稿しない |
-| `--label` | 実行者名（例 `{ai}/{model}`）。呼び出し元が付ける。書いた見出しの直下の `利用AI:` 行に書く。直接呼ぶときは省略可 |
+| `--label` | 実行者名（例 `{ai}/{model}`）。呼び出し元が付ける。書いた見出しの直下の `AI:` 行に書く。直接呼ぶときは省略可 |
 
 ## 書き込み規約
 
 - 書くのは `## deploy` の節だけ。`## Meta` の `status:` は**絶対に書かない**。`##` 見出しは増やさない（kanban が `##` 見出しで列を判定する。`###` 以下は自由）。`## deploy` の外には何も追記しない
-- 新規作成型: `## deploy` に `#### PR / MR` と `#### 申し送り事項` を書く
-- 追加 push 型: `## deploy` に既に PR / MR URL があれば上書きせず、末尾に `#### 追加 push（追加依頼 {n}）` を追記する（`### Plan` 末尾に `#### 追加依頼 {n}` が無ければ `#### 追加 push（{YYYY-MM-DD HH:MM}）`）
-- 見出しに実行者名を入れない。`--label` があれば、書いた見出し（`#### PR / MR` または `#### 追加 push（…）`）の**すぐ下の行**（空行を挟まない）に `利用AI: {label}` を書く（日時は `- 作成日時:` / `- 日時:` の行にあるので付けない）。無ければこの行は書かない（自分の名前を推定して書かない）
-- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `利用AI:` の行だけで示す）
+- 新規作成型: `## deploy` に `#### PR / MR` と `#### handover notes` を書く
+- 追加 push 型: `## deploy` に既に PR / MR URL があれば上書きせず、末尾に `#### additional push (request {n})` を追記する（`### Plan` 末尾に `#### 追加依頼 {n}` が無ければ `#### 追加 push（{YYYY-MM-DD HH:MM}）`）
+- 見出しに実行者名を入れない。`--label` があれば、書いた見出し（`#### PR / MR` または `#### additional push (…)`）の**すぐ下の行**（空行を挟まない）に `AI: {label}` を書く（日時は `- created:` / `- 日時:` の行にあるので付けない）。無ければこの行は書かない（自分の名前を推定して書かない）
+- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
 
 ## git ルール
@@ -50,7 +50,7 @@ git remote get-url origin        # github.com → gh / それ以外の GitLab（
 
 ## 対話・外部ツール
 
-- ユーザーに質問できる環境なら質問してよい。できない（非対話実行）なら止まらず妥当な推定で続行し、置いた前提を `## deploy` に `#### 前提（推定）` として残す。**ただし下記の停止条件は推定で突破しない**（中止して報告する）
+- ユーザーに質問できる環境なら質問してよい。できない（非対話実行）なら止まらず妥当な推定で続行し、置いた前提を `## deploy` に `#### assumptions (inferred)` として残す。**ただし下記の停止条件は推定で突破しない**（中止して報告する）
 - Linear: 連携ツールがあれば `LINEAR_ID` にコメントを投稿し、無ければ投稿しない。Linear のステータスは変えない（"In Review" への変更は呼び出し元が行う）
 
 ---
@@ -59,7 +59,7 @@ git remote get-url origin        # github.com → gh / それ以外の GitLab（
 
 開始前に必ず TASK_FILE の以下を読む。
 
-1. `## team-review` の最新回 — 直近 verdict（`#### 判定` / `**VERDICT:**`）が **PASS でなければ中止**して報告する（`BLOCKED` / `FAIL` / 欠落。PR は作らない）。申し送り事項は PR 本文に使う
+1. `## team-review` の最新回 — 直近 verdict（`#### VERDICT` / `**VERDICT:**`）が **PASS でなければ中止**して報告する（`BLOCKED` / `FAIL` / 欠落。PR は作らない）。申し送り事項は PR 本文に使う
 2. `## Meta` の `branch:` / `base:` — push する作業ブランチと、その分岐元。**`branch:` が空なら中止**して報告する
 3. `## team-implement` — PR 本文とコミットメッセージに書く変更内容（新規作成なら全回。追加 push なら `#### 追加依頼 {n}` の「扱い」行に書いた開始回から最新回まで全回。差し戻しがあると追加依頼の本体は最新回より前の回にあるため、最新回だけ読まない）
 4. `## deploy` の `PR/MR:` — 既存 PR / MR の URL（あれば追加 push）
@@ -112,7 +112,7 @@ Related to #34
 ```
 
 帰ってきた文面を**確かめてから** `--description-file` / `-F` に渡す（事実・数値・ID は自分で照合する）。
-使ったら `## deploy` の `利用AI:` に `文面: pi/<model>` を併記する。`draft.sh` が exit 1 なら
+使ったら `## deploy` の `AI:` に `文面: pi/<model>` を併記する。`draft.sh` が exit 1 なら
 下書きフェーズを飛ばして自分で書き、そうしたことを報告に残す（往復は 1〜4 分）。
 
 禁則（magic word として読ませるため）:
@@ -121,13 +121,13 @@ Related to #34
 - 行頭を `/` にしない（GitLab が quick action として扱う）
 - `NOLINEAR` なら Linear の行は書かない。書く行が 1 つも無ければ `## 関連` ごと書かない
 
-申し送りの判定（`## deploy` の `#### 申し送り事項` に書く。追加 push 型は `- 申し送り事項:` の行に含める）:
+申し送りの判定（`## deploy` の `#### handover notes` に書く。追加 push 型は `- handover:` の行に含める）:
 - **base がデフォルトブランチでない:** `Closes` は GitHub では base がデフォルトブランチの PR でしか効かず、GitLab もデフォルトブランチへのマージで閉じる。`Closes` の行がある PR / MR で base ≠ デフォルトブランチなら「マージしても #N は自動では閉じない」と書く（行はそのまま書く）。デフォルトブランチは `git symbolic-ref --short refs/remotes/origin/HEAD` の `origin/` を除いた名前（無ければ GitHub は `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`、GitLab は `glab repo view --output json | jq -r .default_branch`）
 - **ブランチ名に ID が無い:** `branch:` に `{LINEAR_ID}` を小文字にした文字列が含まれなければ「ブランチ名に Linear ID が無い（タイトル・本文で紐づけ）」と書く（deploy はブランチ名を変えない）
 
 ### 停止条件（まとめ）
 
-以下は推定で突破せず、中止して最終メッセージに `pr: 中止（理由）` を書く。
+以下は推定で突破せず、中止して最終メッセージに `pr: aborted (reason)` を書く。
 
 - `--task-file` が無い／TASK_FILE が読めない
 - `## team-review` の最新回が PASS でない
@@ -144,7 +144,7 @@ Related to #34
 - **TASK_FILE のスコープ外の変更は巻き込まない**（Brief の対象外のファイル・別タスクの持ち越し変更は `git add` しない。`git add -A` は使わずファイルを指定する）
 - **TASK_FILE 自体はコミットしない**（そもそもリポジトリ外にある。`## deploy` はこの後 STEP 4 で書く）
 - メッセージは `## team-implement` の内容から作る。追加 push なら本文に `追加依頼 {n}` を書く
-- **下書きは `draft.sh` に任せる**（本文が 3 行以上になるとき）。`~/.claude/scripts/draft.sh --kind=commit` に `## team-implement` の要約を渡し、帰ってきた文面を確かめてから使う。使ったときは報告の `利用AI:` に「メッセージ: pi/{model}」を併記する（件名だけなら自分で書いてよい）
+- **下書きは `draft.sh` に任せる**（本文が 3 行以上になるとき）。`~/.claude/scripts/draft.sh --kind=commit` に `## team-implement` の要約を渡し、帰ってきた文面を確かめてから使う。使ったときは報告の `AI:` に「メッセージ: pi/{model}」を併記する（件名だけなら自分で書いてよい）
 
 ```bash
 git status --porcelain                       # 対象ファイルを確認
@@ -178,7 +178,7 @@ git merge-base --is-ancestor origin/{branch} {branch}   # 偽（exit≠0）な�
 
 本文に含める内容:
 
-- 変更の概要（`## team-implement` の実装サマリー）
+- 変更の概要（`## team-implement` の `#### implementation summary`）
 - `## startproject` > `### Brief` の成功基準
 - `## team-review` の申し送り事項（minor 指摘）
 - 末尾に `## 関連`（「紐づけの規則」のテンプレートと禁則）
@@ -204,7 +204,7 @@ glab mr create --target-branch {base} --source-branch {branch} --title "{title}"
 
 `## team-implement` は差し戻しで複数回になることがあるので、開始回（追加依頼の本体）から最新回（差し戻し対応）まで全回を要約する。team-review は最終回（PASS）だけを書く。`#### 追加依頼 {n}` が無い場合は見出しを `## 追加変更（{YYYY-MM-DD HH:MM}）` にし、依頼内容の行は省く。
 
-**紐づけの追記:** 既存の本文を読み、次の行のうち本文に**まだ無い行だけ**を上の追記の直後に `### 関連（追加依頼 {n}）`（`#### 追加依頼 {n}` が無ければ `### 関連（{YYYY-MM-DD HH:MM}）`）として足す（書く行が無ければ見出しごと省く。書き方と禁則は「紐づけの規則」）。
+**紐づけの追記:** 既存の本文を読み、次の行のうち本文に**まだ無い行だけ**を上の追記の直後に `### related (request {n})`（`#### 追加依頼 {n}` が無ければ `### 関連（{YYYY-MM-DD HH:MM}）`）として足す（書く行が無ければ見出しごと省く。書き方と禁則は「紐づけの規則」）。
 
 - `Part of {LINEAR_ID}` — 本文に `{LINEAR_ID}` を含む magic word の行（`Part of` / `Closes` / `Fixes` / `Resolves` / `Refs` / `Related to` など + ID）が無いとき（旧形式の「関連 Linear タスク: {ID}」だけの PR を補う。LINEAR_ID が無い／`NOLINEAR` なら書かない）
 - `## Meta` の `issue:` の各要素の行（`Closes {ref}` / `Related to {ref}`）— 同じ行が本文に無いとき（追加依頼で増えた分が入る）
@@ -224,32 +224,32 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 
 ```markdown
 #### PR / MR
-利用AI: {label}
-- 作成日時: {timestamp}
+AI: {label}
+- created: {timestamp}
 - ブランチ: {branch} → {base}
 - PR/MR: {PR/MR URL}
-- 紐づけ: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
+- linked: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
 
-#### 申し送り事項
+#### handover notes
 - 次タスクへの注意点
 - team-review の minor 指摘（対応推奨）
 - 紐づけの注意（該当時のみ）: base がデフォルトブランチでない（`Closes` は自動では閉じない）／ブランチ名に Linear ID が無い／`issue:` の形式が崩れていて書かなかった要素
 ```
 
-**追加 push 型**（既存の `## deploy` は上書きせず、末尾に追記する。`#### 申し送り事項` を分けず 1 見出しにまとめる）:
+**追加 push 型**（既存の `## deploy` は上書きせず、末尾に追記する。`#### handover notes` を分けず 1 見出しにまとめる）:
 
 ```markdown
-#### 追加 push（追加依頼 {n}）
-利用AI: {label}
+#### additional push (request {n})
+AI: {label}
 - 日時: {timestamp}
 - ブランチ: {branch} → {base}（既存 PR/MR: {URL}）
 - コミット: {追加したコミットの hash}
 - 本文追記: 「## 追加変更（追加依頼 {n}）」
-- 紐づけ: {`### 関連（…）` に追記した行} | なし（追記なし）
-- 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
+- linked: {`### related (…)` に追記した行} | none (nothing added)
+- handover: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 ```
 
-非対話実行で推定した前提があれば、書いた見出し（`利用AI:` の行があればその後）の直後に `#### 前提（推定）` を添える。
+非対話実行で推定した前提があれば、書いた見出し（`AI:` の行があればその後）の直後に `#### assumptions (inferred)` を添える。
 
 **[MUST]** Linear 連携ツールがあれば `LINEAR_ID` にコメントを投稿する（ステータスは変えない）。
 
@@ -262,18 +262,18 @@ Linear issue への PR の添付（連携が無い環境での `links` による
 
 ## 最終メッセージ
 
-必ずこの形で終える。TASK_FILE への書き込みは作業ブランチ上で未コミットのまま残す（コミット・push と分岐元への復帰は呼び出し元が行う）。TASK_FILE に書けなかった場合（サンドボックス等）は `written: no` とし、呼び出し元が `SECTION` の内容を代筆する。中止した場合は TASK_FILE には何も書かず、`written: no（中止）` と `pr: 中止（理由）` で返す（`SECTION` には中止理由を `### 中止` として書く。これは報告用で、呼び出し元も代筆しない）。
+必ずこの形で終える。TASK_FILE への書き込みは作業ブランチ上で未コミットのまま残す（コミット・push と分岐元への復帰は呼び出し元が行う）。TASK_FILE に書けなかった場合（サンドボックス等）は `written: no` とし、呼び出し元が `SECTION` の内容を代筆する。中止した場合は TASK_FILE には何も書かず、`written: no（中止）` と `pr: aborted (reason)` で返す（`SECTION` には中止理由を `### aborted` として書く。これは報告用で、呼び出し元も代筆しない）。
 
 ```markdown
 ### RESULT
 - phase: deploy
-- task_file: {絶対パス}
-- written: yes | no（理由）
-- section: `## deploy` > `#### PR / MR` | `#### 追加 push（…）` | `### 中止`
-- linear: posted | 未投稿（理由）
-- pr: {PR/MR URL} | 中止（理由）
-- linked: {`紐づけ:` 行と同じ内容} | なし | 中止
+- task_file: {absolute path}
+- written: yes | no (reason)
+- section: `## deploy` > `#### PR / MR` | `#### additional push (…)` | `### aborted`
+- linear: posted | not posted (reason)
+- pr: {PR/MR URL} | aborted (reason)
+- linked: {same as the `linked:` line written in the section} | none | aborted
 
 ### SECTION
-{書いた節を見出し（### …）から丸ごとそのまま。written: no のときも必ず出す}
+{the section verbatim from its heading (### …); include it even when written: no}
 ```

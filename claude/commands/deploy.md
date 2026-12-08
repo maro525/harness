@@ -28,7 +28,7 @@ git は `$HOME/.claude/rules/tool-routing.md` の「Git Operations」（保護�
 引数で指示された書き込み系 git 操作（「Git Operations」の書き込み系）を実行する。
 
 - 履歴を書き換える操作（rebase、`reset --hard`、force push）は実行前にユーザーに確認する
-- 完了後、実行したコマンドと結果（コミットハッシュ・ブランチ名・PR/MR URL など）を日本語で簡潔に返す
+- 完了後、実行したコマンドと結果（コミットハッシュ・ブランチ名・PR/MR URL など）を英語で簡潔に返す
 
 ### /orchestrate 由来の PR ブランチへのガード
 
@@ -56,7 +56,7 @@ git は `$HOME/.claude/rules/tool-routing.md` の「Git Operations」（保護�
 ### Input
 
 ```
-引数の形式: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
+引数の形式: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
 ```
 
 | 引数 | 説明 |
@@ -69,7 +69,7 @@ git は `$HOME/.claude/rules/tool-routing.md` の「Git Operations」（保護�
 
 開始前に必ず TASK_FILE の以下を読む。
 
-1. `## team-review` の最新回 — 直近 verdict（`#### 判定` / `**VERDICT:**`）が **PASS でなければ中止**して報告する（`BLOCKED` / `FAIL` / 欠落。PR は作らない）。申し送り事項は PR 本文に使う
+1. `## team-review` の最新回 — 直近 verdict（`#### VERDICT` / `**VERDICT:**`）が **PASS でなければ中止**して報告する（`BLOCKED` / `FAIL` / 欠落。PR は作らない）。申し送り事項は PR 本文に使う
 2. `## Meta` の `branch:` / `base:` — push する作業ブランチと、その分岐元
 3. `## team-implement` — PR 本文に書く変更内容（新規作成なら全回。追加 push なら `#### 追加依頼 {n}` の「扱い」行に書いた開始回から最新回まで全回。差し戻しがあると追加依頼の本体は最新回より前の回にあるため、最新回だけ読まない）
 4. `## deploy` の `PR/MR:` — 既存 PR / MR の URL（あれば追加 push）
@@ -126,7 +126,7 @@ Related to #34
 
 作業ブランチ上の未コミット変更（team-implement の実装。レビュー通過済み）をコミットする。メッセージは `## team-implement` の内容から作る（追加 push なら `#### 追加依頼 {n}` の「扱い」行に書いた開始回から最新回まで全回の内容。`追加依頼 {n}` を本文に書く）。TASK_FILE のスコープ外の変更が作業ツリーにあれば巻き込まない。**TASK_FILE はリポジトリ外にあるので、そもそもコミット対象に入らない**（`git add -A` は使わずファイルを指定する）。
 
-**任意: コミットメッセージの下書きを `draft.sh` に依頼してよい。** 本文が 3 行以上になるときは、`## team-implement` の要約を渡して書かせ、内容を確かめてから使う（モデル名を記憶しない）。依頼した場合は報告の `利用AI:` に「メッセージ: pi/{model}」のように併記する。件名だけなら自分で書いてよい。
+**任意: コミットメッセージの下書きを `draft.sh` に依頼してよい。** 本文が 3 行以上になるときは、`## team-implement` の要約を渡して書かせ、内容を確かめてから使う（モデル名を記憶しない）。依頼した場合は報告の `AI:` に「メッセージ: pi/{model}」のように併記する。件名だけなら自分で書いてよい。
 
 ```bash
 ~/.claude/scripts/external-ask.sh --to agy - <<'EOF'
@@ -165,7 +165,7 @@ base は `base:` のブランチ（空ならリポジトリのデフォルトブ
 
 `## team-implement` は差し戻しで複数回になることがあるので、開始回（追加依頼の本体）から最新回（差し戻し対応）まで全回を要約する。team-review は最終回（PASS）だけを書く。
 
-**紐づけの追記:** 既存の本文を読み、次の行のうち本文に**まだ無い行だけ**を上の追記の直後に `### 関連（追加依頼 {n}）` として足す（書く行が無ければ見出しごと省く。書き方と禁則は「紐づけの規則」）。
+**紐づけの追記:** 既存の本文を読み、次の行のうち本文に**まだ無い行だけ**を上の追記の直後に `### related (request {n})` として足す（書く行が無ければ見出しごと省く。書き方と禁則は「紐づけの規則」）。
 
 - `Part of {LINEAR_ID}` — 本文に `{LINEAR_ID}` を含む magic word の行（`Part of` / `Closes` / `Fixes` / `Resolves` / `Refs` / `Related to` など + ID）が無いとき（旧形式の「関連 Linear タスク: {ID}」だけの PR を補う。`NOLINEAR` なら書かない）
 - `## Meta` の `issue:` の各要素の行（`Closes {ref}` / `Related to {ref}`）— 同じ行が本文に無いとき（追加依頼で増えた分が入る）
@@ -185,12 +185,12 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 ### DEPLOY
 
 #### PR / MR
-- 作成日時: {timestamp}
+- created: {timestamp}
 - ブランチ: {branch} → {base}
 - PR/MR: {PR/MR URL}
-- 紐づけ: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
+- linked: {LINEAR_ID}（タイトル / 本文 `Part of` / ブランチ名 のうち入ったもの）、{`Closes #12`、`Related to #34` など本文に書いた行} | なし
 
-#### 申し送り事項
+#### handover notes
 - 次タスクへの注意点
 - team-review の minor 指摘（対応推奨）
 - 紐づけの注意（該当時のみ）: base がデフォルトブランチでない（`Closes` は自動では閉じない）／ブランチ名に Linear ID が無い／`issue:` の形式が崩れていて書かなかった要素
@@ -201,23 +201,23 @@ glab mr view {IID} --output json | jq -r .description > body.md && printf '\n{�
 - コミット履歴（`git log --oneline` の出力）
 - team-review の結果サマリー
 - PR/MR リンク
-- 紐づけ（`紐づけ:` 行と同じ内容）
+- 紐づけ（`linked:` 行と同じ内容）
 ```
 
 Linear issue への PR の添付（GitHub 連携が無いときの `links` による代替）は deploy では行わない。呼び出し元（`/orchestrate` STEP 6b）が行う。
 
-**追加 push 型**（呼び出し元は `## deploy` の末尾に追記する。`#### 申し送り事項` を分けず 1 見出しにまとめる）:
+**追加 push 型**（呼び出し元は `## deploy` の末尾に追記する。`#### handover notes` を分けず 1 見出しにまとめる）:
 
 ```markdown
 ### DEPLOY
 
-#### 追加 push（追加依頼 {n}）
+#### additional push (request {n})
 - 日時: {timestamp}
 - ブランチ: {branch} → {base}（既存 PR/MR: {URL}）
 - コミット: {追加したコミットの hash}
 - 本文追記: 「## 追加変更（追加依頼 {n}）」
-- 紐づけ: {`### 関連（追加依頼 {n}）` に追記した行} | なし（追記なし）
-- 申し送り事項: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
+- linked: {`### related (request {n})` に追記した行} | none (nothing added)
+- handover: {次タスクへの注意点・team-review 最終回（PASS）の minor 指摘・紐づけの注意（該当時のみ）}
 
 ### LINEAR_COMMENT
 （Linear に投稿する追加 push 完了コメント本文。以下を含める）

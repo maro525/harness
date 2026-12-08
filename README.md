@@ -96,7 +96,7 @@ kanban は `uv tool install --editable ~/src/harness/kanban`（詳細は `kanban
   --answer-file /tmp/question.answer.md --timeout 20m
 ```
 
-一発だけでよい調べもの（gemini = `agy`）と下書きは `external-ask.sh` を使う（`draft.sh` はそのラッパー）。失敗しても別モデルに切り替えず、`設計相談不可: {理由}` / `セカンドオピニオン不可: {理由}` を書く。`利用AI:` には `ensure` の `MODEL=` か `external-ask.sh` の `AI_MODEL=` を書く。ルールの正本は `claude/rules/tool-routing.md`「external-review（独立レビュー・設計相談）」。
+一発だけでよい調べもの（gemini = `agy`）と下書きは `external-ask.sh` を使う（`draft.sh` はそのラッパー）。失敗しても別モデルに切り替えず、`設計相談不可: {理由}` / `セカンドオピニオン不可: {理由}` を書く。`AI:` には `ensure` の `MODEL=` か `external-ask.sh` の `AI_MODEL=` を書く。ルールの正本は `claude/rules/tool-routing.md`「external-review（独立レビュー・設計相談）」。
 
 ## PM・manager・worker の 3 層
 
@@ -115,7 +115,7 @@ PM (pm-<repo>[-<suffix>]) ──ask──▶ manager (manager-<repo>[-<suffix>]�
 - 手順は `agents/skills/pm-mode/SKILL.md` と `agents/skills/manager/SKILL.md`（どちらも `~/.agents/skills/` に配布）。Claude 用の入口は `claude/skills/manager/SKILL.md`
 - PM のチャットを開くところだけを切り出したのが `pm-start`（`agents/skills/pm-start/SKILL.md`）。人が付けた名前をチャット名にし、`herdr-agent.sh manager` を 1 回だけ呼んで `PM=` と manager の名前を返す。承認ダイアログと番号選択だけを見張るのが `babysit`（`agents/skills/babysit/SKILL.md`）。15 分ごとに manager の inbox と子の pane を見て、manager が判断できるものは Herdr 経由で片付け、できなければ人に 1 回だけ聞く
 - `delegate` / `report` / `inbox` の実体は `~/.claude/scripts/herdr-agent.sh`。inbox は `~/.cache/harness/inbox/<boss>/`、通知は `herdr agent prompt` の 1 行
-- bg で待たない。待つのは「報告あり」と watcher の停止通知だけ
+- bg で待たない。待つのは子からの `report` と watcher の停止通知だけ
 - セッションは Herdr の中でだけ立てる（`tmux` / `screen` / `nohup` / `claude --bg` を使わない）
 
 ```bash
@@ -160,7 +160,7 @@ M=$(~/.claude/scripts/herdr-agent.sh manager)   # 常に ~/src
 
 - runner: `claude` / `opencode2` / `opencode` / `pi` / `codex` / `cline`。既定の失敗連鎖は codex → cline → pi（各 CLI の既定モデル）
 - `--dry-run` で起動コマンドだけ確認できる（トークンを使わない）
-- 実際に走った runner / モデルは stderr の `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` で返り、`利用AI:` 行には `--label` でそのまま入る
+- 実際に走った runner / モデルは stderr の `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` で返り、`AI:` 行には `--label` でそのまま入る
 - 契約（引数・書き込み規約・`### RESULT` / `### SECTION`・`### QUESTIONS`・`status:` の専権）は `docs/phase-contract.md`
 - 機械検査: `./checks/phases.sh`（3 系統の定義の揃い / `--task-file`・`--label` / フェーズが `status:` を書いていない / orchestrator の 3F・3P / `phase-run.sh` の runner / 配布対象）
 
@@ -213,7 +213,7 @@ deploy は PR / MR を作る・追記するときに、Linear issue と GitHub /
 
 - 追加修正モードで `--issue` を渡すと、Meta に追記され、既存 PR / MR の本文に無い行だけが `### 関連（追加依頼 {n}）` として足される。旧形式（「関連 Linear タスク: {ID}」だけ）の PR には `Part of {LINEAR_ID}` が補われる（タイトルは変えない）
 - 禁則: Linear ID は大文字、参照は 1 行に 1 つ、コードフェンスの中に書かない、行頭を `/` にしない（GitLab の quick action になる）
-- deploy の返却（`## deploy`）に `紐づけ:` 行が入る。base がデフォルトブランチでない（`Closes` が自動で閉じない）・ブランチ名に ID が無い・`links` で代わりに添付した、は申し送りに書かれる
+- deploy の返却（`## deploy`）に `linked:` 行が入る。base がデフォルトブランチでない（`Closes` が自動で閉じない）・ブランチ名に ID が無い・`links` で代わりに添付した、は申し送りに書かれる
 
 ### Linear 連携の前提と状態遷移（仕様メモ）
 

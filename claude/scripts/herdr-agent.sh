@@ -43,11 +43,17 @@
 #                                                       (on success the child's record gets boss)
 #   herdr-agent.sh report <boss> <report-file|-> [--from CHILD] [--kind report|question]
 #                                                       run by the child: inbox file + notify
-#   herdr-agent.sh inbox  [<boss>] [list|read|ack|clear] [<child>|<file>]
+#   herdr-agent.sh inbox  [<boss>] [list|read|ack|clear|wait] [<child>|<file>]
 #                                                       the boss reads its inbox (with the
 #                                                       action first, the boss is resolved
 #                                                       like --boss; ack without a file acks
-#                                                       only what the last read printed)
+#                                                       only what the last read printed).
+#                                                       wait blocks until an unread report
+#                                                       exists, then prints them (returns
+#                                                       at once when some are already unread;
+#                                                       --timeout, default $HERDR_AGENT_TIMEOUT
+#                                                       or 20m; exit 3 on timeout) — one call
+#                                                       instead of polling read in a loop
 #   herdr-agent.sh watch  <child> --boss B [--watch-timeout T]
 #                                                       internal: started detached by delegate
 #
@@ -714,21 +720,21 @@ cmd_manager() {
   # --explain: how this caller's session was decided, and what was looked at.
   # Creates nothing. This is what to paste when a manager will not start.
   if ((EXPLAIN)); then
-    printf 'SESSION=%s\n' "${key:-（なし）}"
+    printf 'SESSION=%s\n' "${key:-(none)}"
     printf 'SOURCE=%s\n' "$source"
-    printf 'PANE=%s\n' "${HERDR_PANE_ID:-（なし）}"
+    printf 'PANE=%s\n' "${HERDR_PANE_ID:-(none)}"
     if [[ -n "$PROC_CHAIN" ]]; then
       printf 'ANCESTORS=\n%s' "$PROC_CHAIN"
     else
-      printf 'ANCESTORS=（探索していない）\n'
+      printf 'ANCESTORS=(not explored)\n'
     fi
     return 0
   fi
 
   if [[ -z "$key" ]]; then
-    [[ -z "$PROC_CHAIN" ]] || printf 'herdr-agent: 先祖（自分→上へ）:\n%s' "$PROC_CHAIN" >&2
+    [[ -z "$PROC_CHAIN" ]] || printf 'herdr-agent: ancestors (self -> up):\n%s' "$PROC_CHAIN" >&2
     manager_log no-session - "$PWD" -
-    die "no session identity: pass --session <token> (docs/naming.md)。何を見たかは \`manager --explain\` で出る" 2
+    die "no session identity: pass --session <token> (docs/naming.md). `manager --explain` shows what was inspected" 2
   fi
 
   dir=${REPO:-$PWD}
@@ -1224,6 +1230,15 @@ cmd_send() {
 cmd_read() {
   [[ -n "$NAME" ]] || die "read needs a name" 2
   herdr agent read "$NAME" --source recent-unwrapped --lines "$LINES"
+  # Scrollback is not the record: a child's report lands in the caller's inbox.
+  # Say so here, at the moment the caller is polling, instead of in a doc.
+  local boss dir n
+  if boss=$(resolve_boss 2>/dev/null) && dir=$(inbox_dir "$boss") && [[ -d "$dir" ]]; then
+    n=$(inbox_files "$dir" "" | wc -l)
+    if ((n > 0)); then
+      echo "herdr-agent: $boss has $n unread report(s) in the inbox (read them with `inbox read`, or wait for the next one with `inbox wait`; do not loop on read)" >&2
+    fi
+  fi
 }
 
 cmd_state() {
@@ -1463,13 +1478,13 @@ write_inbox() {
 notify_boss() {
   local boss=$1 from=$2 kind=$3 path=$4 label out code sound="done" target=$1
   case "$kind" in
-    report) label="報告あり" ;;
-    question) label="質問あり" ;;
-    blocked) label="子が止まった（blocked）" ;;
-    stalled) label="報告なしで停止" ;;
-    gone) label="子が消えた" ;;
-    expired) label="監視の寿命切れ" ;;
-    *) label="inbox（$kind）" ;;
+    report) label="report" ;;
+    question) label="question" ;;
+    blocked) label="child blocked" ;;
+    stalled) label="child stopped without a report" ;;
+    gone) label="child gone" ;;
+    expired) label="watch expired" ;;
+    *) label="inbox ($kind)" ;;
   esac
   # The prompt goes into the boss's input line: it must stay one line.
   boss=$(one_line "$boss")
@@ -1481,7 +1496,7 @@ notify_boss() {
     return 0
   fi
   if herdr agent get "$target" >/dev/null 2>&1; then
-    if out=$(herdr agent prompt "$target" "$label（$from）: $path" 2>&1); then
+    if out=$(herdr agent prompt "$target" "$label ($from): $path" 2>&1); then
       echo "NOTIFY=prompt" >&2
       return 0
     fi
@@ -1489,7 +1504,7 @@ notify_boss() {
     echo "herdr-agent: warning: could not prompt $boss ($code) — showing a notification instead" >&2
     sound=request
   fi
-  if herdr notification show "$label（$from → $boss）" --body "$path" --sound "$sound" >/dev/null 2>&1; then
+  if herdr notification show "$label ($from -> $boss)" --body "$path" --sound "$sound" >/dev/null 2>&1; then
     echo "NOTIFY=notification" >&2
   else
     echo "herdr-agent: warning: could not notify $boss (the report is in the inbox)" >&2
@@ -1529,19 +1544,19 @@ manager_protocol_section() {
 
 ---
 
-## あなたの役割（herdr-agent.sh delegate が自動で付けた節）
+## Your role (the section herdr-agent.sh delegate appended)
 
-あなたは \`$boss\` の下に付いた manager（技術のディレクター）\`$child\` です。自分では実装しません。コードは読み、判断し、依頼文を書いて子に渡します。
+You are the manager (technical director) \`$child\` under \`$boss\`. You do not implement anything yourself. You read code, decide, and write the request that hands work to a child.
 
-- 子は自分で用意する（依頼文も自分で書く。親に書かせない）:
-  - 実作業: \`$self worker <kind>-<purpose> --kind claude --repo ~/src/<repo>\`、続いて \`$self delegate <子の名前> <依頼ファイル> --boss $child\`
-  - さらに子 manager: \`$self manager --parent $child --label <purpose>\` で起こしてから、同じ \`delegate\` で渡す。深さの上限は \`HARNESS_MANAGER_MAX_DEPTH\`（既定 3 段）
-- 1 子 1 委任。同じ子に並行して 2 件渡さない（報告が来てから次を渡す）。同じファイルを 2 人に同時に触らせない
-- 子の報告は自分の inbox に来る: \`$self inbox $child\`（一覧）→ \`read\` → \`ack\`。節目で必ず見る（通知はヒントで、取りこぼしても inbox は残る）
-- \`$boss\` へは、仕事が終わったら 1 回だけ \`$self report $boss <報告ファイル> --from $child\`。子の報告をそのまま貼らず、結論 / 変わったファイル / 確認したこと / 未解決 / 使った AI（モデル名）にまとめる
-- 自分で決められることは自分で決める。上（\`$boss\`）に戻すのは、要件の取捨・不可逆な操作・承認ダイアログだけ
-- リポジトリは読むだけ（\`git log\` / \`status\` / \`diff\`）。編集・テスト・commit は子の仕事
-- 依頼された範囲の外のファイルは変えない。子の承認ダイアログに人の確認なしで答えない
+- You prepare the children yourself, requests included (do not ask the parent to write them):
+  - Real work: \`$self worker <kind>-<purpose> --kind claude --repo ~/src/<repo>\`, then \`$self delegate <child> <request file> --boss $child\`
+  - A child manager: start it with \`$self manager --parent $child --label <purpose>\`, then hand it work with the same \`delegate\`. The depth limit is \`HARNESS_MANAGER_MAX_DEPTH\` (default 3 levels).
+- One delegation per child. Never hand a child two requests at once (send the next after its report). Never let two children touch the same file.
+- A child's report lands in your inbox: \`$self inbox $child\` (list) → \`read\` → \`ack\`. Check it at each milestone (the notification is only a hint; a missed one leaves the report in the inbox).
+- Report to \`$boss\` once when the work is done: \`$self report $boss <report file> --from $child\`. Write it in English. Do not paste the child's report; summarise it as conclusion / files changed / what was checked / unresolved / the AI used, on an \`AI:\` line with its model name.
+- Decide what you can decide. Pass up to \`$boss\` only scope calls, irreversible operations and approval dialogs.
+- The repository is read-only for you (\`git log\` / \`status\` / \`diff\`). Editing, tests and commits are the child's work.
+- Do not change files outside the scope you were given. Do not answer a child's approval dialog without the human's confirmation.
 EOF
 }
 
@@ -1555,19 +1570,19 @@ protocol_section() {
 
 ---
 
-## 報告のしかた（herdr-agent.sh delegate が自動で付けた節）
+## How to report (the section herdr-agent.sh delegate appended)
 
-あなたは司令塔 \`$boss\` から \`$child\` という名前で仕事を任された子エージェントです。司令塔はこの画面を見ていません。結果は次のコマンドで届けてください。
+You are a child agent named \`$child\`, given work by the boss \`$boss\`. The boss does not watch this screen. Send the result with the command below.
 
-- 終わったら、報告を Markdown で書いて **1 回だけ**送る:
-  \`$self report $boss <報告ファイル> --from $child\`
-  （本文を標準入力で渡すなら \`<報告ファイル>\` の代わりに \`-\`）
-- 報告に書くこと: やったこと / 変えたファイル / 確認したこと（実行したコマンドと結果）/ 未解決・判断してほしいこと / **使った AI（モデル名）**
-- **始める前に 1 回だけ** \`~/.claude/scripts/preflight.sh .\` を実行し、\`MISS\` の行だけ報告に写す。\`command -v tsc\` や \`ls node_modules/.bin/*\` を個別に叩き直さない
-- \`node_modules\` が無い・\`pnpm install\` が要るなら、それを報告に書く。依頼文の完了条件に入っていない検証（ビルド・dev サーバの起動確認など）はやらない
-- 質問や判断が必要になったら、そこで作業を止め、質問を書いて \`--kind question\` を付けて送る。ターミナルで返事を待たない
-- 他のエージェントを起動しない・相談しない（\`herdr agent start\`、\`herdr-agent.sh ensure\` / \`delegate\`、\`external-review\`、サブエージェント・タスク委譲系のツールはすべて使わない）
-- 依頼された範囲の外のファイルは変えない
+- When you are done, write the report in Markdown, in English, and send it **once**:
+  \`$self report $boss <report file> --from $child\`
+  (pass \`-\` instead of the report file to send the body on stdin)
+- The report says: what you did / the files you changed / what you checked (the commands you ran and their results) / anything unresolved or needing a decision / **the AI you used, on an \`AI:\` line with its model name**
+- **Before you start, once**, run \`~/.claude/scripts/preflight.sh .\` and copy only the \`MISS\` lines into the report. Do not re-probe with \`command -v tsc\` or \`ls node_modules/.bin/*\`.
+- If \`node_modules\` is missing or \`pnpm install\` is needed, say so in the report. Do not run checks the request does not ask for as a completion condition (builds, starting a dev server, and so on).
+- If you need to ask a question or make a judgment call, stop there, write the question, and send it with \`--kind question\`. Do not wait in the terminal for an answer.
+- Do not start or consult other agents (\`herdr agent start\`, \`herdr-agent.sh ensure\` / \`delegate\`, \`external-review\`, subagents, and any task-delegation tool are all off limits).
+- Do not change files outside the scope you were given.
 EOF
 }
 
@@ -1723,7 +1738,7 @@ inbox_files() {
   done < <(ls -1tr -- "$dir"/*.md 2>/dev/null)
 }
 
-INBOX_ACTIONS="list read ack clear"
+INBOX_ACTIONS="list read ack clear wait"
 
 # The inbox file an ack names: a path in the inbox, or its file name.
 inbox_file_arg() {
@@ -1821,7 +1836,37 @@ cmd_inbox() {
       done
       echo "cleared read reports and stale watcher files for $boss (unread ones are kept)" >&2
       ;;
-    *) die "unknown inbox action: $action (list | read | ack | clear)" 2 ;;
+    wait)
+      # Block until an unread report exists, then print it. One call replaces a
+      # polling loop of reads: drain with `read`, then wait once for the next.
+      local limit waited=0 f i
+      local -a fresh
+      limit=$(timeout_seconds "$TIMEOUT") || exit 2
+      if [[ ! -d "$dir" ]]; then dir=$(ensure_inbox "$boss") || exit 1; fi
+      while :; do
+        fresh=()
+        while IFS= read -r f; do fresh+=("$f"); done < <(inbox_files "$dir" "$child")
+        if ((${#fresh[@]} > 0)); then
+          printf '%s\n' "${fresh[@]}" >"$last_read"
+          i=0
+          for f in "${fresh[@]}"; do
+            ((i > 0)) && printf '\n'
+            printf '===== %s\n' "$f"
+            cat -- "$f"
+            i=$((i + 1))
+          done
+          echo "waited ${waited}s — ${#fresh[@]} report(s); ack them once read" >&2
+          return 0
+        fi
+        ((waited >= limit)) && break
+        sleep 2 &
+        wait $! 2>/dev/null
+        waited=$((waited + 2))
+      done
+      echo "nothing unread for $boss in ${limit}s (read shows scrollback, list shows the unread)" >&2
+      return 3
+      ;;
+    *) die "unknown inbox action: $action (list | read | ack | clear | wait)" 2 ;;
   esac
 }
 
@@ -1848,7 +1893,7 @@ watch_note() {
   path=$( {
     printf '%s\n\n' "$text"
     # shellcheck disable=SC2016 # the backticks are a Markdown fence
-    printf 'pane の末尾（herdr agent read %s --lines 40）:\n\n```\n%s\n```\n' "$NAME" "$tail_text"
+    printf 'tail of the pane (herdr agent read %s --lines 40):\n\n```\n%s\n```\n' "$NAME" "$tail_text"
   } | write_inbox "$BOSS" "$NAME" "$kind") || { echo "watch: could not write the $kind note" >&2; return 0; }
   echo "watch: $kind -> $path" >&2
   notify_boss "$BOSS" "$NAME" "$kind" "$path"
@@ -1862,19 +1907,19 @@ stop_child_at_expiry() {
   local state waited
   state=$(agent_state "$NAME")
   if [[ "$state" != "working" ]]; then
-    printf '子は %s なので止めていません。' "$state"
+    printf 'the child is %s, so it was not stopped.' "$state"
     return 0
   fi
   case "$WATCH_STOP" in
     none)
-      printf '子はまだ working です。止めていません（HERDR_WATCH_STOP=none）。'
+      printf 'the child is still working. It was not stopped (HERDR_WATCH_STOP=none).'
       return 0
       ;;
     close)
       if cmd_close >/dev/null 2>&1; then
-        printf '子はまだ working だったので、セッションごと閉じました。'
+        printf 'the child was still working, so the whole session was closed.'
       else
-        printf '子はまだ working です。閉じようとしましたが失敗しました（close %s）。' "$NAME"
+        printf 'the child is still working. Closing it was attempted and failed (close %s).' "$NAME"
       fi
       return 0
       ;;
@@ -1890,7 +1935,7 @@ stop_child_at_expiry() {
     [[ "$state" == "working" ]] || break
   done
   if [[ "$state" != "working" ]]; then
-    printf '子はまだ working だったので、Esc でターンを止めました（いまは %s）。' "$state"
+    printf 'the child was still working, so Esc ended its turn (now %s).' "$state"
     return 0
   fi
   # The TUI's own interrupt, for a run that did not take the Esc.
@@ -1904,10 +1949,10 @@ stop_child_at_expiry() {
     [[ "$state" == "working" ]] || break
   done
   if [[ "$state" != "working" ]]; then
-    printf '子はまだ working だったので、Ctrl+C で止めました（いまは %s）。' "$state"
+    printf 'the child was still working, so Ctrl+C stopped it (now %s).' "$state"
     return 0
   fi
-  printf '子はまだ working です。Esc と Ctrl+C では止まりませんでした。'
+  printf 'the child is still working. Neither Esc nor Ctrl+C stopped it.'
   return 0
 }
 
@@ -1965,7 +2010,7 @@ cmd_watch() {
       echo "watch: lifetime ($WATCH_TIMEOUT) over without a report — giving up" >&2
       stopped=$(stop_child_at_expiry)
       echo "watch: stop: $stopped" >&2
-      watch_note expired "$NAME の監視が寿命（$WATCH_TIMEOUT）で切れました。報告はまだありません。${stopped} 様子を見て、必要なら同じ子に delegate し直してください（新しい watcher が付きます）。"
+      watch_note expired "The watcher for $NAME hit its lifetime ($WATCH_TIMEOUT). No report yet. ${stopped} Check the pane, and delegate again to the same child if it is still working (that attaches a new watcher)."
       rm -f "$wdir/$(safe_name "$NAME").since"
       return 0
     fi
@@ -1986,21 +2031,21 @@ cmd_watch() {
       blocked)
         idle_since=""
         if ((blocked_noted == 0)); then
-          watch_note blocked "$NAME が blocked で止まっています（承認ダイアログなど）。報告はまだありません。"
+          watch_note blocked "$NAME is blocked (an approval dialog?). No report yet."
           blocked_noted=1
         fi
         ;;
       idle | done)
         [[ -n "$idle_since" ]] || idle_since=$now
         if ((now - idle_since >= grace_s)); then
-          watch_note stalled "$NAME が $state のまま ${grace_s} 秒たちましたが、報告がありません。"
+          watch_note stalled "$NAME has been $state for ${grace_s}s with no report."
           rm -f "$wdir/$(safe_name "$NAME").since"
           return 0
         fi
         ;;
       gone)
         if ((fails >= WATCH_GONE_AFTER)); then
-          watch_note gone "$NAME が見つかりません（pane が閉じた / Herdr サーバが止まった）。報告はありません。"
+          watch_note gone "$NAME was not found (the pane closed, or the Herdr server stopped). No report."
           rm -f "$wdir/$(safe_name "$NAME").since"
           return 0
         fi

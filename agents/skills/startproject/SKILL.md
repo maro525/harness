@@ -14,7 +14,7 @@ metadata:
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
 ```
 
 | 引数 | 説明 |
@@ -22,39 +22,40 @@ $ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=S|M|L] [--linear
 | `--task-file` | **必須**。存在しなければ「TASK_FILE の新規作成」のテンプレートから作る |
 | `--tier` | 省略時は `## Meta` の `tier:`、それも無ければ S |
 | `--linear-id` | 省略時は `## Meta` の `linear_id:`。無い／`NOLINEAR` なら Linear には投稿しない |
-| `--label` | 実行者名（例 `{ai}/{model}`）。あれば書いた見出しの直下に `利用AI: {label}（{日時}）` を書く。**モードは変えない**（候補にするかどうかは `--candidate`） |
-| `--candidate` | 候補モード。`### 案 {k}` を追記する（オーケストレータのフェーズ指定モード用）。無ければ上書きモード |
+| `--label` | 実行者名（例 `{ai}/{model}`）。あれば書いた見出しの直下に `AI: {label}（{日時}）` を書く。**モードは変えない**（候補にするかどうかは `--candidate`） |
+| `--candidate` | 候補モード。`### option {k}` を追記する（オーケストレータのフェーズ指定モード用）。無ければ上書きモード |
 
 ### tier の意味
 
 | tier | 目安 |
 |---|---|
-| XS | 1 ファイル・ロジック変更なし |
-| S | 1〜3 ファイル・単一パターン |
-| M | 4〜10 ファイル・複数パターン |
-| L | 10 ファイル以上・アーキテクチャ変更 |
+| XS | 1 ファイル・ロジック変更なし・リスクなし（外部リサーチ不要） |
+| S | 1〜3 ファイル・単一パターン・リスク低（外部リサーチ不要） |
+| M | 4〜10 ファイル・複数パターン・リスク中（外部リサーチは必要なら） |
+| L | 11〜20 ファイル・アーキテクチャ変更・リスク高（外部リサーチ必須） |
+| XL | 21 ファイル以上／複数リポジトリ／段階移行。複数システム・移行を伴い、リスクは高 + 不可逆（本番・データ・認証基盤。外部リサーチ必須） |
 
-Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変更・新規コア依存の追加）に当たれば自動的に L。
+Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変更・新規コア依存の追加）に当たれば L 以上（最低でも L）。
 コードベースを読んで tier が指定より上だと分かったら、Brief にその根拠を書く（`## Meta` の `tier:` は書き換えない。判断は呼び出し元が行う）。
 
 ## 書き込み規約
 
 - 書くのは `## startproject` の中だけ。**`## Meta` の `status:` は絶対に書かない**。`branch:` / `base:` にも触らない。`## startproject` の外には何も追記しない
 - `##` 見出しを増やさない（かんばんが `##` 見出しで列を判定する。`###` 以下は自由）
-- 見出しに実行者名や日時を入れない（`### 案 {k}` のまま）。実行者は見出しの**すぐ下の行**（空行を挟まない）に `利用AI: {label}（{YYYY-MM-DD HH:MM}）` と書く。`--label` が無ければこの行は書かない（自分の名前を推定して書かない）
-- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `利用AI:` の行だけで示す）
+- 見出しに実行者名や日時を入れない（`### option {k}` のまま）。実行者は見出しの**すぐ下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` と書く。`--label` が無ければこの行は書かない（自分の名前を推定して書かない）
+- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
 - 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
 
 | モード | 書き方 |
 |---|---|
-| 候補モード（`--candidate` あり） | `## startproject` の**末尾**に `### 案 {k}` を追記し、直下に `利用AI: {label}（{YYYY-MM-DD HH:MM}）`（`--label` があるときだけ）、その下に `#### Brief` / `#### Design` / `#### Plan`。k は既存の `### 案 {k}` の最大 + 1（初回は 1）。既存の `### Brief` / `### Design` / `### Plan` と他の `### 案` には触らない（採用・昇格と `採用:` の行は呼び出し元が書く） |
-| 上書きモード（`--candidate` なし） | `### Brief` / `### Design` / `### Plan` を書く（既にあれば上書き）。`--label` があれば `## startproject` の見出し直下に `利用AI: {label}（{YYYY-MM-DD HH:MM}）` を 1 行書く。既存の `### 案 {k}` は残す |
+| 候補モード（`--candidate` あり） | `## startproject` の**末尾**に `### option {k}` を追記し、直下に `AI: {label}（{YYYY-MM-DD HH:MM}）`（`--label` があるときだけ）、その下に `#### Brief` / `#### Design` / `#### Plan`。k は既存の `### option {k}` の最大 + 1（初回は 1）。既存の `### Brief` / `### Design` / `### Plan` と他の `### option` には触らない（採用・昇格と `adopted:` の行は呼び出し元が書く） |
+| 上書きモード（`--candidate` なし） | `### Brief` / `### Design` / `### Plan` を書く（既にあれば上書き）。`--label` があれば `## startproject` の見出し直下に `AI: {label}（{YYYY-MM-DD HH:MM}）` を 1 行書く。既存の `### option {k}` は残す |
 
 候補モードの形:
 
 ```markdown
-### 案 {k}
-利用AI: {label}（{YYYY-MM-DD HH:MM}）
+### option {k}
+AI: {label}（{YYYY-MM-DD HH:MM}）
 
 #### Brief
 …
@@ -107,9 +108,9 @@ Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変
 
 - ユーザーに質問できる環境なら質問してよい。できない（非対話実行・応答が返らない）なら止まらず妥当な推定で続行し、置いた前提を Brief の `**前提（推定）**` 項目に残す
 - サブエージェント・Web 検索・設計相談・Linear 連携は「使えるなら使う、無ければ自分で行い、その旨を Design に書く」
-- **リサーチ（L / 条件付き M）は gemini が先**: `~/.claude/scripts/external-ask.sh --to agy -` に質問を投げて実装知見を取る（gemini は `agy`、Antigravity CLI。`$HOME/.claude/rules/tool-routing.md`「External Research」）。一発だけでセッションを作らない。往復は 1〜4 分。**インターネットの一次情報が要るときだけ**、自分で `firecrawl` MCP（pi なら web fetch）で出典を取って足す
+- **リサーチ（L / XL、条件付き M）は gemini が先**: `~/.claude/scripts/external-ask.sh --to agy -` に質問を投げて実装知見を取る（gemini は `agy`、Antigravity CLI。`$HOME/.claude/rules/tool-routing.md`「External Research」）。一発だけでセッションを作らない。往復は 1〜4 分。**インターネットの一次情報が要るときだけ**、自分で `firecrawl` MCP（pi なら web fetch）で出典を取って足す
 - **設計相談**は `~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に別ファミリのモデルを 1 つ立てて `ask` で聞く（連鎖は使わない。呼び出し方は `tool-routing.md`「external-review（独立レビュー）」）。manager が居る対話の文脈なら manager に `ask` してもよい
-- 使ったモデルは `利用AI:` に書く（一次情報も取ったなら `利用AI: agy/<model> + claude/opus (firecrawl)` のように併記）。設計相談が失敗したら `設計相談不可: {理由}` と書き、別モデルに切り替えない
+- 使ったモデルは `AI:` に書く（一次情報も取ったなら `AI: agy/<model> + claude/opus (firecrawl)` のように併記）。設計相談が失敗したら `設計相談不可: {理由}` と書き、別モデルに切り替えない
 - Linear: 連携ツールがあれば LINEAR_ID に計画完了コメントを投稿し、無ければ投稿しない。Linear のステータスは変えない
 
 ## PHASE 1: UNDERSTAND
@@ -119,7 +120,7 @@ Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変
 3. プロジェクト概要書（Brief）を作る
    - `**Current State**` / `**Goal**` / `**Scope**` / `**Constraints**` / `**Success Criteria**`
    - 確認（または推定）で決まった要件は、理由も添えて Scope / Constraints に書く
-   - 推定した前提があれば `**前提（推定）**` 項目にまとめる
+   - 推定した前提があれば `**Assumptions (inferred)**` 項目にまとめる
 
 ## PHASE 2: RESEARCH & DESIGN
 
@@ -127,9 +128,11 @@ Design に書く内容: **採用した方針とその理由** / **検討して�
 
 | tier | 進め方 |
 |---|---|
+| XS | リサーチはしない。PHASE 1 の理解から方針を 1 行で書く（S より短く） |
 | S | リサーチはしない。PHASE 1 の理解から方針を 1〜2 行で書く |
 | M | 設計相談（`external-review` の別ファミリ 1 セッション）が使えれば行い、結果を統合して書く。gemini（`external-ask.sh --to agy`）に実装知見を聞いてもよい。使えなければ自分で設計し「設計相談不可: {理由}」と書く |
 | L | **gemini に先に聞く**（`external-ask.sh --to agy`）。インターネットの一次情報が要るときだけ、自分で `firecrawl` MCP（pi なら web fetch）で出典を取って足す。gemini が落ちたら自分の知識で設計し「外部リサーチ不可: {理由}」と書く |
+| XL | L と同じ（gemini に先に聞き、要るなら一次情報を足す）。加えて Design に段階移行の位相（フェーズ境界）とロールバック手順を書く |
 
 リサーチ結果と自分の理解が食い違ったら、**出典のある一次情報を優先**し、相違点と採用した方を Design に残す。
 
@@ -149,12 +152,12 @@ Design に書く内容: **採用した方針とその理由** / **検討して�
 - タスクの解釈が複数考えられる
 - 実装方針に大きなトレードオフがある（例: 既存コードの大幅変更 vs 新規作成）
 - スコープが曖昧で確認が必要
-- tier=L かつリスクが高い
+- tier=L 以上 かつリスクが高い
 
 | 環境 | 動作 |
 |---|---|
-| 質問できる（上書きモード） | 計画を日本語で提示し、判断が必要な理由と選択肢を明示して承認を待つ。承認なら `gate1: approved`、修正が入れば計画を直して `gate1: revised` |
-| 候補モード（`--candidate` あり）または非対話環境 | 待たない。Design に `**判断が必要な点**` として選択肢と推奨を書き、`gate1: 要確認` とする |
+| 質問できる（上書きモード） | 計画を英語で提示し、判断が必要な理由と選択肢を明示して承認を待つ。承認なら `gate1: approved`、修正が入れば計画を直して `gate1: revised` |
+| 候補モード（`--candidate` あり）または非対話環境 | 待たない。Design に `**判断が必要な点**` として選択肢と推奨を書き、`gate1: needs-review` とする |
 
 ## 最終メッセージ
 
@@ -163,12 +166,12 @@ Design に書く内容: **採用した方針とその理由** / **検討して�
 ```markdown
 ### RESULT
 - phase: startproject
-- task_file: {絶対パス}
-- written: yes | no（理由）
-- section: `## startproject` > `### 案 {k}` または `### Brief / ### Design / ### Plan`
-- linear: posted | 未投稿（理由）
-- gate1: auto-approved | approved | revised | 要確認
+- task_file: {absolute path}
+- written: yes | no (reason)
+- section: `## startproject` > `### option {k}` or `### Brief / ### Design / ### Plan`
+- linear: posted | not posted (reason)
+- gate1: auto-approved | approved | revised | needs-review
 
 ### SECTION
-{書いた節を見出し（### …）から丸ごとそのまま。written: no のときも必ず出す}
+{the section verbatim from its heading (### …); include it even when written: no}
 ```

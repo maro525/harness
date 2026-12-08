@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Run the harness task-file workflow end to end (startproject → team-implement → team-review → deploy)
-argument-hint: "\"<task> [--tier=S|M|L] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]\""
+argument-hint: "\"<task> [--tier=XS|S|M|L|XL] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]\""
 ---
 Read `~/.agents/skills/orchestrate/SKILL.md` and follow it.
 

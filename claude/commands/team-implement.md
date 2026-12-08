@@ -23,7 +23,7 @@ $ARGUMENTS
 ## Input
 
 ```
-引数の形式: "{task description} --tier={S|M|L} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
+引数の形式: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
 ```
 
 | 引数 | 説明 |
@@ -47,11 +47,13 @@ feature ブランチで作業し（`## Meta` に `branch:` があれば差し戻
 
 | tier | 体制 |
 |---|---|
+| XS | 自分で実装する |
 | S | 自分で実装する |
 | M | 自分で実装する（サブエージェントに任せない） |
 | L | モジュール単位で分割してサブエージェントに割り当てる（実装・テストまで担当モジュール内で完結）。依存の調整と統合は自分が行う |
+| XL | L と同じ。移行を伴うなら Design の位相（フェーズ境界）ごとに区切って実装し、位相の最後でテストを通す |
 
-S / M は orchestrate から Agent ツール経由（S は sonnet、M は opus）で起動されるため、中で Agent ツールを使わない（Agent の中でさらに Agent が使えるかは未確認。orchestrate.md「tier 別のフェーズ構成」）。
+orchestrate が map の spec を `claude:…` で返した tier では、Agent ツール経由（`claude:haiku` / `claude:sonnet` / `claude:opus`）で起動されるため、中で Agent ツールを使わない（Agent の中でさらに Agent が使えるかは未確認。`pi:` / `codex:` の spec では `phase-run.sh` が `claude -p` などで起動する）。orchestrate.md「起動方法とモデル」）。
 
 ### エスカレーション
 
@@ -68,7 +70,7 @@ Plan のタスクがすべて完了し、テストがすべて通過したら OU
 ```markdown
 ### IMPLEMENTATION_NOTES
 
-#### 実装サマリー
+#### implementation summary
 - 実装したモジュール・ファイル一覧
 - 主要な実装判断とその理由
 

@@ -14,13 +14,13 @@ metadata:
 
 - `~/.claude/scripts/herdr-agent.sh`（`./sync-claude.sh` で配布）、`herdr`、`jq`
 - レビュー対象のリポジトリと、base になる ref（`origin/main` など）
-- 実装者の `利用AI:`（`{cli}/{model}` の形）。TASK_FILE の `## team-implement` から読む
+- 実装者の `AI:`（`{cli}/{model}` の形）。TASK_FILE の `## team-implement` から読む
 
 ## いつ使うか
 
 - team-review が PASS を出すのに必要な「実装者と別ファミリの独立レビュー」
 - 設計や方針に反対意見が欲しいとき
-- 実装者の `利用AI:` にモデル部分が無い（`claude/best` など）ときの唯一の独立判定
+- 実装者の `AI:` にモデル部分が無い（`claude/best` など）ときの唯一の独立判定
 
 ## 手順
 
@@ -68,8 +68,8 @@ metadata:
 
 ```
 REVIEWER: {kind}/{model}
-INDEPENDENT: yes（実装者 {利用AI} と別ファミリ）
-利用AI: {kind}/{model}
+INDEPENDENT: yes（実装者 {AI} と別ファミリ）
+AI: {kind}/{model}
 ```
 
 8. 片付ける。使い終わったら `~/.claude/scripts/herdr-agent.sh close codex-review-1983`。同じ論点で続けて聞くなら残す（文脈が続く）。
