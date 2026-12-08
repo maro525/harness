@@ -36,6 +36,7 @@ $ARGUMENTS: "{task description} [--tier=XS|S|M|L|XL] [--task-file={TASK_FILE}] [
 - **Linear の状態の書き手は自分（orchestrator）**: ステータス変更と description 更新は自分だけが行う（フェーズには書かせない）。コメントは、フェーズの系統が自分で投稿する場合（汎用 / OpenCode のフェーズ）はそれを尊重し、投稿しない系統（Claude の command）なら自分が `save_comment` で投稿する — **同じ結果を二重投稿しない**。`LINEAR_ID` が `NOLINEAR`、または MCP が無ければ「Linear: unavailable」と記録して続行し、止まらない。失敗も黙って飛ばさず報告する
 - **失敗しても止まらない**: フェーズが失敗（exit ≠ 0 / 空出力 / タイムアウト）したら 1 度だけ別 runner で再試行し（`phase-run.sh` の fallback が自動で行う。既定は conf の `fallback`、無ければ codex → cline → pi）、それでも駄目なら報告して停止する。TASK_FILE には失敗を書かない
 - 報告は日本語。モデル名・runner 名・URL・ブランチ名はそのまま書く
+- **子に渡す依頼文は英語で書く**: `ask` で渡す依頼ファイルの本文。`phase-run.sh` と `orchestrate-parallel.sh` が組む文面も英語だ。パス・ID・コマンド・エラー文は原文のまま、日本語の資料を引用するときは引用符で囲む。子の報告と TASK_FILE に書く記録は日本語のまま
 
 ## ラフな指示から実行まで（呼び出し側のエージェント向け）
 
