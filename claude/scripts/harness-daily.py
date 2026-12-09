@@ -423,7 +423,7 @@ ORCH_RX = re.compile(r'(orchestrate-parallel\.sh|phase-run\.sh)')
 PR_WRITE_RX = re.compile(
     r'\b(gh|glab)\s+(pr|mr)\s+(create|merge)\b|\bgit\s+(commit|push|merge|rebase)\b'
 )
-DESIGN_PATH_RX = re.compile(r'\.(md|mdx|txt)$')
+DESIGN_PATH_RX = re.compile(r'\.(md|mdx)$')
 BUILD_RX = re.compile(
     r'(?:^|[;&|]|\n|--\s)\s*(?:pnpm|npm|yarn|bun)\b[^\n;&|]*?\b(?:test|build|lint|type-?check|exec|install)\b'
     r'|(?:^|[;&|]|\n)\s*(?:tsc|eslint|biome|ruff|prettier|pytest)\b'
@@ -490,13 +490,16 @@ def work_kind(sess: Session) -> str:
     wrote_code = any(
         not DESIGN_PATH_RX.search(p) and not p.startswith(DESIGN_DIR) for p in edits
     )
+    docs = [p for p in edits if DESIGN_PATH_RX.search(p) and not p.startswith(DESIGN_DIR)]
     if wrote_code:
         return ROLE_IMPLEMENT
-    # 設計文書だけを書いた回は、コミットしていても architect
-    if edits:
+    # 設計文書はコミットしていても architect。TASK_FILE だけの回はコミットを見て決める
+    if docs:
         return ROLE_DESIGN
     if PR_WRITE_RX.search(body):
         return ROLE_IMPLEMENT
+    if edits:
+        return ROLE_DESIGN
     if RESEARCH_RX.search(body):
         return ROLE_CONSULT
     # コード編集を記録しない harness（Codex）は、worktree でビルドを回した時点で実装の子
@@ -610,7 +613,10 @@ def print_chain(records: list[dict], since: datetime, until: datetime, sessions:
     rows = [r for r in records if r['src'] == 'record' and r['created'] and since <= r['created'] <= until]
     if not rows:
         return
-    kind_by_name = {s.name: s.role for s in sessions if s.name}
+    kind_by_name: dict[str, str] = {}
+    for s in sessions:
+        if s.name:
+            kind_by_name.setdefault(s.name, s.role)
     by_owner: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
         by_owner[r['owner'] or '(記録なし)'].append(r)
@@ -756,7 +762,7 @@ def main() -> int:
     counts = ' / '.join(f'{r} {len(by_role[r])}' for r in ROLE_ORDER if by_role[r])
     print(f'\n■ セッション（{len(sessions)}） {counts or "なし"}')
     if any(s.role_inferred for s in sessions):
-        print('  ※ 分類の末尾の ? = harness の記録が無く、実行したコマンドから推定したセッション')
+        print('  ※ 分類の末尾の ? = 実行したコマンドから推定したセッション')
     shown = sessions if len(sessions) <= 30 else sessions[:30]
     for s in shown:
         fails = sum(1 for c in s.cmds if c['failed'])
