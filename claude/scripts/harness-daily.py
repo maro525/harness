@@ -423,10 +423,13 @@ ORCH_RX = re.compile(r'(orchestrate-parallel\.sh|phase-run\.sh)')
 PR_WRITE_RX = re.compile(
     r'\b(gh|glab)\s+(pr|mr)\s+(create|merge)\b|\bgit\s+(commit|push|merge|rebase)\b'
 )
-DESIGN_PATH_RX = re.compile(r'(^|/)(docs?|design|designs|spec|specs|adr|plans?)/|\.(md|mdx)$')
+DESIGN_PATH_RX = re.compile(r'\.(md|mdx|txt)$')
 BUILD_RX = re.compile(
-    r'\b(pnpm|npm|yarn|bun|pytest|tsc|eslint|biome|ruff|prettier|make)\b'
-    r'|\b(go|cargo|swift|flutter|mvn|gradle)\s+(test|build)\b'
+    r'(?:^|[;&|]|\n|--\s)\s*(?:pnpm|npm|yarn|bun)\b[^\n;&|]*?\b(?:test|build|lint|type-?check|exec|install)\b'
+    r'|(?:^|[;&|]|\n)\s*(?:tsc|eslint|biome|ruff|prettier|pytest)\b'
+    r'|(?:^|[;&|]|\n)\s*make\b'
+    r'|(?:^|[;&|]|\n)\s*(?:go|cargo|swift|flutter|mvn|gradle)\s+(?:test|build)\b',
+    re.M,
 )
 RESEARCH_RX = re.compile(r'\b(consult|external-ask)\.sh\b')
 DESIGN_DIR = str(HOME / '.local/share/harness/tasks') + os.sep
@@ -487,10 +490,13 @@ def work_kind(sess: Session) -> str:
     wrote_code = any(
         not DESIGN_PATH_RX.search(p) and not p.startswith(DESIGN_DIR) for p in edits
     )
-    if wrote_code or PR_WRITE_RX.search(body):
+    if wrote_code:
         return ROLE_IMPLEMENT
+    # 設計文書だけを書いた回は、コミットしていても architect
     if edits:
         return ROLE_DESIGN
+    if PR_WRITE_RX.search(body):
+        return ROLE_IMPLEMENT
     if RESEARCH_RX.search(body):
         return ROLE_CONSULT
     # コード編集を記録しない harness（Codex）は、worktree でビルドを回した時点で実装の子
@@ -509,8 +515,9 @@ def role_from_commands(sess: Session) -> str:
     if DELEGATE_RX.search(body):
         return ROLE_MANAGER
     kind, hint = work_kind(sess), kind_of_name(sess.name)
-    # 実装まで進んだ子は、phase-run.sh を使っていても進行役ではなく実装の子
-    if kind == ROLE_IMPLEMENT or hint == ROLE_IMPLEMENT:
+    # 実装まで進んだ子は、phase-run.sh を使っていても進行役ではなく実装の子。
+    # だが進行役は checkout で動くので、worktree か名前が実装を指すときだけ。
+    if kind == ROLE_IMPLEMENT and (hint == ROLE_IMPLEMENT or in_worktree(sess.cwd)):
         return ROLE_IMPLEMENT
     if ORCH_RX.search(body):
         return ROLE_ORCH
@@ -592,14 +599,18 @@ def assign_roles(sessions: list[Session], records: list[dict]) -> None:
     for s in sessions:
         if not s.role:
             s.role = role_from_commands(s)
-            s.role_inferred = not s.recorded
+            s.role_inferred = True
 
 
-def print_chain(records: list[dict], since: datetime, until: datetime) -> None:
-    """その日に誰が誰を起こしたか。記録だけで組める（transcript が無い PM も出る）。"""
+def print_chain(records: list[dict], since: datetime, until: datetime, sessions: list[Session]) -> None:
+    """その日に誰が誰を起こしたか。記録だけで組める（transcript の無い PM も出る）。
+
+    種類は、同じ名前のセッションがあればその分類（コマンドから決めたもの）を使う。
+    無ければ名前から読める目安。"""
     rows = [r for r in records if r['src'] == 'record' and r['created'] and since <= r['created'] <= until]
     if not rows:
         return
+    kind_by_name = {s.name: s.role for s in sessions if s.name}
     by_owner: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
         by_owner[r['owner'] or '(記録なし)'].append(r)
@@ -609,7 +620,7 @@ def print_chain(records: list[dict], since: datetime, until: datetime) -> None:
         for r in sorted(by_owner[owner], key=lambda r: r['created']):
             boss = f" boss={r['boss'].replace('agent:', '')}" if r['boss'] else ''
             print(
-                f"    {r['created']:%H:%M}  {r['name']:<26} {(kind_of_name(r['name']) or '-'):<13}"
+                f"    {r['created']:%H:%M}  {r['name']:<26} {(kind_by_name.get(r['name']) or kind_of_name(r['name']) or '-'):<13}"
                 f" {r['topology'] or '-':<9} {r['cwd'].replace(str(HOME), '~')}{boss}"
             )
 
@@ -757,7 +768,7 @@ def main() -> int:
     if len(sessions) > len(shown):
         print(f'  … ほか {len(sessions) - len(shown)} セッション（--repo で絞るか、下の集計を見る）')
 
-    print_chain(records, since, until)
+    print_chain(records, since, until, sessions)
 
     print(f'\n■ 失敗したコマンド（{len(failed)}）')
     owner_of = {id(c): s for s in sessions for c in s.cmds}

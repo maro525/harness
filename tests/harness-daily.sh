@@ -122,7 +122,13 @@ for label, cwd, cmds, want in [
                           'glab mr create --fill'], d.ROLE_IMPLEMENT),
     ('コードを書いた', WT, ['[編集] src/app.ts'], d.ROLE_IMPLEMENT),
     ('設計文書だけ書いた', WT, ['[編集] docs/design/ai-chat.md'], d.ROLE_DESIGN),
+    ('設計文書をコミットした', WT, ['[編集] docs/design/ai-chat.md', 'git commit -m x'],
+     d.ROLE_DESIGN),
+    ('TASK_FILE を書いた', WT,
+     ['[編集] /home/dev/.local/share/harness/tasks/nanco-next/x/plan.yml'], d.ROLE_DESIGN),
     ('調べて返した', WT, ['~/.claude/scripts/external-ask.sh --to pi --prompt q'], d.ROLE_CONSULT),
+    ('worktree でビルドを回した', WT, ['pnpm --filter app build'], d.ROLE_IMPLEMENT),
+    ('npm で調べただけ', WT, ['npm view cn@0.5.2 version'], d.ROLE_CONSULT),
     ('worktree で読んだだけ', WT, ['git status --short'], d.ROLE_CONSULT),
     ('checkout で読んだだけ', CHECKOUT, ['git status --short'], ''),
 ]:
@@ -137,7 +143,15 @@ s = sess('claude', WT, T0, [
 ])
 d.assign_roles([s], [rec('claude-impl-3721', WT, T0)])
 ok('implementing child stays orchestrate', s.role == d.ROLE_IMPLEMENT, s.role)
-ok('recorded child is not marked inferred', s.role_inferred is False)
+ok('the recorded child name is kept', s.recorded is True, s.recorded)
+
+# 9. 進行役は checkout で動く。phase-run.sh と deploy の push で子に落とさない
+s = sess('claude', CHECKOUT, T0, [
+    '/home/dev/.claude/scripts/phase-run.sh --phase=deploy --task-file /tmp/tf.md',
+    'git push origin release',
+])
+d.assign_roles([s], [])
+ok('a checkout coordinator keeps orchestrator', s.role == d.ROLE_ORCH, s.role)
 
 print('')
 if fails == 0:

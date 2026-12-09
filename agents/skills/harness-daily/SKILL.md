@@ -28,7 +28,7 @@ metadata:
 | セクション | 何を見るか |
 |---|---|
 | **セッション** | 誰がやったか（PM / manager / orchestrator）と、子が何をしたか（`orchestrate` 実装〜PR / `architect` 設計 / `consult` 調べて返す / `役割なし`）。名前は harness の記録（worktree のパス）から引き、記録の無いセッションは実行したコマンドで推定する（末尾 `?`）。`役割なし` が多いなら、manager を立てずに自分で動いたセッションが多い |
-| **誰が起こしたか** | harness の記録にある owner / boss。PM → manager → 子（orchestrate / architect / consult）の木がそのまま出る。PM が Cursor でも記録側から見える（transcript が無くても出る） |
+| **誰が起こしたか** | harness の記録にある owner / boss。PM → manager → 子（orchestrate / architect / consult。名前から種類が読めない子は `-`）の木がそのまま出る。PM が Cursor でも記録側から見える（transcript が無くても出る） |
 | **失敗したコマンド** | exit ≠ 0 / `error`。同じ失敗の繰り返しは手順か環境の問題。MCP の失敗は exit 無しの `error` で出る |
 | **役割の逸脱** | PM / manager / orchestrator が「リポジトリの編集・テスト/ビルド/lint・git 書き込み・PR 作成」をした件数。**子（orchestrate / architect / consult）の分は仕事なので数えない**。`/tmp` の依頼文・PR 本文は逸脱ではない（PM の仕事）。1 セッションに集中していたら、そのセッションの進め方の問題 |
 | **指示フローの効率** | 委譲比率（harness が記録した子が実行した割合。記録の無い子は自分の分に数える）は 50% 以上が目安。`ensure`/`delegate`/`external-ask` が 0 なら全部自分でやっている。繰り返し（`git status` ×12 など）は手順の無駄 |
