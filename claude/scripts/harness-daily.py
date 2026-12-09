@@ -9,10 +9,10 @@
   ~/.cache/harness/herdr-*/、locks     harness が残した記録（誰がいつ立てたか）
 
 出すもの:
-  ・セッション一覧（役割: PM / manager / orchestrator / worker / consult / 役割なし）
+  ・セッション一覧（誰が: PM / manager / orchestrator、何をしたか: orchestrate / architect / consult）
   ・誰が誰を起こしたか（harness の記録から。PM が Cursor でも出る）
   ・失敗したコマンド
-  ・役割の逸脱（PM / manager が実行したが、本来は worker に渡すべきもの）
+  ・役割の逸脱（PM / manager / orchestrator が実行したが、本来は子に渡すべきもの）
   ・指示フローの効率（委譲比率、ensure/delegate/external-ask の回数、繰り返し）
   ・残骸（記録・worktree・ロック）
 
@@ -112,6 +112,8 @@ class Session:
         self.name = ''
         self.role = ''
         self.role_inferred = False
+        # harness の記録から名前を引けたか（引けていない子は手で起こした扱い）
+        self.recorded = False
 
     @property
     def label(self) -> str:
@@ -387,26 +389,51 @@ def load_cursor(since: datetime, until: datetime) -> list[Session]:
     return out
 
 
-# ─── 役割（PM / manager / orchestrator / worker） ─────────────────────────────
+# ─── 役割（誰が）と、子の分類（何をしたか） ───────────────────────────────────
 # 親子は cwd で決まる（worktree の中かどうか）。だが manager は checkout にも
 # worktree にも居るので、それでは「誰が何をしたか」にならない。harness の記録に
 # 残っている名前から役割を引き、名前が無いセッションだけコマンドで推定する。
+# 子（PM / manager / orchestrator 以外）は `worker` で一括りにせず、成果物で
+# orchestrate（実装して PR まで）/ architect（設計）/ consult（調べて返す）に分ける。
 ROLE_PM = 'PM'
 ROLE_MANAGER = 'manager'
 ROLE_ORCH = 'orchestrator'
-ROLE_WORKER = 'worker'
+ROLE_IMPLEMENT = 'orchestrate'
+ROLE_DESIGN = 'architect'
 ROLE_CONSULT = 'consult'
 ROLE_NONE = '役割なし'
-ROLE_ORDER = (ROLE_PM, ROLE_MANAGER, ROLE_ORCH, ROLE_WORKER, ROLE_CONSULT, ROLE_NONE)
+ROLE_ORDER = (
+    ROLE_PM,
+    ROLE_MANAGER,
+    ROLE_ORCH,
+    ROLE_IMPLEMENT,
+    ROLE_DESIGN,
+    ROLE_CONSULT,
+    ROLE_NONE,
+)
+# 子の分類。記録が無くても成果物で決まる
+CHILD_ROLES = (ROLE_IMPLEMENT, ROLE_DESIGN, ROLE_CONSULT)
 # 自分で手を動かしてはいけない役割（逸脱を数える対象）
 COORD_ROLES = (ROLE_PM, ROLE_MANAGER, ROLE_ORCH)
 # 記録と cwd が一致するのは worktree のときだけ。checkout は一致しても別人のことがある。
 ASK_RX = re.compile(r'herdr-agent\.sh\s+(?:manager|ask|inbox)\b')
 DELEGATE_RX = re.compile(r'herdr-agent\.sh\s+(?:ensure|delegate)\b')
 ORCH_RX = re.compile(r'(orchestrate-parallel\.sh|phase-run\.sh)')
+# 子の分類の材料。外に出したもの（PR/MR・コミット）、コードの編集、設計文書、調べもの。
+PR_WRITE_RX = re.compile(
+    r'\b(gh|glab)\s+(pr|mr)\s+(create|merge)\b|\bgit\s+(commit|push|merge|rebase)\b'
+)
+DESIGN_PATH_RX = re.compile(r'(^|/)(docs?|design|designs|spec|specs|adr|plans?)/|\.(md|mdx)$')
+BUILD_RX = re.compile(
+    r'\b(pnpm|npm|yarn|bun|pytest|tsc|eslint|biome|ruff|prettier|make)\b'
+    r'|\b(go|cargo|swift|flutter|mvn|gradle)\s+(test|build)\b'
+)
+RESEARCH_RX = re.compile(r'\b(consult|external-ask)\.sh\b')
+DESIGN_DIR = str(HOME / '.local/share/harness/tasks') + os.sep
 
 
 def role_of_name(name: str) -> str:
+    """名前から分かるのは「誰が」まで。子の分類（何をしたか）は名前では決めない。"""
     if name.startswith('pm-'):
         return ROLE_PM
     if name.startswith('manager-'):
@@ -415,7 +442,63 @@ def role_of_name(name: str) -> str:
         return ROLE_ORCH
     if name.startswith('consult'):
         return ROLE_CONSULT
-    return ROLE_WORKER
+    return ''
+
+
+NAME_IMPLEMENT_RX = re.compile(
+    r'(impl|implement|feature|fix|patch|refactor|build|release|ship|mr\b)'
+)
+NAME_DESIGN_RX = re.compile(r'(design|architect|plan|spec|startproject|doc)')
+NAME_CONSULT_RX = re.compile(
+    r'(consult|analy|research|review|check|audit|secur|smoke|shot|explore|ask|inv)'
+)
+
+
+def kind_of_name(name: str) -> str:
+    """transcript が無く記録だけのセッション（誰が誰を起こしたかの一覧）用の目安。"""
+    coord = role_of_name(name)
+    if coord:
+        return coord
+    if not name:
+        return ''
+    if NAME_IMPLEMENT_RX.search(name):
+        return ROLE_IMPLEMENT
+    if NAME_DESIGN_RX.search(name):
+        return ROLE_DESIGN
+    if NAME_CONSULT_RX.search(name):
+        return ROLE_CONSULT
+    return ''
+
+
+def in_worktree(cwd: str) -> bool:
+    return bool(cwd) and (WORKTREE_MARK in cwd or is_linked_worktree(cwd))
+
+
+def work_kind(sess: Session) -> str:
+    """子が残したものから「何をしたか」を決める。判断材料が無ければ '' を返す。"""
+    edits = []
+    for c in sess.cmds:
+        if not c['cmd'].startswith('[編集]'):
+            continue
+        path = c['cmd'][len('[編集] '):].strip()
+        if path and not path.startswith(('/tmp/', '/var/folders/')):
+            edits.append(path)
+    body = '\n'.join(str(c['cmd']) for c in sess.cmds)
+    wrote_code = any(
+        not DESIGN_PATH_RX.search(p) and not p.startswith(DESIGN_DIR) for p in edits
+    )
+    if wrote_code or PR_WRITE_RX.search(body):
+        return ROLE_IMPLEMENT
+    if edits:
+        return ROLE_DESIGN
+    if RESEARCH_RX.search(body):
+        return ROLE_CONSULT
+    # コード編集を記録しない harness（Codex）は、worktree でビルドを回した時点で実装の子
+    if in_worktree(sess.cwd) and BUILD_RX.search(body):
+        return ROLE_IMPLEMENT
+    if in_worktree(sess.cwd) and sess.cmds:
+        return ROLE_CONSULT
+    return ''
 
 
 def role_from_commands(sess: Session) -> str:
@@ -425,9 +508,13 @@ def role_from_commands(sess: Session) -> str:
         return ROLE_PM
     if DELEGATE_RX.search(body):
         return ROLE_MANAGER
+    kind, hint = work_kind(sess), kind_of_name(sess.name)
+    # 実装まで進んだ子は、phase-run.sh を使っていても進行役ではなく実装の子
+    if kind == ROLE_IMPLEMENT or hint == ROLE_IMPLEMENT:
+        return ROLE_IMPLEMENT
     if ORCH_RX.search(body):
         return ROLE_ORCH
-    return ROLE_NONE
+    return kind or hint or ROLE_NONE
 
 
 def harness_records() -> list[dict]:
@@ -496,14 +583,16 @@ def assign_roles(sessions: list[Session], records: list[dict]) -> None:
         for r in by_path.get(path, []):
             if r['kind'] and r['kind'] != s.source:
                 continue
-            s.name, s.role = r['name'], role_of_name(r['name'])
+            s.name = r['name']
+            s.recorded = True
+            s.role = role_of_name(r['name'])
             if r['kind']:
                 break
 
     for s in sessions:
         if not s.role:
             s.role = role_from_commands(s)
-            s.role_inferred = True
+            s.role_inferred = not s.recorded
 
 
 def print_chain(records: list[dict], since: datetime, until: datetime) -> None:
@@ -520,7 +609,7 @@ def print_chain(records: list[dict], since: datetime, until: datetime) -> None:
         for r in sorted(by_owner[owner], key=lambda r: r['created']):
             boss = f" boss={r['boss'].replace('agent:', '')}" if r['boss'] else ''
             print(
-                f"    {r['created']:%H:%M}  {r['name']:<26} {role_of_name(r['name']):<13}"
+                f"    {r['created']:%H:%M}  {r['name']:<26} {(kind_of_name(r['name']) or '-'):<13}"
                 f" {r['topology'] or '-':<9} {r['cwd'].replace(str(HOME), '~')}{boss}"
             )
 
@@ -645,7 +734,8 @@ def main() -> int:
     assign_roles(sessions, records)
     by_role = {r: [s for s in sessions if s.role == r] for r in ROLE_ORDER}
     coord = [s for s in sessions if s.role in COORD_ROLES]
-    workers = by_role[ROLE_WORKER]
+    children = [s for s in sessions if s.role in CHILD_ROLES]
+    recorded_children = [s for s in children if s.recorded]
     all_cmds = [c for s in sessions for c in s.cmds]
     failed = [c for c in all_cmds if c['failed']]
 
@@ -655,7 +745,7 @@ def main() -> int:
     counts = ' / '.join(f'{r} {len(by_role[r])}' for r in ROLE_ORDER if by_role[r])
     print(f'\n■ セッション（{len(sessions)}） {counts or "なし"}')
     if any(s.role_inferred for s in sessions):
-        print('  ※ 役割の末尾の ? = harness の記録が無く、実行したコマンドから推定したセッション')
+        print('  ※ 分類の末尾の ? = harness の記録が無く、実行したコマンドから推定したセッション')
     shown = sessions if len(sessions) <= 30 else sessions[:30]
     for s in shown:
         fails = sum(1 for c in s.cmds if c['failed'])
@@ -678,7 +768,7 @@ def main() -> int:
     if len(failed) > 30:
         print(f'  … ほか {len(failed) - 30} 件')
 
-    print('\n■ 役割の逸脱（PM / manager / orchestrator が自分でやった = worker に渡すべきもの）')
+    print('\n■ 役割の逸脱（PM / manager / orchestrator が自分でやった = 子に渡すべきもの）')
     violations = []
     for s in coord:
         for c in s.cmds:
@@ -715,14 +805,19 @@ def main() -> int:
     print('\n■ 指示フローの効率')
     per_role = {r: sum(len(s.cmds) for s in by_role[r]) for r in ROLE_ORDER}
     total = sum(per_role.values())
-    own = per_role[ROLE_PM] + per_role[ROLE_NONE]
+    # 記録も worktree も無い子（手で起こしたセッション）は、委譲ではなく自分の分に数える
+    loose_sessions = [s for s in children if not s.recorded and not in_worktree(s.cwd)]
+    loose = sum(len(s.cmds) for s in loose_sessions)
+    own = per_role[ROLE_PM] + per_role[ROLE_NONE] + loose
     ratio = ((total - own) / total * 100) if total else 0
     print(
         '  コマンド: '
         + ' / '.join(f'{r} {per_role[r]}' for r in ROLE_ORDER if per_role[r])
         + f'（委譲比率 {ratio:.0f}%）'
     )
-    print('  委譲比率 = PM と「役割なし」以外（manager / orchestrator / worker / consult）が実行した割合')
+    print('  委譲比率 = harness が記録した子（manager / orchestrator / 子の 3 分類）が実行した割合')
+    if loose:
+        print(f'  （記録も worktree も無く直接動いた子 {len(loose_sessions)} セッション {loose} コマンドは自分の分に数える）')
     kinds = Counter()
     for s in sessions:
         for c in s.cmds:
@@ -737,15 +832,18 @@ def main() -> int:
     made = herdr_children(since, until)
     if made:
         print(f'  herdr で立てたセッション: {len(made)} 本（' + ', '.join(made[:4]) + ('…' if len(made) > 4 else '') + '）')
-    elif not kinds and workers:
-        print('  worker は居るが delegate / phase の記録が無い（PM が Cursor だとコマンドに残らない）')
+    elif not kinds and children:
+        print('  子は居るが delegate / phase の記録が無い（PM が Cursor だとコマンドに残らない）')
     repeats = Counter(re.sub(r'\s+', ' ', c['cmd'])[:60] for c in all_cmds if not c['cmd'].startswith('['))
     hot = [(k, v) for k, v in repeats.most_common(5) if v >= 3]
     if hot:
         print('  繰り返し: ' + ', '.join(f'{k[:40]} ×{v}' for k, v in hot))
-    if workers:
-        per = sorted(len(s.cmds) for s in workers)
-        print(f'  worker 1 セッションあたりのコマンド数: 中央 {per[len(per) // 2]} / 最大 {per[-1]}')
+    if recorded_children:
+        per = sorted(len(s.cmds) for s in recorded_children)
+        print(
+            '  子 1 セッションあたりのコマンド数（記録あり）: '
+            f'中央 {per[len(per) // 2]} / 最大 {per[-1]}'
+        )
 
     tstats = text_stats(sessions)
     drafts = draft_files(since, until)
