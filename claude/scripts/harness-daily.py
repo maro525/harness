@@ -420,8 +420,10 @@ ASK_RX = re.compile(r'herdr-agent\.sh\s+(?:manager|ask|inbox)\b')
 DELEGATE_RX = re.compile(r'herdr-agent\.sh\s+(?:ensure|delegate)\b')
 ORCH_RX = re.compile(r'(orchestrate-parallel\.sh|phase-run\.sh)')
 # 子の分類の材料。外に出したもの（PR/MR・コミット）、コードの編集、設計文書、調べもの。
+# `git merge-base` のような読み取りは数えない（動詞の直後は空白か末尾）
 PR_WRITE_RX = re.compile(
-    r'\b(gh|glab)\s+(pr|mr)\s+(create|merge)\b|\bgit\s+(commit|push|merge|rebase)\b'
+    r'\b(gh|glab)\s+(pr|mr)\s+(create|merge)(?=\s|$)'
+    r'|\bgit\s+(commit|push|merge|rebase)(?=\s|$)'
 )
 DESIGN_PATH_RX = re.compile(r'\.(md|mdx)$')
 BUILD_RX = re.compile(
