@@ -64,7 +64,7 @@ dotfiles と同じく HOME ⇄ リポジトリの双方向同期（対話モー�
 ```bash
 ./sync-claude.sh      # ~/.claude の harness ファイルだけ（commands / rules / hooks / scripts / skills/manager）
 ./sync-opencode.sh    # ~/.config/opencode の harness ファイルだけ
-./sync-agents.sh      # ~/.agents/skills の 4 フェーズ + orchestrate + external-review + manager + PM（pm-mode / pm-start）＋ babysit / 運用系（+ Cline 用 symlink）
+./sync-agents.sh      # ~/.agents/skills の 4 フェーズ + orchestrate + external-review + manager + PM（pm-mode / pm-start）＋ approval-watch / 運用系（+ Cline 用 symlink）
 ./sync-cursor.sh      # ~/.agents/skills を Cursor のユーザー skill ディレクトリへコピー（HOME ⇄ repo ではない）
 ./sync-pi.sh          # ~/.pi/agent/prompts の /orchestrate・/pm-mode と extensions/loop-guard
 ./sync-codex.sh       # ~/.codex/prompts の /orchestrate
@@ -113,7 +113,7 @@ PM (pm-<repo>[-<suffix>]) ──ask──▶ manager (manager-<repo>[-<suffix>]�
 - manager はコードを読んで答え、実装・テスト・長い調査は `delegate` で worker に渡す。worker は対象リポジトリの中で動かす（`herdr-agent.sh worker` が、その checkout で作業中の子がいれば worktree に自分で入る）。worker の報告は manager の inbox に届き、manager がまとめて `report <PM>` で PM に返す
 - **manager は自分の範囲を子 manager に分けられる（1 体で複数）。** `herdr-agent.sh manager --parent <自分> --label <purpose>` で起こし、`delegate` で最初の依頼を渡す（同じ親・同じ label は同じ子を再利用）。子 manager も `~/src` で動き、報告先は親（記録の `parent` / `boss`）。子の報告はその子 manager の inbox に届き、子 manager がまとめて親に返す。深さは `HARNESS_MANAGER_MAX_DEPTH`（既定 3 段）まで。子 manager を起こす manager には manager 用の protocol 節が付く（worker の「他のエージェントを起動しない」は付かない）
 - 手順は `agents/skills/pm-mode/SKILL.md` と `agents/skills/manager/SKILL.md`（どちらも `~/.agents/skills/` に配布）。Claude 用の入口は `claude/skills/manager/SKILL.md`
-- PM のチャットを開くところだけを切り出したのが `pm-start`（`agents/skills/pm-start/SKILL.md`）。人が付けた名前をチャット名にし、`herdr-agent.sh manager` を 1 回だけ呼んで `PM=` と manager の名前を返す。承認ダイアログと番号選択だけを見張るのではなく、manager に作業を渡したあとの見張りが `babysit`（`agents/skills/babysit/SKILL.md`）。`pm-mode` は渡した同じターンでこれを始める（人が `/babysit` と言うのを待たない）。15 分ごとに manager の inbox と子の pane を見て、manager が判断できるものは Herdr 経由で片付け、できなければ人に 1 回だけ聞く
+- PM のチャットを開くところだけを切り出したのが `pm-start`（`agents/skills/pm-start/SKILL.md`）。人が付けた名前をチャット名にし、`herdr-agent.sh manager` を 1 回だけ呼んで `PM=` と manager の名前を返す。承認ダイアログと番号選択だけを見張るのではなく、manager に作業を渡したあとの見張りが `approval-watch`（`agents/skills/approval-watch/SKILL.md`）。`pm-mode` は渡した同じターンでこれを始める（人が `/approval-watch` と言うのを待たない）。15 分ごとに manager の inbox と子の pane を見て、manager が判断できるものは Herdr 経由で片付け、できなければ人に 1 回だけ聞く
 - `delegate` / `report` / `inbox` の実体は `~/.claude/scripts/herdr-agent.sh`。inbox は `~/.cache/harness/inbox/<boss>/`、通知は `herdr agent prompt` の 1 行
 - bg で待たない。待つのは子からの `report` と watcher の停止通知だけ
 - セッションは Herdr の中でだけ立てる（`tmux` / `screen` / `nohup` / `claude --bg` を使わない）
