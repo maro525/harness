@@ -11,7 +11,7 @@ disable-model-invocation: true
 
 **このセッションは何も作らない。** 技術の脳は manager。PM が作るのは依頼文と要約だけ。
 
-チャット名を決めて manager を 1 つ立てるところだけなら [pm-start](../pm-start/SKILL.md)（要件の切り分けはまだしない）。manager に作業を起動させたら、このセッションで [babysit](../babysit/SKILL.md) を始める（下の「起動したら見張る」）。
+チャット名を決めて manager を 1 つ立てるところだけなら [pm-start](../pm-start/SKILL.md)（要件の切り分けはまだしない）。manager に作業を起動させたら、このセッションで [approval-watch](../approval-watch/SKILL.md) を始める（下の「起動したら見張る」）。
 
 ## 役割
 
@@ -47,15 +47,15 @@ disable-model-invocation: true
 
 ## 起動したら見張る
 
-manager に作業を起動させたら、同じターンで、この PM セッションが [babysit](../babysit/SKILL.md) の「開始」に従う。人が `/babysit` と言うのを待たない。最初のターンに限らない。以降の `ask` でも同じ。確認は 15 分ごと（pi は `schedule_wakeup`、Cursor は `subscribe_timer` の 900 秒）。
+manager に作業を起動させたら、同じターンで、この PM セッションが [approval-watch](../approval-watch/SKILL.md) の「開始」に従う。人が `/approval-watch` と言うのを待たない。最初のターンに限らない。以降の `ask` でも同じ。確認は 15 分ごと（pi は `schedule_wakeup`、Cursor は `subscribe_timer` の 900 秒）。
 
 起動とは、manager がこのターンのあとにも作業を続けること。子を残す場合と、`ask` のターンがまだ終わっていない場合を含む。orchestrate、実装の子、下書きの子を含む。
 
-- 見張りはこの PM セッションが付ける。manager にも子にも babysit を依頼しない
+- 見張りはこの PM セッションが付ける。manager にも子にも approval-watch を依頼しない
 - 同じターンで答えが返り、子が残らない質問の `ask` では始めない
-- タイマー名 `babysit` が既にあるときは、新しいタイマーを付けない
-- 止めるとき、子の作業が残っているあいだは止めないこと、見る範囲は babysit に従う
-- このターンで報告を待つのは `inbox wait` の 1 回まで（下の「報告」）。それで来なければターンを終え、babysit のタイマーで起こされてから見る
+- タイマー名 `approval-watch` が既にあるときは、新しいタイマーを付けない
+- 止めるとき、子の作業が残っているあいだは止めないこと、見る範囲は approval-watch に従う
+- このターンで報告を待つのは `inbox wait` の 1 回まで（下の「報告」）。それで来なければターンを終え、approval-watch のタイマーで起こされてから見る
 - `sleep` で待たない。渡し終えたらターンを終える（タイマーは付けたまま）
 
 ## 振り分け
@@ -63,8 +63,8 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 | 依頼の形 | 使う | 注意 |
 |---|---|---|
 | 人の質問・相談 | `ask <manager>`（同期） | manager がコードを読んで答える。PM は答えを人に返す |
-| タスクを最後まで（1 つ・複数） | `ask <manager>`（依頼ファイル） | manager が orchestrate-parallel か子で回す。渡した同じターンで babysit を始める |
-| 外に残る文章の下書き | `ask <manager>` | manager が pi の子に振る。子が残るときは渡した同じターンで babysit を始める |
+| タスクを最後まで（1 つ・複数） | `ask <manager>`（依頼ファイル） | manager が orchestrate-parallel か子で回す。渡した同じターンで approval-watch を始める |
+| 外に残る文章の下書き | `ask <manager>` | manager が pi の子に振る。子が残るときは渡した同じターンで approval-watch を始める |
 | 現況・残骸 | `harness-status.py` / [herdr-cleanup](../herdr-cleanup/SKILL.md) | 読み取り専用 |
 
 - PM は `delegate` を使わない。下の階層（worker / 子 manager）を作るのは manager の仕事で、PM は `ask` で 1 つの manager とだけ話す（manager が依頼を受けられないときだけ、生きている子に渡す。下の「止まって見えるとき」）
@@ -121,7 +121,7 @@ manager が止まって見えたら、まず `ask <manager>` を 1 回だけ投�
 /pm-mode 2511 と 3728 をそれぞれ orchestrate
 → M=$(~/.claude/scripts/herdr-agent.sh manager)  # 名前と居場所が返る（場所は ~/src）
 → ask $M 「2511 と 3728 をそれぞれ orchestrate して」
-→ このセッションで babysit を始める
+→ このセッションで approval-watch を始める
 → manager が orchestrate-parallel を回す
 → 返信: manager に渡した / 完了は inbox の report で来る
 ```
@@ -131,7 +131,7 @@ manager が止まって見えたら、まず `ask <manager>` を 1 回だけ投�
 → 要件を 2〜3 問だけ人に聞く（これは PM の仕事）
 → 依頼文を書き、Gate 1 の答えを中に入れる
 → ask <manager> <依頼ファイル>
-→ このセッションで babysit を始める
+→ このセッションで approval-watch を始める
 → 返信: 何を渡したか / 待ち方 / 次に PM がやること
 ```
 
