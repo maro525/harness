@@ -57,11 +57,23 @@ for name, want in [
     ('orchestrate-noissue-fix', d.ROLE_ORCH),
     ('claude-orch-3151', d.ROLE_ORCH),
     ('consult-codex', d.ROLE_CONSULT),
-    ('claude-review-1983', d.ROLE_WORKER),
-    ('pi-seo-doc', d.ROLE_WORKER),
+    ('claude-review-1983', ''),  # 子の分類（何をしたか）は名前では決めない
+    ('pi-seo-doc', ''),
 ]:
     got = d.role_of_name(name)
-    ok(f'role of {name} is {want}', got == want, f'got {got}')
+    ok(f'role of {name} is {want or "(none)"}', got == want, f'got {got}')
+
+# 1b. transcript が無いセッションは、名前から分類の目安を出す
+for name, want in [
+    ('claude-impl-3721', d.ROLE_IMPLEMENT),
+    ('codex-3589-release-mr', d.ROLE_IMPLEMENT),
+    ('claude-design-3721', d.ROLE_DESIGN),
+    ('claude-review-1983', d.ROLE_CONSULT),
+    ('codex-security-627-r4', d.ROLE_CONSULT),
+    ('claude-posthog-flutter', ''),
+]:
+    got = d.kind_of_name(name)
+    ok(f'kind of {name} is {want or "(none)"}', got == want, f'got {got}')
 
 # 2. worktree は記録のパス一致で名前が決まる（推定ではない）
 s = sess('claude', WT, T0, [])
@@ -103,6 +115,49 @@ s = sess('cursor', CHECKOUT, T0, [
 ])
 d.assign_roles([s], [])
 ok('ask wins over ensure', s.role == d.ROLE_PM, s.role)
+
+# 7. 子は成果物で分類する（worker という一括りは使わない）
+for label, cwd, cmds, want in [
+    ('PR まで進めた', WT, ['[編集] src/app.ts', 'git push -u origin feature-x',
+                          'glab mr create --fill'], d.ROLE_IMPLEMENT),
+    ('コードを書いた', WT, ['[編集] src/app.ts'], d.ROLE_IMPLEMENT),
+    ('設計文書だけ書いた', WT, ['[編集] docs/design/ai-chat.md'], d.ROLE_DESIGN),
+    ('設計文書をコミットした', WT, ['[編集] docs/design/ai-chat.md', 'git commit -m x'],
+     d.ROLE_DESIGN),
+    ('TASK_FILE を書いた', WT,
+     ['[編集] /home/dev/.local/share/harness/tasks/nanco-next/x/plan.yml'], d.ROLE_DESIGN),
+    ('TASK_FILE を書いてコミットした', WT,
+     ['[編集] /home/dev/.local/share/harness/tasks/nanco-next/x/task-NANCO-3596.md',
+      'git commit -F /tmp/commit-msg.txt'], d.ROLE_IMPLEMENT),
+    ('TASK_FILE を書いて祖先だけ調べた', WT,
+     ['[編集] /home/dev/.local/share/harness/tasks/nanco-next/x/task-NOLINEAR-review.md',
+      'git merge-base --is-ancestor origin/main HEAD'], d.ROLE_DESIGN),
+    ('調べて返した', WT, ['~/.claude/scripts/external-ask.sh --to pi --prompt q'], d.ROLE_CONSULT),
+    ('worktree でビルドを回した', WT, ['pnpm --filter app build'], d.ROLE_IMPLEMENT),
+    ('npm で調べただけ', WT, ['npm view cn@0.5.2 version'], d.ROLE_CONSULT),
+    ('worktree で読んだだけ', WT, ['git status --short'], d.ROLE_CONSULT),
+    ('checkout で読んだだけ', CHECKOUT, ['git status --short'], ''),
+]:
+    s = sess('codex', cwd, T0, cmds)
+    got = d.work_kind(s)
+    ok(f'work kind: {label} is {want or "(none)"}', got == want, f'got {got}')
+
+# 8. 実装まで進めた子は、phase-run.sh を使っていても進行役にしない
+s = sess('claude', WT, T0, [
+    '/home/dev/.claude/scripts/phase-run.sh --show-map --tier=M',
+    '[編集] apps/help/src/x.ts',
+])
+d.assign_roles([s], [rec('claude-impl-3721', WT, T0)])
+ok('implementing child stays orchestrate', s.role == d.ROLE_IMPLEMENT, s.role)
+ok('the recorded child name is kept', s.recorded is True, s.recorded)
+
+# 9. 進行役は checkout で動く。phase-run.sh と deploy の push で子に落とさない
+s = sess('claude', CHECKOUT, T0, [
+    '/home/dev/.claude/scripts/phase-run.sh --phase=deploy --task-file /tmp/tf.md',
+    'git push origin release',
+])
+d.assign_roles([s], [])
+ok('a checkout coordinator keeps orchestrator', s.role == d.ROLE_ORCH, s.role)
 
 print('')
 if fails == 0:
