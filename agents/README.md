@@ -14,7 +14,7 @@ agents/
 └── skills/
     ├── startproject/SKILL.md    # 計画: Brief / Design / Plan（--label ありなら ### option {k} + AI 行）
     ├── team-implement/SKILL.md  # 実装: feature ブランチ + TDD、### round {m} + AI 行、Meta の branch/base
-    ├── team-review/SKILL.md     # レビュー: 観点別（Quality/Logic → Security → Simplify）、判定 PASS/FAIL
+    ├── team-review/SKILL.md     # レビュー: 観点別（Quality/Logic → Security → Ponytail）、判定 PASS/FAIL
     ├── manager/SKILL.md      # フェーズではない。PM の技術の脳: コードを読んで答え、実装は名前付きの子に delegate する。子の報告は inbox、終わったら PM に report する（~/.claude/scripts/herdr-agent.sh delegate / report / inbox）
     ├── external-review/SKILL.md  # フェーズではない。別ファミリのモデルに独立レビュー・設計相談を頼む（Herdr に読み取り専用のセッションを 1 つ立て、herdr-agent.sh ask --answer-file で同期に受ける）
     ├── herdr-cleanup/SKILL.md  # フェーズではない。記録済みセッション・期限切れロック・孤児 worktree を整理する（既定はレポートのみ）
@@ -206,7 +206,7 @@ timeout -k 1m 30m {上表のコマンド} "$(cat {prompt_file})" < /dev/null > {
 | `status:` | orchestrate が各 STEP で更新 | 書かない（フェーズ指定モードでは orchestrate が STEP 3P P4 で、実行したフェーズの値に更新する） |
 | 回数・候補 | `### round {m}` | 同じ `### round {m}`（startproject は `### option {k}`）。実行者は見出し直下の `AI: {label}（{日時}）` 行 |
 | 承認（Gate 1） | AskUserQuestion で待つ | 質問できれば待つ。候補モード・非対話では `gate1: 要確認` |
-| 並列レビュアー（team-review） | Claude / OpenCode / Security / Simplify を並列 | 同一モデルで観点を順に（Quality/Logic → Security → Simplify）。セカンドオピニオンは任意 |
+| 並列レビュアー（team-review） | Claude / OpenCode / Security / Ponytail を並列 | 同一モデルで観点を順に（Quality/Logic → Security → Ponytail）。セカンドオピニオンは任意 |
 | 外部リサーチ・設計相談 | firecrawl + `opencode run` | 使えるツールがあれば。無ければ「不可: {理由}」 |
 | deploy の Ad-hoc Git モード | あり | なし（Deploy Workflow のみ） |
 | 分岐元への復帰 | deploy は作業ブランチに留まる。復帰は呼び出し元が `git switch {base}` で行う（TASK_FILE はリポジトリ外なのでコミットしない） | deploy は作業ブランチに留まる。復帰は呼び出し元（orchestrate 経由なら P7、手動なら自分） |

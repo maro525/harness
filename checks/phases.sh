@@ -19,6 +19,7 @@
 #      --finalize, and the orchestrators resolve paths through task-file.sh
 #  10. claude/phase-map.conf resolves for every tier and names known runners
 #      (specs are read from phase-run.sh --show-map, never re-parsed here)
+#  11. tier M 以上の Ponytail 観点が team-review の 3 系統そろっている
 #
 # Usage: checks/phases.sh
 # Exit: 0 = ok / 1 = 不整合
@@ -249,6 +250,14 @@ for rel in claude/commands/team-review.md opencode/agents/team-review.md agents/
   [[ -f $path ]] || { ng "定義が無い: $rel"; continue; }
   grep -q -- 'BLOCKED' "$path" || ng "$rel に BLOCKED が無い"
   grep -q -- '独立' "$path" || ng "$rel に 独立 が無い"
+done
+
+# tier M 以上の Ponytail 観点（外部スキル。無い環境の扱いも含めて 3 系統そろえる）
+for rel in claude/commands/team-review.md opencode/agents/team-review.md agents/skills/team-review/SKILL.md; do
+  path=$(readonly_path "$rel")
+  [[ -f $path ]] || continue
+  grep -qF -- 'Ponytail' "$path" || ng "$rel に Ponytail（tier M 以上の観点）が無い"
+  grep -qF -- 'ponytail-review' "$path" || ng "$rel が ponytail-review スキルを指していない"
 done
 
 for rel in claude/commands/orchestrate.md opencode/commands/orchestrate.md agents/skills/orchestrate/SKILL.md; do

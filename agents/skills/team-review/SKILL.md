@@ -1,6 +1,6 @@
 ---
 name: team-review
-description: Review phase of a task file workflow. Reads the task file's Brief, Design and latest team-implement entry, reviews the uncommitted changes on the work branch from Quality/Logic, Security and Simplify viewpoints, runs tests or a browser check, and appends a PASS/FAIL entry to the team-review section. Use when asked to review an implementation recorded in a task file.
+description: Review phase of a task file workflow. Reads the task file's Brief, Design and latest team-implement entry, reviews the uncommitted changes on the work branch from Quality/Logic, Security and Ponytail viewpoints, runs tests or a browser check, and appends a PASS/FAIL entry to the team-review section. Use when asked to review an implementation recorded in a task file.
 metadata:
   phase: team-review
   writes: "## team-review"
@@ -94,11 +94,8 @@ git diff                           # 追跡済みファイルの差分。未追�
 
 | tier | 観点 |
 |---|---|
-| XS | Quality / Logic |
-| S | Quality / Logic |
-| M | Quality / Logic、Security |
-| L | Quality / Logic、Security、Simplify |
-| XL | Quality / Logic、Security、Simplify |
+| XS / S | Quality / Logic |
+| M 以上 | Quality / Logic、Security、Ponytail |
 
 各観点で、指摘を severity（critical / major / minor）付きで列挙する。
 
@@ -122,9 +119,21 @@ git diff                           # 追跡済みファイルの差分。未追�
 - [ ] ログに秘密情報・個人情報を出していない
 - [ ] 新しい依存はバージョンを固定している（`==`）。不要な依存を増やしていない
 
-### Simplify（tier L 以上）
+### Ponytail（tier M 以上）
 
-変更ファイルを読み、過剰な複雑さ・重複・再利用できる既存コードの観点で指摘する。**コードは書き換えない**（指摘のみ）。
+`~/.agents/skills/ponytail-review/SKILL.md` の手順で変更をレビューする。差分だけでなく、変更が触るコード（呼び出し元・呼び先・テスト）まで読む。観点は 正しさ → 安全 → 想定負荷 → テスト → 速度 → lean（不要なコード）。想定負荷はリポジトリ（README・デプロイ設定）から読み、前提を節に書く。
+
+指摘は同スキルの区分（Must fix / Should fix / Nice to have）のまま受け取り、次の severity に写す。
+
+| ponytail の区分 | severity |
+|---|---|
+| Must fix（バグ・セキュリティ・データ喪失・想定負荷で壊れる） | critical（脆弱性・データ喪失）または major |
+| Should fix（テストの無い危険なコード・実際の遅さ・重複・役割過多の関数・存在すべきでないコード） | major（バグ・設計問題）または minor |
+| Nice to have（小さな高速化・短い書き方） | minor |
+
+- 具体例（この入力・この状況でこの誤り）が付いた指摘だけ採用する。付いていない指摘は捨てる。スタイルの好みは書かない
+- 過剰な複雑さ・重複・既存コードの再利用（旧 Simplify の観点）は lean で見る。**コードは書き換えない**（指摘のみ）
+- `~/.agents/skills/ponytail-review/SKILL.md` が読めない環境では `npx skills add DietrichGebert/ponytail --skill ponytail-review -g` で導入する。導入できなければ `##### Ponytail` に「ponytail レビュー未実施: {理由}」と書き、この観点だけ落としてレビューを続ける（PASS / FAIL の判定は他の観点で行う）
 
 ---
 
@@ -190,8 +199,8 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 ##### Security
 - [severity] 指摘内容（tier M 未満では「対象外」）
 
-##### Simplify
-- [severity] 指摘内容（tier L 未満では「対象外」）
+##### Ponytail
+- [severity] 指摘内容（ponytail の Must fix / Should fix / Nice to have を severity に写したもの。tier M 未満では「対象外」）
 
 ##### 統合サマリー
 - 複数観点で共通の指摘（severity 引き上げ）
