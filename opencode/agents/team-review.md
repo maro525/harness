@@ -1,5 +1,5 @@
 ---
-description: Review subagent — parallel reviewers by tier (XS/S: self / M: +Second Opinion, Security / L, XL: +Simplify), browser/test verification. Outputs PASS / FAIL / BLOCKED to TASK_FILE.
+description: Review subagent — parallel reviewers by tier (XS/S: self / M+: +Second Opinion, Security, Ponytail), browser/test verification. Outputs PASS / FAIL / BLOCKED to TASK_FILE.
 mode: subagent
 model: ollama-cloud/deepseek-v4.1-flash
 permission:
@@ -54,18 +54,15 @@ tier に応じたレビュアーを同時に起動する。**レビュー中は�
 
 | tier | レビュアー |
 |------|----------|
-| XS | Primary |
-| S | Primary |
-| M | Primary / Second Opinion / Security |
-| L | Primary / Second Opinion / Security / Simplify |
-| XL | Primary / Second Opinion / Security / Simplify |
+| XS / S | Primary |
+| M 以上 | Primary / Second Opinion / Security / Ponytail |
 
 | レビュアー | 方法 |
 |-----------|------|
 | Primary | 変更ファイルを自分で直接読み、Quality / Logic の観点でレビュー |
 | Second Opinion | `task` tool で subagent を起動し、観点は Primary と同じ（別コンテキストでの独立したセカンドオピニオン）。severity 付きの指摘リストを返させる。変更内容が長いのでプロンプトはファイルに落として渡す。起動がエラー・空返却で終わったら再試行・差し替えせずこのレビュアーは飛ばし、結果の「Second Opinion Reviewer」に「Second Opinion 不可: {理由}」と書く（`AGENTS.md` の「OpenCode 仕様メモ」。Claude 版のセカンドオピニオンは `external-review` スキルで別ファミリのモデルを 1 つ名指しする仕組みで、OpenCode 版は `task` の別コンテキストで代替する） |
 | Security | `$HOME/.claude/rules/security.md` のルールを変更コードに照合し、違反・懸念を severity 付きで列挙 |
-| Simplify | 変更ファイルを読み、過剰な複雑さ・重複・再利用できる既存コードの観点で指摘する（コードを書き換えるスキルは使わない） |
+| Ponytail | `~/.agents/skills/ponytail-review/SKILL.md` の手順（正しさ → 安全 → 想定負荷 → テスト → 速度 → lean）で、差分だけでなく変更が触るコードまで読んで指摘する。区分は Must fix → critical（脆弱性・データ喪失）/ major、Should fix → major / minor、Nice to have → minor に写す。スキルが無ければ `npx skills add DietrichGebert/ponytail --skill ponytail-review -g` で導入し、それでも無ければ「ponytail レビュー未実施: {理由}」と書いてこのレビュアーを飛ばす |
 
 ---
 
@@ -129,8 +126,8 @@ independent: yes | no
 ##### Security Reviewer
 - [severity] 指摘内容（security.md ルール参照）
 
-##### Simplify Reviewer
-- [severity] 指摘内容
+##### Ponytail Reviewer
+- [severity] 指摘内容（ponytail の Must fix / Should fix / Nice to have を severity に写したもの。tier M 未満では「対象外」）
 
 ##### 統合サマリー
 - 複数レビュアー共通の指摘（severity 引き上げ）

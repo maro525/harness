@@ -1,6 +1,6 @@
 ---
 name: team-review
-description: Review phase — parallel reviewers by tier (XS/S: Claude / M: +OpenCode, Security / L, XL: +Simplify), browser check or test execution; returns a review payload. The caller writes TASK_FILE and posts to Linear. Called by /orchestrate with tier, task-file, linear-id.
+description: Review phase — parallel reviewers by tier (XS/S: Claude / M+: +OpenCode, Security, Ponytail), browser check or test execution; returns a review payload. The caller writes TASK_FILE and posts to Linear. Called by /orchestrate with tier, task-file, linear-id.
 context: fork
 agent: general-purpose
 model: opus
@@ -66,11 +66,8 @@ tier に応じたレビュアーを同時に起動する。**レビュー中は�
 
 | tier | レビュアー |
 |---|---|
-| XS | Claude |
-| S | Claude |
-| M | Claude / OpenCode / Security |
-| L | Claude / OpenCode / Security / Simplify |
-| XL | Claude / OpenCode / Security / Simplify |
+| XS / S | Claude |
+| M 以上 | Claude / OpenCode / Security / Ponytail |
 
 team-review は map の spec に従って orchestrate から Skill（`claude:opus`）または Agent（`claude:sonnet` / `claude:haiku`）で起動され、`pi:` / `codex:` の spec では `phase-run.sh` が起動する。どの経路でも Claude レビュアーは自分が担当し、Agent ツールは使わない（orchestrate.md「起動方法とモデル」）。
 
@@ -79,8 +76,7 @@ team-review は map の spec に従って orchestrate から Skill（`claude:opu
 | Claude | 変更ファイルを直接読み、Quality / Logic の観点でレビュー |
 | OpenCode | 下記。観点は Claude と同じ（別モデルによるセカンドオピニオン） |
 | Security | `$HOME/.claude/rules/security.md` のルールを変更コードに照合し、違反・懸念を severity 付きで列挙 |
-| Simplify | 変更ファイルを読み、過剰な複雑さ・重複・再利用できる既存コードの観点で指摘する（`/simplify` はコードを書き換えるので使わない） |
-
+| Ponytail | `~/.agents/skills/ponytail-review/SKILL.md` の手順（正しさ → 安全 → 想定負荷 → テスト → 速度 → lean）で、差分だけでなく変更が触るコードまで読んで指摘する。区分は Must fix → critical（脆弱性・データ喪失）/ major、Should fix → major / minor、Nice to have → minor に写す。スキルが無ければ `npx skills add DietrichGebert/ponytail --skill ponytail-review -g` で導入し、それでも無ければ「ponytail レビュー未実施: {理由}」と書いてこのレビュアーを飛ばす |
 ### external-review（別ファミリのレビュアー）
 
 変更内容が長いのでプロンプトはファイルに落として渡す。`~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に**実装者と別ファミリのモデルを 1 つ**立てて `ask` で同期に受ける（連鎖は使わない）。記録は `$HOME/.claude/rules/tool-routing.md` の「external-review（独立レビュー）」に従う。失敗したときだけこのレビュアーを飛ばし、結果に「セカンドオピニオン不可: {理由}」と書く（成功したら `MODEL=` を「AI」として残す）。
@@ -153,8 +149,8 @@ INDEPENDENT: yes | no
 ##### Security Reviewer
 - [severity] 指摘内容（security.md ルール参照）
 
-##### Simplify Reviewer
-- [severity] 指摘内容
+##### Ponytail Reviewer
+- [severity] 指摘内容（ponytail の Must fix / Should fix / Nice to have を severity に写したもの。tier M 未満では「対象外」）
 
 ##### 統合サマリー
 - 複数レビュアー共通の指摘（severity 引き上げ）
