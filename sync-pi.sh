@@ -89,7 +89,6 @@ else
   # chained command leans on, so their absence denies ordinary work.
   PERMISSION_PATTERNS=(
     '"~/.claude/scripts/**"'
-    "\"$HOME/.claude/scripts/**\""
     '"git switch **"'
     '"git add **"'
     '"git commit **"'
