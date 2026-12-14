@@ -91,6 +91,16 @@ pi は TTY が無いと未許可の bash を拒否するので、`~/.pi/agent/ex
 "~/.claude/scripts/**",
 "/home/<user>/.claude/scripts/**",   // $HOME を展開して呼ぶ場合
 "git switch **",
+"git add **",
+"git commit **",
+// 連結コマンドの土台。1 つでも欠けると "cd repo && npm test" ごと止まる。
+"cd **",
+"test **",
+"printf **",
+"sleep **",
+"[ **",
+"true",
+"false",
 ```
 
 反映には pi の再起動か `/reload` が要る。
