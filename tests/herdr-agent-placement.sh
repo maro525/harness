@@ -363,7 +363,51 @@ out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- delegate manager-api "$TMP/req.md
 expect "the child manager names its real boss" 'delegate with --boss manager-repo-a' "$out"
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- delegate child-b "$TMP/req.md" --boss manager-repo-a --no-watch)
 request=$(sed -n 's/^REQUEST=//p' <<<"$out")
-expect "a worker keeps the no-agents rule" '他のエージェントを起動しない' "$(cat "$request")"
+expect "a worker keeps the no-agents rule" 'Do not start or consult other agents' "$(cat "$request")"
+
+# 23. --work: 子の仕事の種類を記録し、delegate の要求にその契約を足す
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- worker child-a --kind claude --work=architect); code=$?
+((code == 2)) && echo "ok   a kind the name does not carry exits 2" || { echo "FAIL exit $code"; fails=$((fails + 1)); }
+expect "the name must carry the work kind" 'needs a name starting with architect-' "$out"
+
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- worker architect-api --kind claude --work=bogus --plan); code=$?
+((code == 2)) && echo "ok   an unknown work kind exits 2" || { echo "FAIL exit $code"; fails=$((fails + 1)); }
+expect "the unknown kind lists the three" 'must be one of: orchestrate architect consult' "$out"
+
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- worker architect-api --kind claude --work=architect --repo "$REPO" --plan)
+expect "the plan carries the work kind" 'work=architect' "$out"
+
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- ensure architect-api --kind claude --work=architect --repo "$REPO")
+expect "ensure reports the work kind" 'WORK=architect' "$out"
+state="$XDG_CACHE_HOME/harness/herdr-agents/architect-api.json"
+expect "the record carries the work kind" '"work": "architect"' "$(cat "$state")"
+expect_not "a session started without --work has no work key" '"work"' \
+  "$(cat "$XDG_CACHE_HOME/harness/herdr-agents/child-b.json")"
+
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- delegate architect-api "$TMP/req.md" --boss manager-repo-a --no-watch)
+request=$(sed -n 's/^REQUEST=//p' <<<"$out")
+expect "an architect child is told what to produce" 'What you produce [(]work=architect[)]' "$(cat "$request")"
+expect_not "an architect child is not given the consult contract" 'What you produce [(]work=consult[)]' "$(cat "$request")"
+
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- ensure consult-deps --kind claude --work=consult --repo "$REPO")
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- delegate consult-deps "$TMP/req.md" --boss manager-repo-a --no-watch)
+request=$(sed -n 's/^REQUEST=//p' <<<"$out")
+expect "a consult child is told what to produce" 'What you produce [(]work=consult[)]' "$(cat "$request")"
+expect "a consult child may ask for one outside opinion" 'external-ask.sh. once for an outside opinion' "$(cat "$request")"
+
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- manager --work=architect); code=$?
+((code == 2)) && echo "ok   a manager refuses a work kind" || { echo "FAIL exit $code"; fails=$((fails + 1)); }
+expect "the manager refusal says where it belongs" 'not a manager' "$out"
+
+# 23b. 読むだけの子は checkout を占めない（orchestrate だけが直列化する）
+echo working > "$FAKE/agents/architect-api"
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- worker child-b --kind claude --repo "$REPO" --plan)
+expect "an architect does not occupy the checkout" 'topology=tab' "$out"
+echo working > "$FAKE/agents/orchestrate-x"
+printf '{"agent":"orchestrate-x","pane":"w1:p9","tab":"t9","kind":"claude","topology":"tab","repo":"%s","work":"orchestrate"}\n' \
+  "$REPO" > "$XDG_CACHE_HOME/harness/herdr-agents/orchestrate-x.json"
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- worker child-b --kind claude --repo "$REPO" --plan)
+expect "an orchestrate worker still occupies the checkout" 'topology=worktree' "$out"
 
 echo ""
 if ((fails == 0)); then

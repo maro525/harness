@@ -37,6 +37,13 @@
 #                                                       in a worktree when a worker is
 #                                                       already there
 #
+# Work kind (what the child was asked for; recorded on its session and used by
+# `delegate` to append the contract for that kind):
+#   --work KIND       orchestrate | architect | consult. worker / ensure only, and
+#                     the name carries the kind (`architect-api`), so a request
+#                     never has to explain again what kind of answer it wants.
+#                     A manager refuses it (a manager steers, it is not work).
+#
 # Boss pattern (a boss delegates and never waits; children report back):
 #   herdr-agent.sh delegate <child> <request-file|-> [--boss B] [--no-watch] [--watch-timeout T]
 #                                                       hand work over and return at once
@@ -129,7 +136,8 @@
 #
 # stdout: ask prints the answer (the --answer-file content, else the pane tail);
 #         report prints the inbox file; inbox prints the list / the reports
-# stderr: AGENT= / PANE= / KIND= / MODEL= / REPO= / STATE=
+# stderr: AGENT= / PANE= / KIND= / MODEL= / WORK= / REPO= / STATE=
+#         (WORK= only when --work is set)
 #         manager: MANAGER= / PM= (top-level only) / PARENT= / DEPTH= / TOPOLOGY= /
 #                  REPO= / SESSION= / STATE=
 #         delegate: AGENT= / BOSS= / REQUEST= / WATCH=<pid|none> / STATE=
@@ -167,6 +175,7 @@ CMD=""
 NAME=""
 REQUEST=""
 KIND=""
+WORK=""
 REPO=""
 TIMEOUT=${HERDR_AGENT_TIMEOUT:-20m}
 TOPOLOGY=${HERDR_AGENT_TOPOLOGY:-tab}
@@ -196,6 +205,8 @@ MANAGER_MAX_DEPTH=${HARNESS_MANAGER_MAX_DEPTH:-3}
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --kind) KIND=$2; shift 2 ;;
+    --work) WORK=$2; shift 2 ;;
+    --work=*) WORK=${1#--work=}; shift ;;
     --repo) REPO=$2; shift 2 ;;
     --timeout) TIMEOUT=$2; shift 2 ;;
     --topology) TOPOLOGY=$2; shift 2 ;;
@@ -339,6 +350,16 @@ check_name() {
     *_*) echo "herdr-agent: warning: prefer '-' over '_' in '$name' (docs/naming.md)" >&2 ;;
   esac
 }
+
+# The work kind a child was asked for. It has to be one the request protocol
+# knows, and the name has to carry it: the manager picks names, and a name that
+# reads `architect-api` tells the next reader what produced it.
+WORK_KINDS="orchestrate architect consult"
+check_work() {
+  [[ -z "$WORK" ]] && return 0
+  case " $WORK_KINDS " in *" $WORK "*) ;; *) die "--work must be one of: $WORK_KINDS" 2 ;; esac
+  [[ "$NAME" == "$WORK-"* ]] || die "--work=$WORK needs a name starting with $WORK- (got $NAME)" 2
+}
 # report / inbox only touch files: they must keep working when the server is
 # down (the notification is checked on its own and degrades to a warning).
 case "$CMD" in
@@ -412,6 +433,7 @@ resolve_workspace() {
 cmd_ensure() {
   [[ -n "$NAME" ]] || die "ensure needs a name" 2
   check_name "$NAME"
+  check_work
   [[ -n "$KIND" ]] || die "ensure needs --kind" 2
   # Checked before anything is created: --workspace names an existing workspace,
   # and the other topologies create (and own) one of their own.
@@ -432,6 +454,7 @@ cmd_ensure() {
         echo "AGENT=$NAME" >&2
         echo "PANE=$pane" >&2
         echo "KIND=$KIND" >&2
+        [[ -z "$WORK" ]] || echo "WORK=$WORK" >&2
         echo "REPO=$REPO" >&2
         echo "STATE=reused" >&2
         return 0
@@ -536,10 +559,11 @@ cmd_ensure() {
   jq -n --arg agent "$NAME" --arg pane "$pane" --arg tab "$tab" --arg kind "$KIND" \
     --arg workspace "$workspace" --arg topology "$TOPOLOGY" --argjson ws_owned "$ws_owned" \
     --arg repo "$REPO" --arg created "$(date -Iseconds)" --arg owner "$owner" \
-    --arg owner_pane "${HERDR_PANE_ID:-}" \
+    --arg owner_pane "${HERDR_PANE_ID:-}" --arg work "$WORK" \
     '{agent:$agent, pane:$pane, tab:$tab, tab_owned:true, workspace:$workspace,
       workspace_owned:$ws_owned, topology:$topology, kind:$kind, repo:$repo,
-      created:$created, owner:$owner, owner_pane:$owner_pane}' >"$state"
+      created:$created, owner:$owner, owner_pane:$owner_pane}
+     + (if $work == "" then {} else {work:$work} end)' >"$state"
 
   herdr agent start "$NAME" --kind "$KIND" --pane "$pane" --timeout "$START_TIMEOUT_MS" -- "${NATIVE_ARGS[@]}" >&2 ||
     die "could not start $KIND in $pane — $NAME is recorded, so \`herdr-agent.sh close $NAME\` cleans it up"
@@ -549,6 +573,7 @@ cmd_ensure() {
   echo "PANE=$pane" >&2
   echo "TAB=$tab" >&2
   echo "KIND=$KIND" >&2
+  [[ -z "$WORK" ]] || echo "WORK=$WORK" >&2
   echo "MODEL=$(agent_model_label "$KIND")" >&2
   echo "REPO=$REPO" >&2
   echo "STATE=started" >&2
@@ -697,6 +722,7 @@ manager_log() {
 }
 
 cmd_manager() {
+  [[ -z "$WORK" ]] || die "--work is for worker / ensure, not a manager" 2
   [[ -n "$KIND" ]] || KIND=claude
   [[ -z "$NAME" ]] ||
     die "manager takes no name — pass --label <name> to choose what it is about, and it decides the rest (docs/naming.md)" 2
@@ -977,7 +1003,7 @@ checkout_workers() {
     repo=$(state_field "$f" repo)
     topo=$(state_field "$f" topology)
     [[ -n "$name" && "$repo" == "$root" && "$topo" != "worktree" ]] || continue
-    case "$name" in manager-* | consult* | *-review-*) continue ;; esac
+    case "$name" in manager-* | consult* | architect* | *-review-*) continue ;; esac
     state=$(agent_state "$name")
     case "$state" in working | blocked) ;; *) continue ;; esac
     printf '%s\n' "$name"
@@ -988,6 +1014,7 @@ cmd_worker() {
   [[ -n "$NAME" ]] || die "worker needs a name (the manager picks it)" 2
   check_name "$NAME"
   [[ -n "$KIND" ]] || die "worker needs --kind" 2
+  check_work
   local dir root busy="" topology=tab
   dir=${REPO:-$PWD}
   dir=$(cd "$dir" && pwd) || die "not a directory: $dir"
@@ -998,11 +1025,13 @@ cmd_worker() {
   [[ -z "$busy" ]] || topology=worktree
 
   if ((PLAN)); then
+    local work_out=""
+    [[ -z "$WORK" ]] || work_out=" work=$WORK"
     if [[ "$topology" == worktree ]]; then
-      printf 'PLAN name=%s topology=worktree repo=%s branch=%s occupied=%s\n' \
-        "$NAME" "$root" "${BRANCH:-feature/$NAME}" "$(tr '\n' ',' <<<"$busy")"
+      printf 'PLAN name=%s topology=worktree repo=%s branch=%s occupied=%s%s\n' \
+        "$NAME" "$root" "${BRANCH:-feature/$NAME}" "$(tr '\n' ',' <<<"$busy")" "$work_out"
     else
-      printf 'PLAN name=%s topology=tab repo=%s\n' "$NAME" "$root"
+      printf 'PLAN name=%s topology=tab repo=%s%s\n' "$NAME" "$root" "$work_out"
     fi
     printf '%s\n' "$NAME"
     return 0
@@ -1560,8 +1589,53 @@ You are the manager (technical director) \`$child\` under \`$boss\`. You do not 
 EOF
 }
 
+# What a child of a given work kind produces. The prompt says what to do; this
+# says what the done thing looks like, so "run this" and "design this" do not
+# come back as the same artifact.
+work_section() {
+  case "$1" in
+    orchestrate) cat <<'EOF'
+
+---
+
+## What you produce (work=orchestrate)
+
+The deliverable is the change itself, run through the four phases and ending in a pull or merge request. Use `~/.claude/scripts/phase-run.sh` for the phases and the TASK_FILE that came with the request. Do not stop at a plan or a patch file. Report the PR or MR URL, the branch, and any phase that did not pass.
+EOF
+      ;;
+    architect) cat <<'EOF'
+
+---
+
+## What you produce (work=architect)
+
+The deliverable is a design memo, not a change. Read the code you need, then write one Markdown file under `~/.local/share/harness/tasks/<repo>/research/` named `<purpose>-design.md`, or the path the request gives you.
+- Sketch two shapes for the change: the types, the signatures, the module boundaries. Name each shape and what state each one owns.
+- Pick one and give the reasons, in terms of what the caller has to know and where the state lives. Name what the other shape gives up.
+- Do not edit code, tests, or configuration. Do not commit and do not push.
+- Report the file path, the pick, and the two or three open questions, and nothing else.
+EOF
+      ;;
+    consult) cat <<'EOF'
+
+---
+
+## What you produce (work=consult)
+
+The deliverable is an answer, not a change and not a file. Gather the facts from the code, the logs, or the tools the request names, and report:
+- the conclusion first, in one or two sentences;
+- the evidence, each fact with the command, path, or source it came from;
+- what you could not establish.
+Do not create or edit any file. Do not commit. If the answer is long, keep it in the report body.
+
+You may call `~/.claude/scripts/external-ask.sh` once for an outside opinion. It creates no session. Everything else on the off-limits list stays off limits.
+EOF
+      ;;
+  esac
+}
+
 protocol_section() {
-  local boss=$1 child=$2 self=$3 role=${4:-worker}
+  local boss=$1 child=$2 self=$3 role=${4:-worker} work=${5:-}
   if [[ "$role" == "manager" ]]; then
     manager_protocol_section "$boss" "$child" "$self"
     return 0
@@ -1584,6 +1658,7 @@ You are a child agent named \`$child\`, given work by the boss \`$boss\`. The bo
 - Do not start or consult other agents (\`herdr agent start\`, \`herdr-agent.sh ensure\` / \`delegate\`, \`external-review\`, subagents, and any task-delegation tool are all off limits).
 - Do not change files outside the scope you were given.
 EOF
+  [[ -z "$work" ]] || work_section "$work"
 }
 
 cmd_delegate() {
@@ -1603,10 +1678,12 @@ cmd_delegate() {
   # Who the child reports to, and what it may start. A manager-* child is a child
   # manager (it may hold children of its own); anything else is a worker. A child
   # manager can only report to the manager that started it: the record says who.
-  local role rec_parent
+  local role rec_parent child_work
   role=worker
   case "$NAME" in manager-*) role=manager ;; esac
   rec_parent=$(state_field "$(state_file "$NAME")" parent)
+  # What it was asked to produce. Only a worker carries one; a manager steers.
+  child_work=$(state_field "$(state_file "$NAME")" work)
   [[ -z "$rec_parent" || "$rec_parent" == "$boss" ]] ||
     die "$NAME is a child manager of $rec_parent — delegate with --boss $rec_parent" 2
   if ((WATCH)); then
@@ -1633,7 +1710,7 @@ cmd_delegate() {
   request_path=$(umask 077 && mktemp -d "$request_dir/$child_safe-$(date +%Y%m%d-%H%M%S)-XXXXXX") ||
     { rm -f "$since_new"; die "cannot create a request file in $request_dir" 1; }
   request_path="$request_path/request.md"
-  if ! (umask 077 && { printf '%s\n' "$prompt"; protocol_section "$boss" "$NAME" "$self" "$role"; } >"$request_path"); then
+  if ! (umask 077 && { printf '%s\n' "$prompt"; protocol_section "$boss" "$NAME" "$self" "$role" "$child_work"; } >"$request_path"); then
     rm -f "$since_new"
     die "cannot write $request_path" 1
   fi
