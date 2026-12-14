@@ -86,10 +86,14 @@ Herdr 側にも保険がある（watcher の寿命が切れたときに子を止
 ```
 
 permissions 拡張もこのリポジトリが持ち、`sync-pi.sh` が配布する（`pi/extensions/permissions/`）。
-許可パターンと判定は `match.ts`、その判定を bash に適用するのは `ops.ts` にある。足すときは
-リポジトリ側の `ALLOW_PATTERNS` を直してから同期する。pi は TTY が無いと未許可の bash を
-プロンプトではなく失敗にするので、消えたパターンは能力の消失そのものになる。そのため
-`match.spec.ts` が判定と必須パターンを、`wiring.spec.ts` が拒否・実行・確認の 3 分岐を固定している。
+判定は `match.ts`、その判定を bash に適用するのは `ops.ts` にある。ただし `match.ts` の
+3 つのパターンリストは**データ**で、正本は dotfiles リポジトリの `permissions/policy.json`
+（4 つの CLI の許可ルールを 1 か所にまとめている）。`permissions/gen.mjs` が HOME の
+`match.ts` とこのリポジトリの `match.ts` の両方を書くので、`ALLOW_PATTERNS` を直接
+足さない — policy に足して `node permissions/gen.mjs --write` を流す。
+pi は TTY が無いと未許可の bash をプロンプトではなく失敗にするので、消えたパターンは
+能力の消失そのものになる。そのため `match.spec.ts` が判定と必須パターンを、
+`wiring.spec.ts` が拒否・実行・確認の 3 分岐を固定している。
 
 ```bash
 node --test pi/extensions/permissions/match.spec.ts pi/extensions/permissions/wiring.spec.ts

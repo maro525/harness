@@ -20,100 +20,55 @@ import { homedir } from "node:os";
  * Uses glob-like syntax: * = any chars, ** = any path segments.
  */
 export const ALLOW_PATTERNS = [
-  // Version / info
-  "* --version",
-  "df **",
-  "du **",
-  "env",
-  "file **",
-  "id",
-  "printenv **",
-  "pwd",
-  "stat **",
-  "uname **",
-  "which **",
-  // File operations
-  "[ **",
   "cat **",
   "cp **",
-  "date **",
+  // Network
+  "curl **",
+  // Shell control flow keywords
+  "do",
+  "done",
   "echo **",
+  "else",
+  "fi",
   "find **",
   "for **",
+  "grep **",
   "ls **",
   "lsof **",
   "mkdir **",
   "mv **",
   "node **",
   "ss **",
+  "then",
   "touch d*",
   "tree **",
   "wc **",
   "xargs **",
   "xxd **",
-  // Shell plumbing. A chained command is judged segment by segment, so a
-  // missing prefix denies the whole line. Without these, "cd repo && npm test"
-  // fails for its `cd`, not for its work.
-  "cd **",
-  "false",
-  "printf **",
-  "sleep **",
-  "test **",
-  "true",
-  // Text processing / search
-  "cut **",
-  "diff **",
-  "grep **",
-  "head **",
-  "jq **",
-  "rg **",
-  "sed **",
-  "sort **",
-  "tail **",
-  "tr **",
-  "uniq **",
-  // GitHub CLI
-  "gh issue **",
-  "gh pr **",
-  "gh pr create **",
-  "gh run **",
+  "date **",
   // BigQuery
   "bq ls **",
   "bq query **",
   "bq show **",
+  "gh pr create **",
+  "gh pr **",
+  "gh run **",
   // Git. No `git * main` catch-all: in this glob syntax `*` stops at `/`, so it
   // also matched `git push --force origin main`.
   "git add **",
-  "git blame **",
+  "git init **",
   "git branch **",
   "git checkout **",
   "git commit **",
-  "git describe **",
   "git diff **",
   "git fetch **",
-  "git init **",
   "git log **",
-  "git ls-files **",
   "git ls-tree **",
   "git merge **",
-  "git pull **",
   "git push **",
   "git remote get-url **",
-  "git rev-parse **",
-  "git shortlog **",
-  "git show **",
   "git stash **",
   "git status **",
-  "git switch **",
-  "git tag **",
-  "git worktree **",
-  // A repository reached from elsewhere is not covered by `git add **`, because
-  // the subcommand is no longer the second word, so each one needs its own entry.
-  "git -C ** add **",
-  "git -C ** commit **",
-  "git -C ** diff **",
-  "git -C ** log **",
-  "git -C ** status **",
   // Node / npm / pnpm
   "npm install **",
   "npm run **",
@@ -140,31 +95,76 @@ export const ALLOW_PATTERNS = [
   "pnpm run type-check **",
   "pnpm test **",
   "pnpm test-query **",
-  // Python / uv
-  "python3 **",
   "uv install **",
   "uv pip list **",
   "uv run **",
   "uv sync **",
-  // Network
-  "curl**",
-  // Shell control flow keywords
-  "do",
-  "done",
-  "else",
-  "fi",
-  "then",
+  // Python / uv
+  "python3 **",
   // Agent tools
   "agent-browser **",
   "opencode run **",
+  "df **",
+  "du **",
+  "env",
+  "file **",
+  "id",
+  "printenv **",
+  "pwd",
+  "stat **",
+  "uname **",
+  "which **",
+  // File operations
+  "[ **",
+  // Shell plumbing. A chained command is judged segment by segment, so a
+  // missing prefix denies the whole line. Without these, "cd repo && npm test"
+  // fails for its `cd`, not for its work.
+  "cd **",
+  "false",
+  "printf **",
+  "sleep **",
+  "test **",
+  "true",
+  // Text processing / search
+  "cut **",
+  "diff **",
+  "head **",
+  "jq **",
+  "rg **",
+  "sed **",
+  "sort **",
+  "tail **",
+  "tr **",
+  "uniq **",
+  // GitHub CLI
+  "gh issue **",
+  "git blame **",
+  "git describe **",
+  "git ls-files **",
+  "git pull **",
+  "git rev-parse **",
+  "git shortlog **",
+  "git show **",
+  "git switch **",
+  "git tag **",
+  "git worktree **",
+  // Herdr: pane/tab/workspace control.
+  "herdr **",
+  // Version / info
+  "* --version",
+  "~/.claude/scripts/**",
+  "./sync-*.sh **",
+  "./checks/**",
+  "git -C ** status **",
+  "git -C ** diff **",
+  "git -C ** log **",
+  // A repository reached from elsewhere is not covered by `git add **`, because
+  // the subcommand is no longer the second word, so each one needs its own entry.
+  "git -C ** add **",
+  "git -C ** commit **",
   // harness (pi orchestrator): phase dispatch, then the repo's own sync and
   // check scripts, so a fresh clone can be verified without a TTY.
   "./.claude/scripts/**",
-  "./checks/**",
-  "./sync-*.sh **",
-  "~/.claude/scripts/**",
-  // Herdr: pane/tab/workspace control.
-  "herdr **",
 ];
 
 /**
@@ -175,8 +175,8 @@ export const ALLOW_PATTERNS = [
 // order, so it is checked structurally by isDestructiveRm() instead.
 export const DENY_PATTERNS = [
   "sudo **",
-  // Both forms needed: "git reset **" matches "git reset --hard" but not bare "git reset".
-  "git reset",
+  // "git reset **" also matches bare "git reset": the bare form of every
+  // "X **" pattern is generated.
   "git reset **",
   "wget **",
 ];
@@ -218,14 +218,10 @@ function withHomeExpanded(pattern: string): string[] {
 }
 
 // `"ls **"` means `ls` plus arguments. Because every part of a chained command
-// is now judged on its own, a bare `ls` in `ls | wc` has to be allowed too, so
-// each `X **` entry also matches `X` with no arguments.
-// `"ls **"` means `ls` plus arguments. Because every part of a chained command
-// is judged on its own, a bare `ls` in `ls | wc` has to be allowed too, so each
-// `X **` entry also matches `X` with no arguments. The allow list therefore
-// omits the bare duplicates, and this is the only place that rule is written
-// down. DENY and ASK do not get this treatment, which is why `git reset` needs
-// both forms.
+// is judged on its own, a bare `ls` in `ls | wc` has to be allowed too, so
+// every `X **` entry also matches `X` with no arguments. The lists therefore
+// omit the bare duplicates, and this is the only place that rule is written
+// down — for allow, deny and ask alike.
 function bareForms(pattern: string): string[] {
   if (!pattern.endsWith(" **")) return [pattern];
   return [pattern, pattern.slice(0, -3)];
@@ -234,8 +230,10 @@ function bareForms(pattern: string): string[] {
 const ALLOW_RE = ALLOW_PATTERNS.flatMap(withHomeExpanded)
   .flatMap(bareForms)
   .map(globToRegex);
-const DENY_RE = DENY_PATTERNS.map(globToRegex);
-const ASK_RE = ASK_PATTERNS.map(globToRegex);
+// Deny and ask get the same treatment, so a bare `git reset` cannot slip past
+// `git reset **` — the same way a trailing " *" rule behaves in Claude Code.
+const DENY_RE = DENY_PATTERNS.flatMap(bareForms).map(globToRegex);
+const ASK_RE = ASK_PATTERNS.flatMap(bareForms).map(globToRegex);
 
 /**
  * Check a command string against a list of compiled regexes.
