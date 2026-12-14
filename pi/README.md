@@ -10,7 +10,8 @@ pi/
 ├── prompts/
 │   └── orchestrate.md   # /orchestrate — ~/.agents/skills/orchestrate/SKILL.md を読む薄いラッパー
 └── extensions/
-    └── loop-guard/      # index.ts（pi のフック）+ loop.ts（数えるだけ、テスト付き）
+    ├── loop-guard/      # index.ts（pi のフック）+ loop.ts（数えるだけ、テスト付き）
+    └── permissions/     # index.ts（pi のフック）+ match.ts（判定）+ ops.ts（ゲート）、テスト付き
 ```
 
 pi のスキル本体（startproject / team-implement / team-review / deploy / orchestrate）は
@@ -81,25 +82,18 @@ Herdr 側にも保険がある（watcher の寿命が切れたときに子を止
 ```bash
 ./sync-agents.sh -n   # ~/.agents/skills/{startproject,team-implement,team-review,deploy,orchestrate}
 ./sync-claude.sh -n   # ~/.claude/scripts/{phase-run,linear-ask}.sh
-./sync-pi.sh -n       # ~/.pi/agent/prompts/orchestrate.md と extensions/loop-guard/
+./sync-pi.sh -n       # ~/.pi/agent/prompts/orchestrate.md と extensions/{loop-guard,permissions}/
 ```
 
-pi は TTY が無いと未許可の bash を拒否するので、`~/.pi/agent/extensions/permissions/index.ts` の
-`ALLOW_PATTERNS` に次を足しておく（`sync-pi.sh` が不足を警告する）。
+permissions 拡張もこのリポジトリが持ち、`sync-pi.sh` が配布する（`pi/extensions/permissions/`）。
+許可パターンと判定は `match.ts`、その判定を bash に適用するのは `ops.ts` にある。足すときは
+リポジトリ側の `ALLOW_PATTERNS` を直してから同期する。pi は TTY が無いと未許可の bash を
+プロンプトではなく失敗にするので、消えたパターンは能力の消失そのものになる。そのため
+`match.spec.ts` が判定と必須パターンを、`wiring.spec.ts` が拒否・実行・確認の 3 分岐を固定している。
 
-```ts
-"~/.claude/scripts/**",   // 拡張が $HOME を展開するので絶対パスは要らない
-"git switch **",
-"git add **",
-"git commit **",
-// 連結コマンドの土台。1 つでも欠けると "cd repo && npm test" ごと止まる。
-"cd **",
-"test **",
-"printf **",
-"sleep **",
-"[ **",
-"true",
-"false",
+```bash
+node --test pi/extensions/permissions/match.spec.ts pi/extensions/permissions/wiring.spec.ts
+./sync-pi.sh -n                                       # repo → ~/.pi/agent
 ```
 
 反映には pi の再起動か `/reload` が要る。
