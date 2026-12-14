@@ -2,6 +2,17 @@
 
 **Task size determines resource allocation. Use the minimum context needed.**
 
+## Context Budget per Phase
+
+**Each phase run stays within the runner's default context window. Do not pin a larger window (e.g. the `[1m]` suffix).**
+
+The model's default window is the budget; no phase widens it. When a phase would need to read more than the window comfortably holds — a rough guide is more than ~20 files or ~100k tokens of source — split it:
+
+- Delegate independent modules to subagents (each gets its own context) and integrate the results, instead of reading everything into one session.
+- team-implement already splits modules at L/XL; apply the same split to startproject (research / design per module) and team-review (review per module, then integrate).
+
+Reading discipline (locate with `grep -n`, read only the needed range; never `cat` / `sed` a whole file into context) and cwd discipline are in `tool-routing.md`.
+
 ## Task Size Classification
 
 ### Classification Table

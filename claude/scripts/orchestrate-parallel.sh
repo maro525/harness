@@ -36,6 +36,7 @@
 #                    --kind picks the session, not the phase models)
 #   --model MODEL   claude: --model (default: sonnet)
 #   --runner NAME   runner recorded in the lock and Linear (default: <kind>)
+#   --max-tasks N   hard cap on tasks in one run (default: 4; raise it deliberately)
 #   --ensure-only   create the worktrees and tabs, do not send the request
 #   --dry-run       print the plan and do nothing
 #   -h, --help      this help
@@ -76,6 +77,7 @@ Options:
                    --kind picks the session, not the phase models)
   --model MODEL   claude: --model (default: sonnet)
   --runner NAME   runner recorded in the lock and Linear (default: <kind>)
+  --max-tasks N   hard cap on tasks in one run (default: 4; raise it deliberately)
   --ensure-only   create the worktrees and tabs, do not send the request
   --dry-run       print the plan and do nothing
   -h, --help      this help
@@ -89,6 +91,7 @@ PREFIX="feature/"
 KIND=claude
 MODEL=sonnet
 RUNNER=""
+MAX_TASKS=4
 DRY_RUN=0
 ENSURE_ONLY=0
 TASKS=()
@@ -101,6 +104,7 @@ while [[ $# -gt 0 ]]; do
     --kind)        KIND=$2; shift 2 ;;
     --model)       MODEL=$2; shift 2 ;;
     --runner)      RUNNER=$2; shift 2 ;;
+    --max-tasks)   [[ $# -ge 2 ]] || die "--max-tasks requires a value"; MAX_TASKS=$2; shift 2 ;;
     --ensure-only) ENSURE_ONLY=1; shift ;;
     --dry-run)     DRY_RUN=1; shift ;;
     -h|--help)     usage ;;
@@ -110,6 +114,13 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ ${#TASKS[@]} -gt 0 ]] || die "no tasks given"
+# Reject non-decimal and missing values, then normalize to base-10 so bash
+# arithmetic does not parse a leading-zero value (e.g. 08) as invalid octal.
+[[ "$MAX_TASKS" =~ ^[0-9]+$ ]] || die "--max-tasks must be a non-negative decimal integer"
+MAX_TASKS=$((10#$MAX_TASKS))
+if (( ${#TASKS[@]} > MAX_TASKS )); then
+  die "too many tasks: ${#TASKS[@]} (cap is $MAX_TASKS; raise it deliberately with --max-tasks)" 2
+fi
 [[ -x "$HERDR_AGENT" ]] || die "herdr-agent.sh not found next to this script"
 
 # The manager owns this command. It picks the tasks, the branch names and the
