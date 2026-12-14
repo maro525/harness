@@ -84,7 +84,24 @@ echo "pi permissions ($PERMISSIONS):"
 if [[ ! -f "$PERMISSIONS" ]]; then
   echo "  warn  permissions extension not found — phase-run.sh may be denied without a TTY" >&2
 else
-  for pattern in '"~/.claude/scripts/**"' "\"$HOME/.claude/scripts/**\"" '"git switch **"'; do
+  # Patterns the allowlist must carry for pi to work without a TTY. `cd`, `test`,
+  # `printf`, `sleep`, `[`, `true` and `false` are the shell plumbing every
+  # chained command leans on, so their absence denies ordinary work.
+  PERMISSION_PATTERNS=(
+    '"~/.claude/scripts/**"'
+    '"git switch **"'
+    '"git add **"'
+    '"git commit **"'
+    '"cd **"'
+    '"test **"'
+    '"printf **"'
+    '"sleep **"'
+    '"[ **"'
+    '"true"'
+    '"false"'
+  )
+
+  for pattern in "${PERMISSION_PATTERNS[@]}"; do
     if grep -qF -- "$pattern" "$PERMISSIONS"; then
       echo "  ok    $pattern"
     else

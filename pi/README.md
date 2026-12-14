@@ -88,9 +88,18 @@ pi は TTY が無いと未許可の bash を拒否するので、`~/.pi/agent/ex
 `ALLOW_PATTERNS` に次を足しておく（`sync-pi.sh` が不足を警告する）。
 
 ```ts
-"~/.claude/scripts/**",
-"/home/<user>/.claude/scripts/**",   // $HOME を展開して呼ぶ場合
+"~/.claude/scripts/**",   // 拡張が $HOME を展開するので絶対パスは要らない
 "git switch **",
+"git add **",
+"git commit **",
+// 連結コマンドの土台。1 つでも欠けると "cd repo && npm test" ごと止まる。
+"cd **",
+"test **",
+"printf **",
+"sleep **",
+"[ **",
+"true",
+"false",
 ```
 
 反映には pi の再起動か `/reload` が要る。
