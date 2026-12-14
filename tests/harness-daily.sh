@@ -38,9 +38,11 @@ def sess(source, cwd, start, cmds):
     return s
 
 
-def rec(name, cwd, created, kind='claude', owner='', boss='', topology='tab', src='record'):
+def rec(name, cwd, created, kind='claude', owner='', boss='', topology='tab', src='record',
+        work=''):
     return {'name': name, 'cwd': cwd, 'created': created, 'kind': kind,
-            'owner': owner, 'boss': boss, 'topology': topology, 'src': src}
+            'owner': owner, 'boss': boss, 'topology': topology, 'src': src,
+            'work': work}
 
 
 T0 = datetime(2026, 11, 25, 10, 0, tzinfo=d.JST)
@@ -150,6 +152,24 @@ s = sess('claude', WT, T0, [
 d.assign_roles([s], [rec('claude-impl-3721', WT, T0)])
 ok('implementing child stays orchestrate', s.role == d.ROLE_IMPLEMENT, s.role)
 ok('the recorded child name is kept', s.recorded is True, s.recorded)
+
+# 8b. 記録の work は成果物より強い（manager が決めた種別がそのまま役割になる）
+s = sess('claude', WT, T0, ['[編集] src/app.ts', 'git commit -m x'])
+d.assign_roles([s], [rec('architect-api-shape', WT, T0, work='architect')])
+ok('a recorded work kind wins over the transcript', s.role == d.ROLE_DESIGN, s.role)
+ok('a recorded work kind is not a guess', s.role_inferred is False)
+
+s = sess('claude', WT, T0, ['git status --short'])
+d.assign_roles([s], [rec('architect-api-shape', WT, T0, work='consult')])
+ok('work=consult stays consult without evidence', s.role == d.ROLE_CONSULT, s.role)
+
+s = sess('claude', WT, T0, ['git status --short'])
+d.assign_roles([s], [rec('orchestrate-nanco-3151', WT, T0, work='orchestrate')])
+ok('work=orchestrate is the orchestrator', s.role == d.ROLE_ORCH, s.role)
+
+s = sess('claude', WT, T0, ['git status --short'])
+d.assign_roles([s], [rec('architect-api-shape', WT, T0, work='')])
+ok('an empty work kind falls back to the transcript', s.role == d.ROLE_CONSULT, s.role)
 
 # 9. 進行役は checkout で動く。phase-run.sh と deploy の push で子に落とさない
 s = sess('claude', CHECKOUT, T0, [
