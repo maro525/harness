@@ -1,7 +1,7 @@
 ---
 name: approval-watch
 description: >-
-  承認ダイアログと番号選択を15分ごとに確認する。manager が判断できるものは Herdr 経由で試し、できなければ人に一度だけ聞き、その回答を manager が実行する。manager が実行できなければこのセッションが実行する。PM が人にした質問に返事が無いとき、または人の判断待ちが無いときは確認を止める。manager の子の作業が残っているあいだは止めない。Use when the user says approval-watch, 承認ウォッチ, 15分ごとに確認, or asks to watch Herdr approval dialogs.
+  承認ダイアログと番号選択を5分ごとに確認する。manager が判断できるものは Herdr 経由で試し、できなければ人に一度だけ聞き、その回答を manager が実行する。manager が実行できなければこのセッションが実行する。PM が人にした質問に返事が無いとき、または人の判断待ちが無いときは確認を止める。manager の子の作業が残っているあいだは止めない。Use when the user says approval-watch, 承認ウォッチ, 5分ごとに確認, or asks to watch Herdr approval dialogs.
 metadata:
   kind: pm
   writes: "none in the repo (asks the manager; may send one answered choice to a waiting pane)"
@@ -10,9 +10,9 @@ disable-model-invocation: true
 
 # approval-watch
 
-承認や選択のものがあるかどうか15分ごとに確認する。manager で判断できるものは、manager が Herdr 経由で試みる。できなければ人に質問し、その回答に従って manager が実行する。manager が実行できなければ、このセッションが実行する。
+承認や選択のものがあるかどうか5分ごとに確認する。manager で判断できるものは、manager が Herdr 経由で試みる。できなければ人に質問し、その回答に従って manager が実行する。manager が実行できなければ、このセッションが実行する。
 
-15分ごとの確認は、次のどれかで止めてよい。
+5分ごとの確認は、次のどれかで止めてよい。
 
 1. PM が人にした質問に、次の確認まで返事が無い。manager や子が人に聞いたものは、ここには入らない。
 2. 人の判断待ちが無い。承認ダイアログも番号選択も、PM が人にした未回答の質問も無い。
@@ -28,8 +28,8 @@ manager が子にさせている作業が残っているときは、1 でも 2 �
 
 1. 下の「1回の確認」をいま実行する。
 2. ホストのタイマーを1本だけ付ける。同じ名前のタイマーが既にあれば付け直さない。
-   - Cursor: `cursor-subscriptions` の `subscribe_timer`、`name` は `approval-watch`、`delaySeconds` は `900`
-   - pi: `schedule_wakeup`、`delaySeconds` は `900`、`noop` は `true`
+   - Cursor: `cursor-subscriptions` の `subscribe_timer`、`name` は `approval-watch`、`delaySeconds` は `300`
+   - pi: `schedule_wakeup`、`delaySeconds` は `300`、`noop` は `true`
    - どちらも無いホスト: 自動の確認はしない。開始時の1回だけ確認し、あとは人が声をかけたときに確認する。
 3. `prompt` は次のとおり。
 
