@@ -68,7 +68,7 @@ test("dangerous commands stay denied, whatever their spelling", () => {
   deny("rm -Rf /tmp/x");
   deny("rm --recursive --force /tmp/x");
   deny("git reset --hard");
-  // the bare form is not covered by bareForms(), so DENY carries it explicitly
+  // the bare form comes from bareForms() on DENY too, not from a duplicate entry
   deny("git reset");
   deny("wget http://x");
 });
@@ -109,8 +109,10 @@ test("a leading NAME=value prefix does not hide a deny match", () => {
 });
 
 // The entry set itself. This is the regression that matters: the file was
-// rewritten once outside the repository and silently lost `curl**` and the
+// rewritten once outside the repository and silently lost the curl entry and the
 // bare `git reset` deny form, so the capability disappeared with no error.
+// The lists are generated from permissions/policy.json in the dotfiles repo, so
+// these assertions are what proves a regenerated file still carries them.
 test("the entries ordinary work depends on are still listed", () => {
   const requiredAllow = [
     "git add **",
@@ -124,7 +126,7 @@ test("the entries ordinary work depends on are still listed", () => {
     "true",
     "false",
     "[ **",
-    "curl**",
+    "curl **",
     "node **",
     "npm run **",
     "pnpm test **",
@@ -138,7 +140,6 @@ test("the entries ordinary work depends on are still listed", () => {
 
   assert.ok(DENY_PATTERNS.includes("sudo **"));
   assert.ok(DENY_PATTERNS.includes("wget **"));
-  assert.ok(DENY_PATTERNS.includes("git reset"));
   assert.ok(DENY_PATTERNS.includes("git reset **"));
   assert.ok(ASK_PATTERNS.includes("rm **"));
   assert.ok(ASK_PATTERNS.includes("git rebase **"));
