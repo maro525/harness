@@ -993,7 +993,6 @@ def usage_rows(sessions: list[Session]) -> dict:
                  'cost': 0.0, 'unknown': 0, 'cmds': 0},
             )
             row['cost'] += c
-            row['cost_only'] = True
     return {'models': models, 'sessions': picked, 'unknown': unknown, 'split': split}
 
 
