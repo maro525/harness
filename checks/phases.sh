@@ -20,6 +20,8 @@
 #  10. claude/phase-map.conf resolves for every tier and names known runners
 #      (specs are read from phase-run.sh --show-map, never re-parsed here)
 #  11. tier M 以上の Ponytail 観点が team-review の 3 系統そろっている
+#  12. work kind（orchestrate / architect / consult）は 1 つの語彙で、
+#      manager / naming / herdr-agent.sh / harness-daily.py が同じ 3 語を使う
 #
 # Usage: checks/phases.sh
 # Exit: 0 = ok / 1 = 不整合
@@ -298,6 +300,28 @@ check_tokens docs/phase-contract.md '実装者の `AI:` に `/` が無い' '`LAB
 check_tokens claude/commands/team-review.md '実装者の `AI:` に `/` が無い'
 check_tokens opencode/agents/team-review.md '`--label` に `/` が無い' '実装者の `AI:` に `/` が無い'
 check_tokens agents/skills/orchestrate/SKILL.md '`LABEL=`'
+
+# --- 12: work kind の語彙は 1 つ ---------------------------------------------
+# manager が決めた種別が名前の接頭辞・記録・依頼文の節・harness-daily の分類に
+# 同じ語で流れる。どれか 1 つが別の語になったら気づけるようにする。
+WORK_KINDS=(orchestrate architect consult)
+for rel in agents/skills/manager/SKILL.md docs/naming.md; do
+  path=$(readonly_path "$rel")
+  [[ -f $path ]] || { ng "定義が無い: $rel"; continue; }
+  grep -qF -- '--work' "$path" || ng "$rel に --work の記述が無い"
+  for kind in "${WORK_KINDS[@]}"; do
+    grep -qF -- "$kind" "$path" || ng "$rel に work kind '$kind' が無い"
+  done
+done
+for rel in claude/scripts/herdr-agent.sh claude/scripts/harness-daily.py; do
+  path=$(readonly_path "$rel")
+  [[ -f $path ]] || { ng "定義が無い: $rel"; continue; }
+  for kind in "${WORK_KINDS[@]}"; do
+    grep -qF -- "$kind" "$path" || ng "$rel に work kind '$kind' が無い"
+  done
+done
+grep -qF -- '--work' "$(readonly_path claude/scripts/herdr-agent.sh)" ||
+  ng "herdr-agent.sh に --work が無い（種別の入力口は 1 つ）"
 
 if [[ $fail -eq 0 ]]; then
   ok "phase parity (${PHASES[*]}) / 3 系統 / orchestrator 3 本 / phase-run.sh"
