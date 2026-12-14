@@ -179,6 +179,14 @@ s = sess('claude', CHECKOUT, T0, [
 d.assign_roles([s], [])
 ok('a checkout coordinator keeps orchestrator', s.role == d.ROLE_ORCH, s.role)
 
+# --days は対象日までを含む（--days 7 = 直近 7 日）
+since, until, label = d.window('2026-11-25', 1)
+ok('a single day starts at the day', since == datetime(2026, 11, 25, tzinfo=d.JST), since)
+ok('a single day ends at the next midnight', until == datetime(2026, 11, 26, tzinfo=d.JST), until)
+since, until, label = d.window('2026-11-25', 7)
+ok('a week starts 6 days before the end date', since == datetime(2026, 11, 19, tzinfo=d.JST), since)
+ok('a week label names the range', label == '2026-11-19 〜 2026-11-25', label)
+
 print('')
 if fails == 0:
     print('all pass')

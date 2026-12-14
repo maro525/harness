@@ -735,20 +735,26 @@ def text_stats(sessions: list[Session]) -> Counter:
     return counts
 
 
+def window(date_arg: str | None, days: int) -> tuple[datetime, datetime, str]:
+    """対象期間（JST）。days は date の日までを含む日数（--days 7 は直近 7 日）。"""
+    if date_arg:
+        day = datetime.strptime(date_arg, '%Y-%m-%d').replace(tzinfo=JST)
+    else:
+        day = datetime.now(JST).replace(hour=0, minute=0, second=0, microsecond=0)
+    since = day - timedelta(days=days - 1)
+    until = day + timedelta(days=1)
+    label = f'{since:%Y-%m-%d}' if days == 1 else f'{since:%Y-%m-%d} 〜 {day:%Y-%m-%d}'
+    return since, until, label
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description='その日のセッション・コマンド・残骸をまとめる')
     ap.add_argument('--date', help='対象日（JST, YYYY-MM-DD）。既定は今日')
-    ap.add_argument('--days', type=int, default=1, help='対象日を含む日数（既定 1）')
+    ap.add_argument('--days', type=int, default=1, help='対象日までを含む日数（既定 1）')
     ap.add_argument('--repo', help='cwd にこの文字列を含むものだけ')
     args = ap.parse_args()
 
-    if args.date:
-        day = datetime.strptime(args.date, '%Y-%m-%d').replace(tzinfo=JST)
-    else:
-        day = datetime.now(JST).replace(hour=0, minute=0, second=0, microsecond=0)
-    until = day + timedelta(days=args.days)
-    since = day - timedelta(days=0)
-    label = f"{since:%Y-%m-%d}" if args.days == 1 else f"{since:%Y-%m-%d} 〜 {(until - timedelta(days=1)):%Y-%m-%d}"
+    since, until, label = window(args.date, args.days)
 
     sessions: list[Session] = []
     for loader in (load_claude, load_pi, load_codex, load_cursor):
