@@ -144,7 +144,7 @@ expect "explicit session works without a pane" "PLAN name=manager-repo-a topolog
 tabs_before=$(grep -c 'tab create\|worktree create' "$FAKE/log")
 out=$(run HARNESS_SESSION_PROC=0 -- manager --explain); code=$?
 ((code == 0)) && echo "ok   explain exits 0" || { echo "FAIL exit $code"; fails=$((fails + 1)); }
-expect "explain: no identity found" 'SESSION=（なし）' "$out"
+expect "explain: no identity found" 'SESSION=[(]none[)]' "$out"
 expect "explain: says the lookup was off" 'SOURCE=off' "$out"
 tabs_after=$(grep -c 'tab create\|worktree create' "$FAKE/log")
 ((tabs_after == tabs_before)) && echo "ok   explain created nothing" || { echo "FAIL explain created something"; fails=$((fails + 1)); }
