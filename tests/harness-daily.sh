@@ -256,6 +256,11 @@ ok('a session is labelled by where the money went',
 ok('a mismatched label is counted', rows['split'] == 1, rows['split'])
 ok('a labelled model missing from the transcript uses the session totals',
    rows['sessions'][0]['reqs'] == 1, rows['sessions'][0]['reqs'])
+ok('a model only the recorded $ knows still gets a row',
+   rows['models']['claude-fable-5-1']['billed'] == 0,
+   rows['models']['claude-fable-5-1']['billed'])
+ok('that row carries its cost', rows['models']['claude-fable-5-1']['cost'] == 69.0,
+   rows['models']['claude-fable-5-1']['cost'])
 
 print('')
 if fails == 0:

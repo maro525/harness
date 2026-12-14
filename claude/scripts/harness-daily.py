@@ -520,7 +520,7 @@ def load_codex(since: datetime, until: datetime) -> list[Session]:
                 exit_code = item.get('exit_code')
                 failed = exit_code not in (None, 0)
                 add_cmd(sess, ts, 'shell', str(cmd or ''), exit_code, failed)
-        if sess and sess.cmds:
+        if sess and (sess.cmds or sess.usage.by_model):
             out.append(sess)
     return out
 
@@ -982,6 +982,18 @@ def usage_rows(sessions: list[Session]) -> dict:
                 row['unknown'] += 1
             else:
                 row['cost'] += c
+        # cost-state には transcript に 1 行も無いモデルの額が入ることがある（圧縮や
+        # モデル切替の前）。落とすとモデル別の和が合計と合わなくなるので、行だけ作る。
+        for model, c in book.recorded_by_model.items():
+            if model in book.by_model:
+                continue
+            row = models.setdefault(
+                model,
+                {'sessions': 0, 'reqs': 0, 'billed': 0, 'read': 0, 'out': 0,
+                 'cost': 0.0, 'unknown': 0, 'cmds': 0},
+            )
+            row['cost'] += c
+            row['cost_only'] = True
     return {'models': models, 'sessions': picked, 'unknown': unknown, 'split': split}
 
 
@@ -990,10 +1002,14 @@ def print_usage(rows: dict) -> None:
     models = rows['models']
     if not models:
         return
-    print('\n■ トークンとコスト（transcript の usage。input はキャッシュ読みを含む）')
+    print('\n■ トークンとコスト（transcript の usage。input はキャッシュ読みを含む。$ は記録された額、無ければリスト価格）')
     for model, r in sorted(models.items(), key=lambda kv: -kv[1]['billed'])[:8]:
+        if not r['billed']:
+            continue
         cache = r['read'] * 100.0 / r['billed'] if r['billed'] else 0.0
         money = f"${r['cost']:.2f}{'+' if r['unknown'] else ''}"
+        if r['unknown'] == r['sessions'] and not r['cost']:
+            money = '-'
         per = f"  ${r['cost'] / r['cmds']:.3f}/手" if r['cmds'] and not r['unknown'] else ''
         print(
             f'  {model[:24]:<24} {r["sessions"]:>3} セッション  {human(r["billed"]):>7} input'
@@ -1001,6 +1017,10 @@ def print_usage(rows: dict) -> None:
         )
     if len(models) > 8:
         print(f'  … ほか {len(models) - 8} モデル')
+    cost_only = [(m, r) for m, r in models.items() if not r['billed']]
+    if cost_only:
+        detail = ' / '.join(f'{m} ${r["cost"]:.2f}' for m, r in cost_only)
+        print(f'  （$ だけ分かるモデル: {detail}）')
     split = rows.get('split')
     if split:
         print(f'  ※ {split} セッションは $ の記録に transcript と別のモデルを含む（圧縮や切替の前）')
@@ -1020,9 +1040,9 @@ def print_usage(rows: dict) -> None:
     tail = f'（$ 不明 {rows["unknown"]} セッションは tokens だけ）' if rows['unknown'] else ''
     notes = []
     if any(r['unknown'] for r in models.values()):
-        notes.append('モデル別の + は一部のセッションだけ $ 不明')
-    if rows.get('split'):
-        notes.append('合計はセッションの記録額の和（モデル別とずれる）')
+        notes.append('+ は一部のセッションだけ $ 不明')
+    if abs(sum(r['cost'] for r in models.values()) - total) > 0.01:
+        notes.append(f'モデル別の和は合計とずれる（{rows["split"]} セッションに transcript 外のモデルの額）')
     print(f'  合計 ${total:.2f}{tail}' + (f"  {' / '.join(notes)}" if notes else ''))
     thin = [
         (model, r) for model, r in models.items()
