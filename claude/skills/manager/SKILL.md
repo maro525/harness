@@ -1,6 +1,6 @@
 ---
 name: manager
-description: Herdr 上で PM の技術のディレクターとして振る舞う。コードを読んで質問・設計・レビュー判断に答え、実装や長い調査は名前付きの子エージェントに渡す。子の報告は inbox に届き、まとめて PM に返す。Use when a PM session needs its technical brain, or when asked 「manager になって」「技術判断をまとめて」.
+description: Herdr 上で PM の技術のディレクターとして振る舞う。依頼を orchestrate / architect / consult に分類し、名前付きの子エージェントに振って、報告をまとめて PM に返す。自分では質問に答えも設計もしない。Use when a PM session needs its technical brain, or when asked 「manager になって」「技術判断をまとめて」.
 user-invocable: true
 argument-hint: "[相談したい内容（省略可）]"
 ---

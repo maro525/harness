@@ -19,16 +19,17 @@ Herdr のセッション名は **agent 名・tab 名・（worktree のときは�
 |---|---|---|
 | consult（旧 consult.sh のセッション。新規には作られない） | `consult` / `consult-<role>` / `consult-codex[-<role>]` | `consult-review`, `consult-codex` |
 | external-review（別ファミリの独立レビュー。Herdr の 1 セッション） | `<kind>-review-<id>` | `codex-review-nsketch-1983`, `pi-review-1983` |
-| 並列 orchestrate | `orchestrate-<linear-id 小文字>[-<feature>]` | `orchestrate-nsketch-1983` |
+| 並列 orchestrate / work=orchestrate の子 | `orchestrate-<linear-id 小文字>[-<feature>]` | `orchestrate-nsketch-1983` |
 | issue 無しの orchestrate | `orchestrate-noissue-<feature>` | `orchestrate-noissue-quick-fix` |
-| delegate の子 | `<claude\|codex\|pi>-<purpose>` | `claude-review-1983`, `codex-research-cache` |
-| manager（PM の技術の脳。常に `~/src` で動く） | `manager-<label>[-<suffix>]`（`<label>` は既定で呼び出し元のリポジトリ名、`--label` で指定） | `manager-nanco-next`, `manager-nanco-next-9305` |
+| 実作業の子（`herdr-agent.sh worker` / `ensure --work`） | `<work>-<purpose>`（manager が付ける。worktree に入っても名前は同じ） | `architect-api-shape`, `consult-cache`, `orchestrate-nsketch-1983` |
+| manager（PM の技術の窓口。常に `~/src` で動く） | `manager-<label>[-<suffix>]`（`<label>` は既定で呼び出し元のリポジトリ名、`--label` で指定） | `manager-nanco-next`, `manager-nanco-next-9305` |
 | 子 manager（manager が `--parent` で起こす。複数可） | `manager-<label>[-<suffix>]`（`<label>` は `--label` で必ず指定。親の名前は入らない） | `manager-api`, `manager-web-4f2a` |
 | PM（pm-mode） | `pm-<repo>[-<suffix>]` | `pm-nanco-next`, `pm-nanco-next-9305`（manager の suffix を引き継ぐ） |
-| 実作業の子（`herdr-agent.sh worker`） | `<kind>-<purpose>`（manager が付ける。worktree に入っても名前は同じ） | `claude-review-1983`, `pi-seo-doc` |
 | 相談・配布以外の一時セッション | `<kind>-<purpose>-<短い id>` | `pi-repro-4f2a` |
 
 external-review のセッション名には CLI 名（`codex`、`pi`、`claude`）を入れる。同じ issue を複数のファミリに読ませたとき、sidebar で並べて見分けられる。
+
+実作業の子の `<work>` は **manager が決めた仕事の種別**で、`orchestrate` / `architect` / `consult` の 3 つだけ。CLI は名前ではなく記録の `kind` と報告の `AI:` 行にある（`herdr-agent.sh worker --work` が記録に書き、`delegate` が種別ごとの節を依頼文に付ける）。**新規の子だけこの形にする** — `claude-review-1983` のような既存の名前は変えない（記録を読み直せなくなる）。
 
 ### 32 文字の扱い
 
@@ -71,6 +72,7 @@ TASK_FILE とロックは **ID を大文字のまま**使う（ブランチだ�
 | 場面 | 守る仕組み |
 |---|---|
 | `herdr-agent.sh ensure` / `restart` / `delegate` | 名前を検証する。空白・`/` はエラー、小文字でない・32 文字超は警告 |
+| `herdr-agent.sh worker` / `ensure --work` | 種別（`orchestrate` / `architect` / `consult`）を検証し、名前が `<work>-` で始まることを要求する。記録に `work` を書き、`delegate` がその種別の節を依頼文に付ける |
 | `herdr-agent.sh manager` | manager の名前を自分で決める（常に `~/src` の tab。名前が埋まっていれば `-<suffix>`）。`--label` で指定できるのは対象だけ（居場所・topology・suffix はスクリプトが決める）。`--parent <manager>` は子 manager を作る（`--label` 必須、深さは `HARNESS_MANAGER_MAX_DEPTH` まで） |
 | `herdr-agent.sh worker` | 実作業の子の居場所を決める（checkout が空いていれば tab、作業中の子が居れば worktree） |
 | `herdr-agent.sh ensure`（external-review） | セッション名は呼び出し側が決める（`<kind>-review-<id>`）。`ask --answer-file` で同期に受ける |

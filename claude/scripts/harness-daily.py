@@ -114,6 +114,8 @@ class Session:
         self.role_inferred = False
         # harness の記録から名前を引けたか（引けていない子は手で起こした扱い）
         self.recorded = False
+        # 記録にある仕事の種別（orchestrate | architect | consult）。無ければ空
+        self.work = ''
 
     @property
     def label(self) -> str:
@@ -413,6 +415,13 @@ ROLE_ORDER = (
 )
 # 子の分類。記録が無くても成果物で決まる
 CHILD_ROLES = (ROLE_IMPLEMENT, ROLE_DESIGN, ROLE_CONSULT)
+# 記録の work（manager が決めた仕事の種別）→ 表に出す役割。orchestrate の子は進行役。
+# 種別は manager が `herdr-agent.sh worker|ensure --work` で決め、記録に残る。
+WORK_ROLE = {
+    ROLE_IMPLEMENT: ROLE_ORCH,
+    ROLE_DESIGN: ROLE_DESIGN,
+    ROLE_CONSULT: ROLE_CONSULT,
+}
 # 自分で手を動かしてはいけない役割（逸脱を数える対象）
 COORD_ROLES = (ROLE_PM, ROLE_MANAGER, ROLE_ORCH)
 # 記録と cwd が一致するのは worktree のときだけ。checkout は一致しても別人のことがある。
@@ -514,6 +523,9 @@ def work_kind(sess: Session) -> str:
 
 def role_from_commands(sess: Session) -> str:
     """記録の無いセッション（Cursor の PM など）を、やったことから分類する。"""
+    # 記録に種別があれば、それが manager の決めた仕事。成果物で上書きしない
+    if WORK_ROLE.get(sess.work):
+        return WORK_ROLE[sess.work]
     body = '\n'.join(str(c['cmd']) for c in sess.cmds)
     if ASK_RX.search(body):
         return ROLE_PM
@@ -552,6 +564,7 @@ def harness_records() -> list[dict]:
                     'owner': str(o.get('owner') or ''),
                     'boss': str(o.get('boss') or ''),
                     'topology': str(o.get('topology') or ''),
+                    'work': str(o.get('work') or ''),
                     'src': 'record',
                 }
             )
@@ -571,6 +584,7 @@ def harness_records() -> list[dict]:
                 'owner': str(o.get('owner') or ''),
                 'boss': '',
                 'topology': 'worktree',
+                'work': '',
                 'src': 'worktree',
             }
         )
@@ -597,7 +611,8 @@ def assign_roles(sessions: list[Session], records: list[dict]) -> None:
                 continue
             s.name = r['name']
             s.recorded = True
-            s.role = role_of_name(r['name'])
+            s.work = r.get('work') or ''
+            s.role = WORK_ROLE.get(s.work) or role_of_name(r['name'])
             if r['kind']:
                 break
 
@@ -628,7 +643,8 @@ def print_chain(records: list[dict], since: datetime, until: datetime, sessions:
         for r in sorted(by_owner[owner], key=lambda r: r['created']):
             boss = f" boss={r['boss'].replace('agent:', '')}" if r['boss'] else ''
             print(
-                f"    {r['created']:%H:%M}  {r['name']:<26} {(kind_by_name.get(r['name']) or kind_of_name(r['name']) or '-'):<13}"
+                f"    {r['created']:%H:%M}  {r['name']:<26} "
+                f"{(WORK_ROLE.get(r.get('work') or '') or kind_by_name.get(r['name']) or kind_of_name(r['name']) or '-'):<13}"
                 f" {r['topology'] or '-':<9} {r['cwd'].replace(str(HOME), '~')}{boss}"
             )
 

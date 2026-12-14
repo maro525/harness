@@ -12,7 +12,7 @@ harness/
 │   ├── commands/            # orchestrate / startproject / team-implement / team-review / deploy
 │   ├── rules/               # adaptive-execution.md (tier 分類) / tool-routing.md (委譲先)
 │   ├── hooks/agent-router.py  # UserPromptSubmit hook。意図を検出して /orchestrate へ誘導
-│   ├── skills/manager/   # manager（PM の技術の脳）の Claude 用入口。手順の正本は agents/skills/manager（下記「PM・manager・worker の 3 層」）
+│   ├── skills/manager/   # manager（PM の技術の窓口）の Claude 用入口。手順の正本は agents/skills/manager（下記「PM・manager・worker の 3 層」）
 │   └── scripts/
 │       ├── linear-ask.sh   # OpenCode 版 orchestrate の質問の中継用（Linear API キーが要る）
 │       ├── external-ask.sh  # 別のモデルに 1 回だけ聞く（agy / pi / codex、セッションを作らない）。調べものと下書き。gemini は agy
@@ -100,7 +100,7 @@ kanban は `uv tool install --editable ~/src/harness/kanban`（詳細は `kanban
 
 ## PM・manager・worker の 3 層
 
-`/pm-mode` のセッションが **PM**、PM が起こす Herdr の tab が **manager**（技術の脳）、manager が起こす tab が **worker** です。PM は人と話し、manager はコードを読んで答え、worker が実装します。
+`/pm-mode` のセッションが **PM**、PM が起こす Herdr の tab が **manager**（技術の窓口）、manager が起こす tab が **worker** です。PM は人と話し、manager は依頼を 3 種別（orchestrate / architect / consult）に分けて振り、worker が実装します。**manager は自分では答えません。** コードも設計も子の報告で返ります。
 
 ```
 PM (pm-<repo>[-<suffix>]) ──ask──▶ manager (manager-<repo>[-<suffix>]、cwd は ~/src)
@@ -110,7 +110,7 @@ PM (pm-<repo>[-<suffix>]) ──ask──▶ manager (manager-<repo>[-<suffix>]�
 ```
 
 - PM は manager を `herdr-agent.sh manager` で 1 つだけ起こす（stdout が名前、stderr の `PM=` が自分の名前）。**manager は常に `~/src` で動き、worktree を持たない**（リポジトリをまたいで指示する役なので）。名前は `manager-<label>` で、label は既定で呼び出し元のリポジトリ名（主題が違うときは `--label <repo>`。同じ label の別セッションが先に居れば、同じ `~/src` に `manager-<label>-<suffix>` が立つ）。質問も依頼も `ask` で渡す。`delegate` は使わない（下の階層を作るのは manager の仕事で、PM は 1 つの manager とだけ話す）
-- manager はコードを読んで答え、実装・テスト・長い調査は `delegate` で worker に渡す。worker は対象リポジトリの中で動かす（`herdr-agent.sh worker` が、その checkout で作業中の子がいれば worktree に自分で入る）。worker の報告は manager の inbox に届き、manager がまとめて `report <PM>` で PM に返す
+- manager は依頼を **orchestrate**（コードを変える）/ **architect**（変えずに形や判断を決める）/ **consult**（事実だけ集める）に分類し、`herdr-agent.sh worker --work=<種別>` で子に渡す。種別は記録に残り、依頼文の末尾に種別ごとの契約（何を書いてよく、何を返すか）が付く。worker は対象リポジトリの中で動かす（`herdr-agent.sh worker` が、その checkout で作業中の子がいれば worktree に自分で入る）。worker の報告は manager の inbox に届き、manager がまとめて `report <PM>` で PM に返す
 - **manager は自分の範囲を子 manager に分けられる（1 体で複数）。** `herdr-agent.sh manager --parent <自分> --label <purpose>` で起こし、`delegate` で最初の依頼を渡す（同じ親・同じ label は同じ子を再利用）。子 manager も `~/src` で動き、報告先は親（記録の `parent` / `boss`）。子の報告はその子 manager の inbox に届き、子 manager がまとめて親に返す。深さは `HARNESS_MANAGER_MAX_DEPTH`（既定 3 段）まで。子 manager を起こす manager には manager 用の protocol 節が付く（worker の「他のエージェントを起動しない」は付かない）
 - 手順は `agents/skills/pm-mode/SKILL.md` と `agents/skills/manager/SKILL.md`（どちらも `~/.agents/skills/` に配布）。Claude 用の入口は `claude/skills/manager/SKILL.md`
 - PM のチャットを開くところだけを切り出したのが `pm-start`（`agents/skills/pm-start/SKILL.md`）。人が付けた名前をチャット名にし、`herdr-agent.sh manager` を 1 回だけ呼んで `PM=` と manager の名前を返す。承認ダイアログと番号選択だけを見張るのではなく、manager に作業を渡したあとの見張りが `approval-watch`（`agents/skills/approval-watch/SKILL.md`）。`pm-mode` は渡した同じターンでこれを始める（人が `/approval-watch` と言うのを待たない）。15 分ごとに manager の inbox と子の pane を見て、manager が判断できるものは Herdr 経由で片付け、できなければ人に 1 回だけ聞く

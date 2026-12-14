@@ -15,7 +15,7 @@ agents/
     ├── startproject/SKILL.md    # 計画: Brief / Design / Plan（--label ありなら ### option {k} + AI 行）
     ├── team-implement/SKILL.md  # 実装: feature ブランチ + TDD、### round {m} + AI 行、Meta の branch/base
     ├── team-review/SKILL.md     # レビュー: 観点別（Quality/Logic → Security → Ponytail）、判定 PASS/FAIL
-    ├── manager/SKILL.md      # フェーズではない。PM の技術の脳: コードを読んで答え、実装は名前付きの子に delegate する。子の報告は inbox、終わったら PM に report する（~/.claude/scripts/herdr-agent.sh delegate / report / inbox）
+    ├── manager/SKILL.md      # フェーズではない。PM の技術の窓口: 依頼を orchestrate / architect / consult に分類して名前付きの子に delegate し、報告をまとめて PM に report する。自分では答えない（~/.claude/scripts/herdr-agent.sh worker --work / delegate / report / inbox）
     ├── external-review/SKILL.md  # フェーズではない。別ファミリのモデルに独立レビュー・設計相談を頼む（Herdr に読み取り専用のセッションを 1 つ立て、herdr-agent.sh ask --answer-file で同期に受ける）
     ├── herdr-cleanup/SKILL.md  # フェーズではない。記録済みセッション・期限切れロック・孤児 worktree を整理する（既定はレポートのみ）
     ├── harness-daily/SKILL.md  # フェーズではない。1 日の振り返り（セッション・失敗・役割の逸脱・委譲比率・残骸）
@@ -65,7 +65,8 @@ orchestrate のフェーズ指定モードは探索に頼らず、プロンプ�
 
 | 目的 | 使う | 使わない |
 |---|---|---|
-| 設計相談・レビュー（回答を読んで自分で決める） | `external-review`（Herdr の別ファミリ 1 セッション ＋ `ask --answer-file`）、対話なら manager に `ask` | `herdr-agent.sh delegate` |
+| 設計・調査を manager に振る（manager の仕事） | `herdr-agent.sh worker <work>-<purpose> --work=architect｜consult` ＋ `delegate`（種別の契約は依頼文の末尾に付く） | manager 自身に答えさせる、`external-review` を常用する |
+| 別ファミリの目で設計・レビューを見たい（同期で 1 回） | `external-review`（Herdr の別ファミリ 1 セッション ＋ `ask --answer-file`） | `herdr-agent.sh delegate` |
 | 実装を同じブランチでやらせて結果を受け取る | `herdr-agent.sh worker` ＋ `delegate`（回答は inbox で受ける） | 相談（同期）として扱う |
 | 実装を別ブランチ / worktree で並行、報告を inbox で受ける | `herdr-agent.sh ensure --topology worktree --branch feature/<name>` + `delegate`（`manager`） | 相談（同期）として扱う |
 | 4 フェーズを回す | `phase-run.sh`（orchestrate 経由） | `delegate` / `ask` の直呼び |
