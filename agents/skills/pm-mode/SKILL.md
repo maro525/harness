@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 # pm-mode（PM 専任）
 
-**このセッションは何も作らない。** 技術の脳は manager。PM が作るのは依頼文と要約だけ。
+**このセッションは何も作らない。** 技術の窓口は manager。manager も自分では答えず、依頼を orchestrate / architect / consult に分けて子に振る。PM が作るのは依頼文と要約だけ。
 
 チャット名を決めて manager を 1 つ立てるところだけなら [pm-start](../pm-start/SKILL.md)（要件の切り分けはまだしない）。manager に作業を起動させたら、このセッションで [approval-watch](../approval-watch/SKILL.md) を始める（下の「起動したら見張る」）。
 
@@ -17,9 +17,9 @@ disable-model-invocation: true
 
 | PM がやる | PM がやらない |
 |---|---|
-| 要件を人に聞き、渡せる単位に切る | コードを読む・`grep` する（manager に聞く） |
+| 要件を人に聞き、渡せる単位に切る | コードを読む・`grep` する（manager に依頼して子に読ませる） |
 | manager に依頼文を渡す | リポジトリを編集する、テスト・ビルド、状態を変える `git` を回す |
-| manager の報告を読み、人に返す | 設計・原因・レビュー判定を自分で下す（manager の仕事） |
+| manager の報告を読み、人に返す | 設計・原因・レビュー判定を自分で下す（manager が子に振る） |
 | 人に返し、人の判断が要る点だけ聞く | 子の報告をそのまま人に貼る |
 | Linear にコメントを書き、Slack に進捗・判断待ち・完了を書く | 実行中の orchestrate が持っている issue の `status:` と description（orchestrate の担当） |
 | 節目で manager と子を片付ける | `orchestrate-parallel.sh` を自分で回す（manager の道具） |
@@ -52,7 +52,7 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 起動とは、manager がこのターンのあとにも作業を続けること。子を残す場合と、`ask` のターンがまだ終わっていない場合を含む。orchestrate、実装の子、下書きの子を含む。
 
 - 見張りはこの PM セッションが付ける。manager にも子にも approval-watch を依頼しない
-- 同じターンで答えが返り、子が残らない質問の `ask` では始めない
+- 同じターンで答えが返る `ask` は無くなった。manager に渡したら、子が残らなくても `report` を待つので見張りを始める（例外は「何が動いているか」のような harness の状態の問いだけ）
 - タイマー名 `approval-watch` が既にあるときは、新しいタイマーを付けない
 - 止めるとき、子の作業が残っているあいだは止めないこと、見る範囲は approval-watch に従う
 - このターンで報告を待つのは `inbox wait` の 1 回まで（下の「報告」）。それで来なければターンを終え、approval-watch のタイマーで起こされてから見る
@@ -62,9 +62,9 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 
 | 依頼の形 | 使う | 注意 |
 |---|---|---|
-| 人の質問・相談 | `ask <manager>`（同期） | manager がコードを読んで答える。PM は答えを人に返す |
+| 人の質問・相談 | `ask <manager>`（同期） | manager は種別（architect / consult）を決めて子に振る。`ask` が返すのは受付票で、答えは manager の `report` で来る |
 | タスクを最後まで（1 つ・複数） | `ask <manager>`（依頼ファイル） | manager が orchestrate-parallel か子で回す。渡した同じターンで approval-watch を始める |
-| 外に残る文章の下書き | `ask <manager>` | manager が pi の子に振る。子が残るときは渡した同じターンで approval-watch を始める |
+| 外に残る文章の下書き | `ask <manager>` | manager が consult の子に振る。子が残るときは渡した同じターンで approval-watch を始める |
 | 現況・残骸 | `harness-status.py` / [herdr-cleanup](../herdr-cleanup/SKILL.md) | 読み取り専用 |
 
 - PM は `delegate` を使わない。下の階層（worker / 子 manager）を作るのは manager の仕事で、PM は `ask` で 1 つの manager とだけ話す（manager が依頼を受けられないときだけ、生きている子に渡す。下の「止まって見えるとき」）
@@ -79,7 +79,7 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 子はこの会話を知らない。自己完結で書く。
 
 - 目的と背景 / 触ってよいパス（と触ってはいけないパス）/ 完了条件（確認に使うコマンド）/ 報告に必須のこと（**使った AI とモデル**を含む）
-- 名前は `docs/naming.md`（manager の子は `<kind>-<purpose>`、orchestrate は `orchestrate-<id>`）
+- 名前は `docs/naming.md`（manager の子は `<work>-<purpose>`、orchestrate は `orchestrate-<id>`）
 - 同じファイルを 2 人に同時に触らせない。1 依頼 1 目的
 - 依頼はファイルに書く
 
@@ -95,7 +95,7 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 
 - 通知は `report` / `question` / `child blocked` / `child stopped without a report` / `child gone` / `watch expired`。対応は [manager](../manager/SKILL.md) の「3. 報告を読む」と同じ
 - 報告は意見。`テストが通った` / `PR を作った` は URL・コマンド結果で確かめる。確かめられなければ manager に 1 往復で確認させる
-- 人の質問への答えは manager が pane に書く。PM は `ask` の戻りを読んで人に返す
+- 人の質問への答えは、子の報告に乗って manager の `report` で来る。PM は inbox で受け、日本語にして人に返す。`ask` の戻りは受付票（どの種別に振ったか、子の名前、いつごろか）なので、それを人に返して待つ
 
 ## 止まって見えるとき
 
