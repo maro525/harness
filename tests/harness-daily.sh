@@ -179,6 +179,89 @@ s = sess('claude', CHECKOUT, T0, [
 d.assign_roles([s], [])
 ok('a checkout coordinator keeps orchestrator', s.role == d.ROLE_ORCH, s.role)
 
+# 10. トークンとコストは 3 つの CLI を 1 つの形に正規化する
+book = d.UsageBook()
+book.add('m', fresh=2, read=900, write=100, out=10, msg_id='msg-1')
+book.add('m', fresh=2, read=900, write=100, out=10, msg_id='msg-1')  # 同じ応答の書き直し
+u = book.by_model['m']
+ok('the same message id is counted once', u.reqs == 1, u.reqs)
+ok('claude billed input is fresh + read + write', u.billed == 1002, u.billed)
+ok('cache rate is read / billed', round(u.cache_rate, 1) == 89.8, u.cache_rate)
+
+book = d.UsageBook()
+book.add('c', fresh=1000 - 900, read=900, peak=1000)
+u = book.by_model['c']
+ok('codex billed input keeps the reported total', u.billed == 1000, u.billed)
+ok('codex cache rate is read / total', round(u.cache_rate, 1) == 90.0, u.cache_rate)
+
+book = d.UsageBook()
+book.add('small', fresh=10)
+book.add('big', fresh=1000)
+ok('the main model is the one with the most input', book.main_model() == 'big',
+   book.main_model())
+
+# 10b. $ は記録を優先し、無ければリスト価格。どちらも無ければ None のまま
+d._PRICES = {'m': {'input': 8, 'output': 40, 'cacheRead': 0.4, 'cacheWrite': 10,
+                   'tiers': [{'inputTokensAbove': 272000, 'input': 16, 'output': 60,
+                              'cacheRead': 0.8, 'cacheWrite': 20}]}}
+u = d.Usage()
+u.fresh, u.read, u.write, u.out, u.peak = 100_000, 900_000, 0, 1_000, 100_000
+ok('list price uses fresh / read / out', round(d.price_cost('m', u), 4) == 1.2,
+   d.price_cost('m', u))
+u.peak = 300_000  # 段（272k 超）に入るリクエストが 1 つあった
+ok('a request above the tier picks the higher price', round(d.price_cost('m', u), 4) == 2.38,
+   d.price_cost('m', u))
+ok('an unknown model has no price', d.price_cost('nope', u) is None)
+
+book = d.UsageBook()
+book.add('nope', fresh=10)
+book.recorded_cost = 2.5
+ok('a recorded $ wins over the price', book.cost() == 2.5, book.cost())
+book = d.UsageBook()
+book.add('nope', fresh=10)
+ok('a session with no $ and no price stays unknown', book.cost() is None, book.cost())
+
+# 10c. モデル別のまとめと、$ 不明の数え方
+s = sess('codex', WT, T0, ['git status --short'])
+s.usage.add('m', fresh=100, read=900, out=10)
+s2 = sess('codex', WT, T0, [])
+s2.usage.add('nope', fresh=5)
+rows = d.usage_rows([s, s2])
+ok('rows are grouped by model', sorted(rows['models']) == ['m', 'nope'], sorted(rows['models']))
+ok('a model row counts its sessions', rows['models']['m']['sessions'] == 1)
+ok('commands are counted on the session model', rows['models']['m']['cmds'] == 1,
+   rows['models']['m']['cmds'])
+ok('a session with no $ is counted as unknown', rows['unknown'] == 1, rows['unknown'])
+ok('the session cost matches its book', rows['sessions'][0]['cost'] == s.usage.cost())
+
+ok('human keeps the scale readable', d.human(3_833_471) == '3.83M', d.human(3_833_471))
+ok('human for thousands', d.human(122_415) == '122k', d.human(122_415))
+
+# 10d. --days は対象日までを含む（--days 7 = 直近 7 日）
+since, until, label = d.window('2026-11-25', 1)
+ok('a single day starts at the day', since == datetime(2026, 11, 25, tzinfo=d.JST), since)
+ok('a single day ends at the next midnight', until == datetime(2026, 11, 26, tzinfo=d.JST), until)
+since, until, label = d.window('2026-11-25', 7)
+ok('a week starts 6 days before the end date', since == datetime(2026, 11, 19, tzinfo=d.JST), since)
+ok('a week label names the range', label == '2026-11-19 〜 2026-11-25', label)
+
+# 10e. $ の記録に transcript と別のモデルが入っていたら、額の大きい方をラベルにする
+s = sess('claude', WT, T0, ['git status --short'])
+s.usage.add('claude-sonnet-5-5', fresh=10)
+s.usage.recorded_cost = 76.0
+s.usage.recorded_by_model = {'claude-sonnet-5-5': 3.0, 'claude-fable-5-1': 69.0}
+rows = d.usage_rows([s])
+ok('a session is labelled by where the money went',
+   rows['sessions'][0]['model'] == 'claude-fable-5-1', rows['sessions'][0]['model'])
+ok('a mismatched label is counted', rows['split'] == 1, rows['split'])
+ok('a labelled model missing from the transcript uses the session totals',
+   rows['sessions'][0]['reqs'] == 1, rows['sessions'][0]['reqs'])
+ok('a model only the recorded $ knows still gets a row',
+   rows['models']['claude-fable-5-1']['billed'] == 0,
+   rows['models']['claude-fable-5-1']['billed'])
+ok('that row carries its cost', rows['models']['claude-fable-5-1']['cost'] == 69.0,
+   rows['models']['claude-fable-5-1']['cost'])
+
 print('')
 if fails == 0:
     print('all pass')

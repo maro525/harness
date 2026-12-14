@@ -19,7 +19,7 @@ harness/
 │       ├── draft.sh        # 対外文書の下書きを gemini（agy、Antigravity CLI）に 1 回だけ投げる（external-ask.sh のラッパー）
 │       ├── orchestrate-parallel.sh  # 複数タスクを worktree 分けで並列に orchestrate（1 タスク 1 ラン。manager 専用、PM は回さない）
 │       ├── herdr-cleanup.sh   # 記録済みセッション・期限切れロックを突き合わせて整理し、未読 inbox も表示（既定はレポートのみ）
-│       ├── harness-daily.py   # その日のセッション・コマンド・失敗・役割逸脱・残骸を突き合わせて出す
+│       ├── harness-daily.py   # その日のセッション・コマンド・失敗・役割逸脱・トークンとコスト・残骸を突き合わせて出す
 │       ├── harness-status.py  # Herdr・セッション記録・ロック・タスク・worktree・inbox・checks を読み取り専用で一望する
 │       ├── herdr-agent.sh  # Herdr の tab / workspace / worktree で任意のエージェント (pi / codex 等) を起動して依頼する。manager（~/src で名前を決める）/ worker（リポジトリか worktree）/ delegate / report / inbox。watcher の寿命が切れたら、まだ動いている子は止める
 │       ├── task-file.sh    # TASK_FILE の置き場所を解決（dir / new / find / resolve。リポジトリ外）
