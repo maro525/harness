@@ -37,11 +37,12 @@ harness/
 │   ├── README.md            # 外部 CLI のフェーズ実行（orchestrate STEP 3P が直接読む）
 │   └── skills/              # 4 フェーズ + orchestrate + external-review / manager / PM / 運用系（一覧の正本は sync-agents.sh の AGENT_SKILLS）
 ├── pi/                      # pi 専用 (~/.pi/agent)
-│   ├── README.md            # 配布と前提（permissions の許可リスト）
+│   ├── README.md            # 配布と前提（permissions 拡張の配布元）
 │   ├── prompts/
 │   │   └── orchestrate.md   # /orchestrate — agents/skills/orchestrate/SKILL.md を読む薄いラッパー
 │   └── extensions/
-│       └── loop-guard/      # 同じツール呼び出しのループとターン超過でセッションを止める（pi 側の上限）
+│       ├── loop-guard/      # 同じツール呼び出しのループとターン超過でセッションを止める（pi 側の上限）
+│       └── permissions/     # bash を許可／拒否／確認する判定（TTY が無いと確認は失敗になる）
 ├── codex/                   # Codex 専用 (~/.codex)
 │   ├── README.md            # 配布と前提
 │   └── prompts/
@@ -66,7 +67,7 @@ dotfiles と同じく HOME ⇄ リポジトリの双方向同期（対話モー�
 ./sync-opencode.sh    # ~/.config/opencode の harness ファイルだけ
 ./sync-agents.sh      # ~/.agents/skills の 4 フェーズ + orchestrate + external-review + manager + PM（pm-mode / pm-start）＋ approval-watch / 運用系（+ Cline 用 symlink）
 ./sync-cursor.sh      # ~/.agents/skills を Cursor のユーザー skill ディレクトリへコピー（HOME ⇄ repo ではない）
-./sync-pi.sh          # ~/.pi/agent/prompts の /orchestrate・/pm-mode と extensions/loop-guard
+./sync-pi.sh          # ~/.pi/agent/prompts の /orchestrate・/pm-mode と extensions/{loop-guard,permissions}
 ./sync-codex.sh       # ~/.codex/prompts の /orchestrate
 ./sync-*.sh -n        # 非対話。repo → HOME の自動コピー（初回配布にも使える）
 ./sync-*.sh -n --to-repo  # 非対話。HOME → repo の自動コピー
