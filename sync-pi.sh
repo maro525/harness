@@ -35,6 +35,7 @@ PI_EXTENSIONS=(
   extensions/loop-guard/loop.ts
   extensions/permissions/index.ts
   extensions/permissions/match.ts
+  extensions/permissions/ops.ts
 )
 PI_FILES=("${PI_PROMPTS[@]/#/prompts/}" "${PI_EXTENSIONS[@]}")
 
