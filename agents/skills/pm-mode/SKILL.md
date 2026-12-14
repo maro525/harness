@@ -47,7 +47,7 @@ disable-model-invocation: true
 
 ## 起動したら見張る
 
-manager に作業を起動させたら、同じターンで、この PM セッションが [approval-watch](../approval-watch/SKILL.md) の「開始」に従う。人が `/approval-watch` と言うのを待たない。最初のターンに限らない。以降の `ask` でも同じ。確認は 15 分ごと（pi は `schedule_wakeup`、Cursor は `subscribe_timer` の 900 秒）。
+manager に作業を起動させたら、同じターンで、この PM セッションが [approval-watch](../approval-watch/SKILL.md) の「開始」に従う。人が `/approval-watch` と言うのを待たない。最初のターンに限らない。以降の `ask` でも同じ。確認は 5 分ごと（pi は `schedule_wakeup`、Cursor は `subscribe_timer` の 300 秒）。
 
 起動とは、manager がこのターンのあとにも作業を続けること。子を残す場合と、`ask` のターンがまだ終わっていない場合を含む。orchestrate、実装の子、下書きの子を含む。
 
