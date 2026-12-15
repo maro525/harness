@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Project orchestrator — classify tier, create task file, run startproject → team-implement → team-review → deploy in sequence. With --task-file, adds changes to an existing PR/MR (followup mode); with --phase and --ai, runs one phase of an existing task file with an external CLI (pi / cline / opencode / codex).
-model: opus[1m]
+model: opus
 color: green
 allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent, Skill, AskUserQuestion, TaskStop, TodoWrite, mcp__linear-server__get_issue, mcp__linear-server__save_issue, mcp__linear-server__save_comment, mcp__linear-server__list_comments, mcp__linear-server__list_issue_statuses, mcp__linear-server__get_user
 ---

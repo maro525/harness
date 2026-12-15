@@ -235,3 +235,18 @@ firecrawl の無料枠は **15 req/min**。待たずに撃つと 429 で落ち�
 ## Operational Commands
 
 依存管理（`uv`）・Lint/Format（`ruff`）・Docker・環境セットアップ・ファイル整理・シェルスクリプト作成・changelog 生成は、メインセッションで直接実行する。長い出力のコマンドは `tail` / `grep` で絞るか、`run_in_background: true` で実行してログファイルから必要な部分だけ読む。
+
+## ファイルを読むとき（grep + offset、cat / sed ダンプ禁止）
+
+**ファイルを読むときは `grep -n` で位置を特定し、必要な範囲だけ読む。`cat` / `sed` でファイル全体を文脈に流し込まない。**
+
+- `grep -n {pattern} {file}` で行番号を特定してから、`read` の offset / limit（または `sed -n '{a},{b}p'`）で必要な範囲だけ読む
+- `cat {file}` や `sed` でのファイル丸ごとダンプを文脈に入れない
+- `cat` をコマンド引数に使う（`glab mr create … "$(cat body.md)"`）のはダンプではないため許容
+
+## 作業ディレクトリ規律
+
+**コマンドは与えられた作業ディレクトリ（phase-run.sh の `Working directory`）から実行する。間違ったディレクトリで失敗したコマンドを `cd <dir> &&` を前置きして再実行しない。**
+
+- コマンドを実行する前に cwd を確かめ、フェーズが起動されたリポジトリのルートから実行する
+- cwd が違って失敗したら、`git -C {repo}` か `cd {repo}` を 1 回行ってから続ける（`cd <dir> &&` を前置きして 2 回払いをしない）

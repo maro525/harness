@@ -117,7 +117,7 @@ config / data / DB / log のパスは v1 と v2 で共通（`opencode2 debug pat
 4. **Claude 固有で対応物がなく移植していないもの**:
    - 「完了通知で待つ」ルール、`pgrep` 禁止、`timeout -k 1m 20m` と exit 124 / 137、`opencode run` の gotcha 表（OpenCode 内では `task` が同期のため該当なし）
    - `agent: Plan` で CLAUDE.md が読まれない注意（OpenCode は `AGENTS.md` が全 agent に読み込まれる）
-   - `model: opus[1m]` / `best` / `haiku` の指定（agent frontmatter で固定済み）
+   - `model: opus` / `best` / `haiku` の指定（agent frontmatter で固定済み）
    - `context: fork` と `allowed-tools`（`subtask: true` と `permission` で近似済み）
 5. **`question` の到達性は未検証**: subagent 内から `question` tool でユーザーに質問が届くかは実機で確認していない。届かない場合は通常の対話（返却で質問して再起動）で代替する。
 

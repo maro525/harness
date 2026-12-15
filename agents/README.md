@@ -41,6 +41,8 @@ agents/
 | AI 行 | `--label` があれば見出しのすぐ下（空行なし）に `AI: {label}（{YYYY-MM-DD HH:MM}）`（deploy は日時の行が別にあるので `AI: {label}`）。無ければ書かない。同じ見出しが並んでも（同じ回を別の AI がレビュー）区別はこの行で付ける。節の中に実行経路の説明（「外部 CLI で実行」など）は書かない |
 | 対話 | 質問できない環境では推定して続行し、`前提（推定）` として節に残す。Gate 1 は候補モード・非対話では待たず `gate1: 要確認` |
 | 外部ツール | サブエージェント・Web 検索・Linear 連携は「あれば使う、無ければ自分で行い、その旨を書く」。フェーズは **`linear:` を返すだけ**で、Linear のステータス・description は触らない（書くのは orchestrate） |
+| 読み方 | ファイルは `grep -n` で位置を特定し、必要な範囲だけ読む。`cat` / `sed` のファイル丸ごとダンプは禁止（`cat` をコマンド引数に使うのは許容） |
+| cwd / 文脈 | コマンドは指定の作業ディレクトリから実行し、間違った cwd での失敗は `cd <dir> &&` の前置き再実行をしない（`git -C {repo}` か `cd {repo}` を 1 回）。フェーズ実行は実行環境の既定窓に収める（窓を広げる指定をしない）。読む量が窓を超えそうなとき（目安 20 ファイル超 / 10 万トークン超）はモジュール単位に分割 |
 | 最終メッセージ | `### RESULT`（phase / task_file / written / section / linear / フェーズ固有行）+ `### SECTION`（書いた節の丸写し）。サンドボックスで書けなかったとき orchestrate がこれを代筆する |
 
 Claude 固有要素（`context: fork`、`agent:`、`allowed-tools`、`model:`、AskUserQuestion、Agent ツール、hook、`$HOME/.claude/rules`）には依存しない。tier の意味・セキュリティ観点・git 保護ブランチなど必要な共通ルールは各 SKILL.md に内包してある。
@@ -250,6 +252,11 @@ adopted: 2026-09-28 11:30
 grep -nE 'context: fork|agent:|allowed-tools|model:|AskUserQuestion|Agent ツール|hook|TodoWrite|mcp__|\.claude/rules|AGENTS\.md|CLAUDE\.md|subagent|opencode run|firecrawl|Claude|OpenCode|orchestrate|フェーズ指定' \
   agents/skills/{startproject,team-implement,team-review,deploy}/SKILL.md
 for d in agents/skills/*/; do n=$(basename "$d"); grep -q "^name: $n$" "$d/SKILL.md" || echo "name mismatch: $n"; done
+
+# 読み方・cwd・文脈予算の規律が 4 フェーズすべてに入っていること
+for s in startproject team-implement team-review deploy; do
+  grep -q '文脈予算' "agents/skills/$s/SKILL.md" || echo "missing 文脈予算: $s"
+done
 
 # 見出しに実行者名・日時が残っていないこと（AI 行に移した）
 grep -nE '### (option \{k\}|round \{m\})（|実行者:' agents/skills/*/SKILL.md
