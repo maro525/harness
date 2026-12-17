@@ -1,6 +1,6 @@
 # 名前のルール（セッション / ブランチ / workspace）
 
-Herdr のセッション名は **agent 名・tab 名・（worktree のときは）workspace 名** にそのまま使われる。あとから `herdr-agent.sh list` や `close` で探すときの手がかりになるので、次の規則で統一する。
+Herdr のセッション名は **agent 名・tab 名・workspace 名**（worktree と manager のとき）にそのまま使われる。あとから `herdr-agent.sh list` や `close` で探すときの手がかりになるので、次の規則で統一する。
 
 ## 1. 基本形
 
@@ -22,7 +22,7 @@ Herdr のセッション名は **agent 名・tab 名・（worktree のときは�
 | 並列 orchestrate / work=orchestrate の子 | `orchestrate-<linear-id 小文字>[-<feature>]` | `orchestrate-nsketch-1983` |
 | issue 無しの orchestrate | `orchestrate-noissue-<feature>` | `orchestrate-noissue-quick-fix` |
 | 実作業の子（`herdr-agent.sh worker` / `ensure --work`） | `<work>-<purpose>`（manager が付ける。worktree に入っても名前は同じ） | `architect-api-shape`, `consult-cache`, `orchestrate-nsketch-1983` |
-| manager（PM の技術の窓口。常に `~/src` で動く） | `manager-<label>[-<suffix>]`（`<label>` は既定で呼び出し元のリポジトリ名、`--label` で指定） | `manager-nanco-next`, `manager-nanco-next-9305` |
+| manager（PM の技術の窓口。常に `~/src` の自分の workspace で動く） | `manager-<label>[-<suffix>]`（`<label>` は既定で呼び出し元のリポジトリ名、`--label` で指定） | `manager-nanco-next`, `manager-nanco-next-9305` |
 | 子 manager（manager が `--parent` で起こす。複数可） | `manager-<label>[-<suffix>]`（`<label>` は `--label` で必ず指定。親の名前は入らない） | `manager-api`, `manager-web-4f2a` |
 | PM（pm-mode） | `pm-<repo>[-<suffix>]` | `pm-nanco-next`, `pm-nanco-next-9305`（manager の suffix を引き継ぐ） |
 | 相談・配布以外の一時セッション | `<kind>-<purpose>-<短い id>` | `pi-repro-4f2a` |
@@ -73,7 +73,7 @@ TASK_FILE とロックは **ID を大文字のまま**使う（ブランチだ�
 |---|---|
 | `herdr-agent.sh ensure` / `restart` / `delegate` | 名前を検証する。空白・`/` はエラー、小文字でない・32 文字超は警告 |
 | `herdr-agent.sh worker` / `ensure --work` | 種別（`orchestrate` / `architect` / `consult`）を検証し、名前が `<work>-` で始まることを要求する。記録に `work` を書き、`delegate` がその種別の節を依頼文に付ける |
-| `herdr-agent.sh manager` | manager の名前を自分で決める（常に `~/src` の tab。名前が埋まっていれば `-<suffix>`）。`--label` で指定できるのは対象だけ（居場所・topology・suffix はスクリプトが決める）。`--parent <manager>` は子 manager を作る（`--label` 必須、深さは `HARNESS_MANAGER_MAX_DEPTH` まで） |
+| `herdr-agent.sh manager` | manager の名前を自分で決める（常に `~/src` の自分の workspace `manager-<label>`。名前が埋まっていれば `-<suffix>`）。`--label` で指定できるのは対象だけ（居場所・topology・suffix はスクリプトが決める。`--topology` / `--workspace` は manager には効かない） |
 | `herdr-agent.sh worker` | 実作業の子の居場所を決める（checkout が空いていれば tab、作業中の子が居れば worktree） |
 | `herdr-agent.sh ensure`（external-review） | セッション名は呼び出し側が決める（`<kind>-review-<id>`）。`ask --answer-file` で同期に受ける |
 | `orchestrate-parallel.sh` | `orchestrate-<id>[-<feature>]` と `feature/<id>-<feature>` を自動生成 |
@@ -82,5 +82,5 @@ TASK_FILE とロックは **ID を大文字のまま**使う（ブランチだ�
 ## 6. なぜ決めるか
 
 - `herdr-agent.sh list` / `close` / `reap` は名前で対象を選ぶ。命名が揺れると**消し間違い・閉じ忘れ**が起きる
-- worktree の workspace 名と tab 名がセッション名と揃うと、Herdr のサイドバーで「どのタスクの作業か」が一目で分かる
+- workspace 名と tab 名がセッション名と揃うと、Herdr のサイドバーで「どのタスクの作業か」が一目で分かる（worktree の workspace、manager の workspace がこれに当たる）
 - ブランチに小文字の ID を入れておくと、deploy の紐づけ確認（`branch:` と `Meta` の `linear_id:`）が機械的に通る

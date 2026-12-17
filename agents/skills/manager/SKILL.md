@@ -21,7 +21,7 @@ PM の技術の窓口。**自分では答えを書かない。** 依頼を 3 種
 
 - `~/.claude/scripts/herdr-agent.sh`（`./sync-claude.sh` で配布）、`herdr`（0.9.5 以降）、`jq`
 - Herdr サーバが動いていること（`delegate` / `ensure` に必要。`report` / `inbox` はサーバ無しでも動く）
-- PM が `herdr-agent.sh manager` で起こす。名前はそのコマンドが決め、居場所は常に `~/src`（worktree を持たない）。boss は PM（`pm-<repo>[-<suffix>]`）だと伝える
+- PM が `herdr-agent.sh manager` で起こす。名前はそのコマンドが決め、居場所は常に `~/src` の自分の workspace（`manager-<label>`。worktree を持たない）。boss は PM（`pm-<repo>[-<suffix>]`）だと伝える
 - 自分が起こす子 manager は `herdr-agent.sh manager --parent <自分> --label <purpose>`。子 manager の boss は親（自分）で、依頼文の protocol 節が名指しする。深さの上限は `HARNESS_MANAGER_MAX_DEPTH`（既定 3 段）
 
 ## 仕事の種別（依頼が来たら最初にこれを決める）
@@ -50,14 +50,14 @@ PM の技術の窓口。**自分では答えを書かない。** 依頼を 3 種
 8. **後始末。** 委任した tab は閉じるまで残る。フローの最後に `herdr-agent.sh close {name}` / `reap`
 9. **セッションは Herdr の中でだけ立てる。** 子は `ensure` で作る。`tmux` / `screen` / `nohup` / `claude --bg` で代用しない（Herdr の記録に乗らず、`herdr-cleanup.sh` の対象外になる）
 10. **リポジトリは読むだけ。** `git` は状態を変えない読み取りだけ（`log` / `status` / `diff`）。編集も commit も子に渡す
-11. **自分の名前と居場所を変えない。** PM は `herdr-agent.sh manager` で名前を決めている（`manager-<repo>`、または同じリポジトリに別セッションがいれば `manager-<repo>-<suffix>`）。rename も移動もしない。cwd は `~/src` で、worktree は持たない
+11. **自分の名前と居場所を変えない。** PM は `herdr-agent.sh manager` で名前を決めている（`manager-<repo>`、または同じリポジトリに別セッションがいれば `manager-<repo>-<suffix>`）。rename も移動もしない。cwd は `~/src`、workspace は `manager-<label>`（自分のもの）で、worktree は持たない。PM の workspace に相乗りしない
 12. **外に残る文章は下書きまで子に振る。** PM から「Linear の題・本文を直せ」「PR 本文を書け」と来たら、`consult` の子に `~/.claude/scripts/draft.sh --kind=comment|section|pr` を回させ、戻ってきた本文の事実（ID・数値・命名）を確かめてから返す。Linear への書き込みは MCP を持つ側（ふつうは PM）が行うので、**自分は本文を返す**。実行中の orchestrate が持つ issue の `status:` には触らない（その判断は PM の仕事）
 
 ## 手順
 
 ### 0. 名前と場所と boss
 
-名前と場所は PM が決める。`herdr-agent.sh manager` が返す名前（`manager-<repo>`、同じリポジトリに別の PM がいれば `manager-<repo>-<suffix>`）をそのまま使う。**自分で rename しない**。あなたの cwd は `~/src`（リポジトリの親）で、worktree は持たない。リポジトリを探すときは `~/src/<repo>` を読む。boss は `pm-<repo>`（複数セッションなら `pm-<repo>-<suffix>`。PM が最初の `ask` で伝える）。Herdr の外から使うときは `--boss <PM 名>` を毎回明示する。
+名前と場所は PM が決める。`herdr-agent.sh manager` が返す名前（`manager-<repo>`、同じリポジトリに別の PM がいれば `manager-<repo>-<suffix>`）をそのまま使う。**自分で rename しない**。あなたの cwd は `~/src`（リポジトリの親）、Herdr の居場所は自分の workspace（`manager-<label>`）で、worktree は持たない。`--topology` / `--workspace` を付けても効かない（置き場所はスクリプトが決める）。リポジトリを探すときは `~/src/<repo>` を読む。boss は `pm-<repo>`（複数セッションなら `pm-<repo>-<suffix>`。PM が最初の `ask` で伝える）。Herdr の外から使うときは `--boss <PM 名>` を毎回明示する。
 
 ### 1. 子を用意する
 
@@ -80,7 +80,7 @@ PM の技術の窓口。**自分では答えを書かない。** 依頼を 3 種
 
 - **読むだけの子（architect / consult）にも `--work` を付ける**。名前の接頭辞が検査され、記録に種別が残り、`delegate` の依頼文に種別ごとの節が付く（何を書いてよく、何を返すか）
 - `--work` の無い子は種別なしの worker として記録される。`harness-daily` は記録の種別を最優先で読み、無いセッションだけ成果物から推定する
-- `worker` は配置だけを決める（名前は自分で付ける）。stderr の `TOPOLOGY=tab|worktree` と `REPO=` を見れば、どこで動くか分かる。`--plan` で先に見られる
+- `worker` は配置だけを決める（名前は自分で付ける）。stderr の `TOPOLOGY=tab|worktree` と `REPO=` を見れば、どこで動くか分かる。`--plan` で先に見られる。tab は**呼び出し元（あなた）の workspace** に並ぶので、あなたの子はあなたの workspace（`manager-<label>`）に集まる
 - checkout は**同時に 1 体**。すでに `working` / `blocked` の子がその repo に居れば、新しい子は `feature/<name>` の worktree に入る（`OCCUPIED=` に出る）
 - 名前は `<work>-<purpose>`（例 `architect-api-shape`、`consult-cache`）。同じ名前は使い回される（文脈が残る）
 - 別リポジトリ・隔離したい作業は `ensure --topology worktree` / `--topology workspace`（`docs/session-lifecycle.md`）
@@ -98,7 +98,7 @@ web=$(~/.claude/scripts/herdr-agent.sh manager --parent "$me" --label web)
 
 - `--parent` に自分を渡すのが正しい呼び方（断るのは、子の名前が親と同じになるラベルだけ。自分の記録は変わらない）
 
-- 子 manager も `~/src` で動く。報告先はあなた（記録の `parent` / `boss`）、子への依頼は `--boss <あなた>` を必ず付ける（付け違えると `delegate` が exit 2 で断る）
+- 子 manager も `~/src` の自分の workspace（`manager-<label>`）で動く。報告先はあなた（記録の `parent` / `boss`）、子への依頼は `--boss <あなた>` を必ず付ける（付け違えると `delegate` が exit 2 で断る）
 - 深さの上限は `HARNESS_MANAGER_MAX_DEPTH`（既定 3 段）。それ以上に分けたいときは worker を増やす（manager を増やさない）
 - 子 manager を分けるのは、範囲が**別の判断軸**で割れるときだけ。同じ目的の並列作業は worker を増やす（manager は会話の文脈を 1 つ抱えるので、分けるほど文脈と待ち時間が増える）
 
@@ -180,7 +180,7 @@ PM に報告するときは、子ごとに **どの AI がやったか**を 1 �
 | 節目の確認・進捗の聞き直し（「まだ生きているか」） | **閉じない**。`list` / `inbox` で見るだけ |
 | 同じ子に続きを渡す | 閉じない（`delegate` で再開する。watcher は置き換わる） |
 
-閉じるのは**自分が作った記録済みの子**だけ。閉じ忘れると `done` の子が溜まり、`herdr-cleanup.sh` でしか片付かない。自分（manager）は PM が閉じる。
+閉じるのは**自分が作った記録済みの子**だけ。閉じ忘れると `done` の子が溜まり、`herdr-cleanup.sh` でしか片付かない。自分（manager）は PM が閉じる。子 manager を閉じると、その workspace ごと閉じる（中に worker が残っていれば一緒に消えるので、先に子を片付ける）。
 
 ## 子の側（参考）
 
