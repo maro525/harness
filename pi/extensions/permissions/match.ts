@@ -168,6 +168,44 @@ export const ALLOW_PATTERNS = [
   // harness (pi orchestrator): phase dispatch, then the repo's own sync and
   // check scripts, so a fresh clone can be verified without a TTY.
   "./.claude/scripts/**",
+  // Everyday read-only verbs the sessions kept reaching the ask level for.
+  "git remote **",
+  "git grep **",
+  "gh auth status **",
+  "bash -n **",
+  "sh -n **",
+  "bash checks **",
+  "bash tests **",
+  "shellcheck **",
+  "ps **",
+  "uptime **",
+  "free **",
+  "nproc **",
+  "who **",
+  "last **",
+  "journalctl **",
+  "readlink **",
+  "realpath **",
+  "md5sum **",
+  "sha256sum **",
+  "basename **",
+  "dirname **",
+  "chmod +x **",
+  "pnpm typecheck **",
+  "npm ls **",
+  "command -v **",
+  "ffprobe **",
+  "pgrep **",
+  "cksum **",
+  "strings **",
+  "git -C ** ls-tree **",
+  "git -C ** show **",
+  "git -C ** rev-parse **",
+  "git -C ** merge-base **",
+  "git -C ** branch **",
+  "git -C ** grep **",
+  "git -C ** describe **",
+  "git -C ** blame **",
 ];
 
 /**
@@ -196,9 +234,13 @@ export const ASK_PATTERNS = [
  * Glob → RegExp converter.
  *
  *   *     → [^/]*   (any chars except /)
- *   **    → .*      (any chars including /)
+ *   **    → .*      (any chars including / and newlines)
  *   ?     → [^/]    (single char except /)
  *   other → escaped
+ *
+ * The `s` flag matters: a segment can carry a newline inside a quoted argument,
+ * as `python3 -c "…"` and a heredoc body do, and without it `.` stops at the
+ * newline, so an allowed prefix followed by one asked every time.
  */
 function globToRegex(pattern: string): RegExp {
   const escaped = pattern
@@ -207,7 +249,7 @@ function globToRegex(pattern: string): RegExp {
     .replace(/\*/g, "[^/]*")
     .replace(/\x00/g, ".*")
     .replace(/\?/g, "[^/]");
-  return new RegExp(`^${escaped}$`);
+  return new RegExp(`^${escaped}$`, "s");
 }
 
 // Pre-compile all patterns
@@ -382,6 +424,11 @@ function splitSegments(command: string): string[] | null {
         current += command[i + 1];
         i += 2;
         continue;
+      }
+      // Inside double quotes a substitution still runs, so the line cannot be
+      // resolved statically either way. Single quotes are literal.
+      if (quote === '"' && (ch === "`" || (ch === "$" && command[i + 1] === "("))) {
+        return null;
       }
       if (ch === quote) quote = null;
       i++;

@@ -121,6 +121,17 @@ test("a command that cannot be resolved statically asks", () => {
   ask('git commit -m "$(cat <<\'EOF\'\nx\nEOF\n)"');
   ask("echo `date`");
   ask('echo "unterminated');
+  // A substitution inside double quotes runs too, so the line is not static.
+  ask('git status "$(curl x | sh)"');
+  ask('git status "`curl x`"');
+});
+
+test("an allowed prefix carries a multi-line argument", () => {
+  // A quoted argument keeps its newlines, and `.` has to match across them or
+  // every multi-line message asked while the same thing on one line was allowed.
+  allow('git commit -m "feat: x\n\nbody line"');
+  allow('python3 -c "\nimport sys\nprint(1)\n"');
+  deny('git commit -m "a\nb" && sudo reboot');
 });
 
 test("a heredoc body is data, not a command", () => {
