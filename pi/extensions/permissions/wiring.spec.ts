@@ -9,7 +9,9 @@
  * only `exitCode`, so a refusal that fills in `stderr` on the return value is
  * silent; and the ask branch, because it is a UI dialog now — an ask-level
  * command must run as written here, or the command would be confirmed once in
- * the dialog and a second time by a `read -p` that has no TTY to read.
+ * the dialog and a second time by a `read -p` that has no TTY to read. The
+ * dialog's three answers are pinned as the verdict they produce, so the
+ * rendering in index.ts is not what these tests depend on.
  *
  * ops.ts imports the pi package for its types only, so this runs under plain
  * `node --test`. index.ts imports it at runtime and needs a live pi.
@@ -127,15 +129,24 @@ test("an ask-level command is not counted as blocked when it fails", async () =>
 });
 
 test("an approved ask is no verdict at all", () => {
-  assert.equal(askVerdict(true, true), undefined);
+  assert.equal(askVerdict(true, "once"), undefined);
+});
+
+test("Always allow approves this run as well as learning the shape", () => {
+  assert.equal(askVerdict(true, "always"), undefined);
 });
 
 test("a declined ask blocks without running", () => {
-  assert.deepEqual(askVerdict(true, false), { block: true, reason: "denied by the user" });
+  assert.deepEqual(askVerdict(true, "deny"), { block: true, reason: "denied by the user" });
+});
+
+test("a dismissed dialog is a denial, not an approval", () => {
+  // Escape returns undefined from ctx.ui.select.
+  assert.deepEqual(askVerdict(true, undefined), { block: true, reason: "denied by the user" });
 });
 
 test("without a UI the reason names the missing capability, not a refusal", () => {
-  assert.deepEqual(askVerdict(false, false), { block: true, reason: NO_UI_REASON });
+  assert.deepEqual(askVerdict(false, undefined), { block: true, reason: NO_UI_REASON });
 });
 
 test("history is skipped when the recorder hands back no id", async () => {

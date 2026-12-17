@@ -25,17 +25,27 @@ export const NO_UI_REASON =
 export type ToolCallVerdict = { block: true; reason: string } | undefined;
 
 /**
+ * The three answers the ask dialog offers. Approving this one command and
+ * approving every future command of the same shape are different decisions,
+ * so they are different answers.
+ */
+export type AskChoice = "once" | "always" | "deny";
+
+/**
  * What the `tool_call` handler answers for an ask-level command. `allow` and
  * `deny` never reach it: deny is refused in `exec`, allow needs no question.
  *
  * The answer lives here, not in the handler, so it can be tested without a live
  * pi. The order matters: no UI means nobody could have approved anything, so it
- * is named as the reason even when `approved` is false.
+ * is named as the reason even when the choice is a refusal. Escape and anything
+ * the dialog did not return map to `deny` at the call site, and every other
+ * value that is not an approval is read as a refusal here, so no stray
+ * keystroke is a yes.
  */
-export function askVerdict(hasUI: boolean, approved: boolean): ToolCallVerdict {
+export function askVerdict(hasUI: boolean, choice: AskChoice | undefined): ToolCallVerdict {
   if (!hasUI) return { block: true, reason: NO_UI_REASON };
-  if (!approved) return { block: true, reason: "denied by the user" };
-  return undefined;
+  if (choice === "once" || choice === "always") return undefined;
+  return { block: true, reason: "denied by the user" };
 }
 
 /**
