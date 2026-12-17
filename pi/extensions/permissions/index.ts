@@ -19,9 +19,13 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createBashTool, createLocalBashOperations } from "@earendil-works/pi-coding-agent";
-import { ALLOW_PATTERNS, ASK_PATTERNS, DENY_PATTERNS } from "./match.ts";
-import { createPermissionOperations } from "./ops.ts";
+import {
+  createBashTool,
+  createLocalBashOperations,
+  isToolCallEventType,
+} from "@earendil-works/pi-coding-agent";
+import { ALLOW_PATTERNS, ASK_PATTERNS, DENY_PATTERNS, permissionLevel } from "./match.ts";
+import { askVerdict, createPermissionOperations } from "./ops.ts";
 import type { HistoryHooks } from "./ops.ts";
 
 const ATUIN_AUTHOR = "pi";
@@ -61,6 +65,22 @@ function atuinHooks(pi: ExtensionAPI): HistoryHooks {
 export default function permissionsExtension(pi: ExtensionAPI) {
   const cwd = process.cwd();
   const operations = createPermissionOperations(createLocalBashOperations(), atuinHooks(pi));
+
+  // The ask level is a dialog, not a shell prompt. pi's bash backend has no TTY,
+  // so a `read -p` wrapper takes EOF and refuses every command — an ask that can
+  // never be approved is a silent capability loss. Ask in the UI instead, before
+  // the command runs, and let ops.ts run what the user approved. With no UI
+  // (print mode, JSON mode) there is nobody to ask, so the call is blocked.
+  pi.on("tool_call", async (event, ctx) => {
+    if (!isToolCallEventType("bash", event)) return;
+    if (permissionLevel(event.input.command) !== "ask") return;
+    const approved =
+      ctx.hasUI &&
+      (await ctx.ui.confirm("Allow this command?", event.input.command, {
+        blockedKind: "permission",
+      }));
+    return askVerdict(ctx.hasUI, approved);
+  });
 
   pi.registerTool(createBashTool(cwd, { operations }));
 

@@ -17,32 +17,35 @@ export type HistoryHooks = {
   end: (historyId: string, cwd: string, exitCode: number) => Promise<void>;
 };
 
+/** What a blocked call tells the model, so it can route around the gap. */
+export const NO_UI_REASON =
+  "not on the allow list, and this session has no UI to ask: add a pattern in " +
+  "permissions/policy.json and run `node permissions/gen.mjs --write`, or run it yourself";
+
+export type ToolCallVerdict = { block: true; reason: string } | undefined;
+
 /**
- * Build an interactive confirmation bash command.
- * Shows the original command and waits for user input.
+ * What the `tool_call` handler answers for an ask-level command. `allow` and
+ * `deny` never reach it: deny is refused in `exec`, allow needs no question.
+ *
+ * The answer lives here, not in the handler, so it can be tested without a live
+ * pi. The order matters: no UI means nobody could have approved anything, so it
+ * is named as the reason even when `approved` is false.
  */
-export function confirmationScript(cmd: string): string {
-  const encoded = Buffer.from(cmd).toString("base64");
-  return (
-    `echo "========================================" && ` +
-    `echo "⚠️  PERMISSION CHECK" && ` +
-    `echo "Command: $(echo '${encoded}' | base64 -d)" && ` +
-    `echo "========================================" && ` +
-    `read -p "Allow this command? [y/N]: " _perm_confirm && ` +
-    `if [ "$_perm_confirm" = "y" ] || [ "$_perm_confirm" = "Y" ]; then ` +
-    `  echo "✅ Approved. Executing..." && ` +
-    `  eval "$(echo '${encoded}' | base64 -d)"; ` +
-    `else ` +
-    `  echo "❌ Denied by user." && ` +
-    `  exit 1; ` +
-    `fi`
-  );
+export function askVerdict(hasUI: boolean, approved: boolean): ToolCallVerdict {
+  if (!hasUI) return { block: true, reason: NO_UI_REASON };
+  if (!approved) return { block: true, reason: "denied by the user" };
+  return undefined;
 }
 
 /**
  * Wrap a bash backend so every command is judged before it runs. Deny beats
  * ask beats allow, and the counters are per instance, so a restarted extension
  * starts from zero.
+ *
+ * An ask-level command runs here as written: the `tool_call` handler already
+ * asked. Wrapping it in a `read -p` confirmation instead would be a second ask
+ * that nobody can answer — pi's bash backend has no TTY.
  */
 export function createPermissionOperations(
   local: BashOperations,
@@ -52,9 +55,7 @@ export function createPermissionOperations(
 
   return {
     async exec(command, commandCwd, options) {
-      const level = permissionLevel(command);
-
-      if (level === "deny") {
+      if (permissionLevel(command) === "deny") {
         blockedCount += 1;
         options.onData(
           Buffer.from(
@@ -66,16 +67,13 @@ export function createPermissionOperations(
         return { exitCode: 1 };
       }
 
-      const effectiveCommand = level === "ask" ? confirmationScript(command) : command;
-
-      // Record the original command in history (not the wrapper).
+      // Record the original command in history.
       const historyId = await history.start(commandCwd, command);
       let exitCode: number | null = null;
 
       try {
-        const result = await local.exec(effectiveCommand, commandCwd, options);
+        const result = await local.exec(command, commandCwd, options);
         exitCode = result.exitCode;
-        if (level === "ask" && result.exitCode !== 0) blockedCount += 1;
         return result;
       } finally {
         if (historyId) {

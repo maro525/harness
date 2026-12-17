@@ -53,6 +53,7 @@ export const ALLOW_PATTERNS = [
   "gh pr create **",
   "gh pr **",
   "gh run **",
+  "glab mr create **",
   // Git. No `git * main` catch-all: in this glob syntax `*` stops at `/`, so it
   // also matched `git push --force origin main`.
   "git add **",

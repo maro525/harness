@@ -3,11 +3,13 @@
  *
  *   node --test pi/extensions/permissions/wiring.spec.ts
  *
- * match.spec.ts covers the verdict; this file covers the three branches that
- * act on it, against a fake bash backend and fake history hooks. The deny
- * branch is the one worth having: pi streams output through `options.onData`
- * and reads only `exitCode` from the result, so a refusal that fills in
- * `stderr` on the return value is silent. Nothing else would notice.
+ * match.spec.ts covers the verdict; this file covers what is done with it,
+ * against a fake bash backend and fake history hooks. Two branches matter:
+ * the deny branch, because pi streams output through `options.onData` and reads
+ * only `exitCode`, so a refusal that fills in `stderr` on the return value is
+ * silent; and the ask branch, because it is a UI dialog now — an ask-level
+ * command must run as written here, or the command would be confirmed once in
+ * the dialog and a second time by a `read -p` that has no TTY to read.
  *
  * ops.ts imports the pi package for its types only, so this runs under plain
  * `node --test`. index.ts imports it at runtime and needs a live pi.
@@ -16,7 +18,7 @@
 import assert from "node:assert/strict";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
 import { test } from "node:test";
-import { createPermissionOperations } from "./ops.ts";
+import { askVerdict, createPermissionOperations, NO_UI_REASON } from "./ops.ts";
 import type { HistoryHooks } from "./ops.ts";
 
 type Recorded = { command: string; output: string };
@@ -98,24 +100,42 @@ test("an allowed command runs exactly as written and is recorded", async () => {
   assert.equal(chunks.join(""), "local-output");
 });
 
-test("an unresolved command is wrapped in the confirmation, not run bare", async () => {
-  const { local, ran } = fakeLocal(1);
+test("an ask-level command runs as written, because the dialog already asked", async () => {
+  const { local, ran } = fakeLocal(0);
   const { history, calls } = fakeHistory();
   const ops = createPermissionOperations(local, history);
   const { chunks, onData } = collector();
 
   const result = await ops.exec("rm /tmp/x", cwd, options(onData));
 
-  const [wrapper] = ran.map((r) => r.command);
-  assert.equal(ran.length, 1);
-  assert.match(wrapper, /PERMISSION CHECK/);
-  assert.match(wrapper, /read -p/);
-  // the original command travels base64-encoded, so quoting cannot break it
-  assert.ok(wrapper.includes(Buffer.from("rm /tmp/x").toString("base64")));
-  // history keeps the command the user asked for, not the wrapper
-  assert.deepEqual(calls.start, [[cwd, "rm /tmp/x"]]);
-  assert.equal(result.exitCode, 1);
-  assert.deepEqual(calls.end, [["h1", cwd, 1]]);
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(ran.map((r) => r.command), ["rm /tmp/x"], "no second confirmation wrapper");
+  assert.deepEqual(calls.start, [[cwd, "rm /tmp/x"]], "history keeps the command the user approved");
+  assert.equal(chunks.join(""), "local-output");
+});
+
+test("an ask-level command is not counted as blocked when it fails", async () => {
+  const { local } = fakeLocal(1);
+  const { history } = fakeHistory();
+  const ops = createPermissionOperations(local, history);
+  const { chunks, onData } = collector();
+
+  await ops.exec("rm /tmp/x", cwd, options(onData));
+  await ops.exec("sudo true", cwd, options(onData));
+
+  assert.match(chunks.join(""), /Blocked commands so far: 1/);
+});
+
+test("an approved ask is no verdict at all", () => {
+  assert.equal(askVerdict(true, true), undefined);
+});
+
+test("a declined ask blocks without running", () => {
+  assert.deepEqual(askVerdict(true, false), { block: true, reason: "denied by the user" });
+});
+
+test("without a UI the reason names the missing capability, not a refusal", () => {
+  assert.deepEqual(askVerdict(false, false), { block: true, reason: NO_UI_REASON });
 });
 
 test("history is skipped when the recorder hands back no id", async () => {

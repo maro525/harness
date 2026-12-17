@@ -91,9 +91,11 @@ permissions 拡張もこのリポジトリが持ち、`sync-pi.sh` が配布す�
 （4 つの CLI の許可ルールを 1 か所にまとめている）。`permissions/gen.mjs` が HOME の
 `match.ts` とこのリポジトリの `match.ts` の両方を書くので、`ALLOW_PATTERNS` を直接
 足さない — policy に足して `node permissions/gen.mjs --write` を流す。
-pi は TTY が無いと未許可の bash をプロンプトではなく失敗にするので、消えたパターンは
-能力の消失そのものになる。そのため `match.spec.ts` が判定と必須パターンを、
-`wiring.spec.ts` が拒否・実行・確認の 3 分岐を固定している。
+pi の `ask` はシェルのプロンプトではなく **pi の UI のダイアログ**（`pi.on("tool_call")` + `ctx.ui.confirm`）。
+pi の bash 実行には TTY が無いので、`read -p` で聞く形にすると EOF で全部拒否になり、承認できない ask は
+能力の消失そのものになる。UI が無い（`-p` / JSON モード）ときは理由付きで block する。消えたパターンも
+同じ理由で能力の消失なので、`match.spec.ts` が判定と必須パターンを、`wiring.spec.ts` が拒否・実行・確認の
+3 分岐を固定している。
 
 ```bash
 node --test pi/extensions/permissions/match.spec.ts pi/extensions/permissions/wiring.spec.ts
