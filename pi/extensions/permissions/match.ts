@@ -168,6 +168,31 @@ export const ALLOW_PATTERNS = [
   // harness (pi orchestrator): phase dispatch, then the repo's own sync and
   // check scripts, so a fresh clone can be verified without a TTY.
   "./.claude/scripts/**",
+  // Everyday read-only verbs the sessions kept reaching the ask level for.
+  "git remote **",
+  "git grep **",
+  "gh auth status **",
+  "bash -n **",
+  "sh -n **",
+  "bash checks **",
+  "bash tests **",
+  "shellcheck **",
+  "ps **",
+  "uptime **",
+  "free **",
+  "nproc **",
+  "who **",
+  "last **",
+  "journalctl **",
+  "readlink **",
+  "realpath **",
+  "md5sum **",
+  "sha256sum **",
+  "basename **",
+  "dirname **",
+  "chmod +x **",
+  "pnpm typecheck **",
+  "npm ls **",
 ];
 
 /**
