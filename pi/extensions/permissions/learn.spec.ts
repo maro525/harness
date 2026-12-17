@@ -98,6 +98,18 @@ test("a line that runs on another machine or as another user teaches nothing", (
   }
 });
 
+test("a language that can start a process teaches nothing", () => {
+  // `awk 'BEGIN{system("...")}'` runs the program the deny tier names, so an
+  // approved `awk **` would reopen that class for this machine.
+  for (const command of [
+    `awk 'BEGIN{system("id")}'`,
+    `php -r 'system("id");'`,
+    `osascript -e 'do shell script "id"'`,
+  ]) {
+    assert.deepEqual(derivePatterns([command]), [], command);
+  }
+});
+
 test("git with a flag second word teaches nothing, so another spelling still asks", () => {
   return withLocalFile((path) => {
     const command = "git -C /etc reset --hard";

@@ -60,6 +60,16 @@ export const PASSTHROUGH_WORDS: readonly string[] = [
   "docker",
   "podman",
   "kubectl",
+  // A language whose one-liner can start a process: `awk 'BEGIN{system("...")}'`
+  // runs the program the deny tier names, so an approved `awk **` reopens it.
+  "awk",
+  "php",
+  "lua",
+  "tclsh",
+  "osascript",
+  "pwsh",
+  "powershell",
+  "cmd",
 ];
 
 function words(segment: string): string[] {
