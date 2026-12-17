@@ -177,6 +177,7 @@ export const ALLOW_PATTERNS = [
   "bash checks **",
   "bash tests **",
   "shellcheck **",
+  "awk **",
   "ps **",
   "uptime **",
   "free **",
@@ -190,6 +191,7 @@ export const ALLOW_PATTERNS = [
   "sha256sum **",
   "basename **",
   "dirname **",
+  "command **",
   "chmod +x **",
   "pnpm typecheck **",
   "npm ls **",
@@ -363,6 +365,65 @@ function stripEnvPrefix(segment: string): string {
   let i = 0;
   while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
   return words.slice(i).join(" ");
+}
+
+/**
+ * Words that run the command after them, so a deny verb sitting behind one has
+ * not run yet. `command sudo rm -rf x` runs the very command the deny tier
+ * names, and the tier matches only a segment that starts with the deny name, so
+ * the wrapper has to be peeled off before the comparison.
+ */
+const WRAPPER_WORDS = new Set([
+  "command",
+  "env",
+  "timeout",
+  "nohup",
+  "nice",
+  "ionice",
+  "xargs",
+  "stdbuf",
+  "setsid",
+]);
+
+/** An option or a duration that belongs to the wrapper, not the command. */
+function isWrapperArgument(word: string): boolean {
+  return /^-/.test(word) || /^\d+(\.\d+)?[smhd]?$/.test(word);
+}
+
+/**
+ * Drop a leading wrapper word and its own arguments, so `timeout 30 sudo x` is
+ * judged as `sudo x`. One word is never consumed on its own: a segment that is
+ * nothing but a wrapper keeps its name.
+ */
+function stripWrapperPrefix(segment: string): string {
+  let words = segment.split(/\s+/).filter((w) => w.length > 0);
+  let peeled = true;
+  while (peeled) {
+    peeled = false;
+    if (words.length > 1 && WRAPPER_WORDS.has(words[0])) {
+      words = words.slice(1);
+      peeled = true;
+      while (words.length > 1 && isWrapperArgument(words[0])) {
+        words = words.slice(1);
+        peeled = true;
+      }
+    }
+  }
+  return words.join(" ");
+}
+
+/**
+ * The command a segment actually runs, with the `NAME=value` assignments and the
+ * wrapper words peeled off. Both strips only shorten the line, so alternating
+ * them settles.
+ */
+function stripToCommand(segment: string): string {
+  let current = segment;
+  for (;;) {
+    const next = stripWrapperPrefix(stripEnvPrefix(current));
+    if (next === current) return current;
+    current = next;
+  }
 }
 
 /**
@@ -558,7 +619,11 @@ export function judge(cmd: string): Verdict {
 
   // deny / ask ignore `NAME=value` prefixes; allow does not, because a prefix
   // such as LD_PRELOAD or PATH can change what an otherwise allowed command does.
-  const bare = stripped.map(stripEnvPrefix);
+  // A wrapper in front of the command does not change what runs, so deny and
+  // ask see through `command`, `env`, `timeout` and their neighbours. The two
+  // strips alternate until the line stops changing, because `env LC_ALL=C sudo
+  // x` hides the assignment behind the wrapper.
+  const bare = stripped.map(stripToCommand);
 
   // Deny and ask are settled before the local layer is consulted: a rule the
   // user taught this session adds capability, it never takes a deny or an ask
