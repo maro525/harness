@@ -137,14 +137,23 @@ manager が止まって見えたら、まず `ask <manager>` を 1 回だけ投�
 
 ## 片付け
 
-**チャットの終わりは片付けの合図ではない。** PM が何日も開いたままだと、manager の子は `done` のままプロセスと context を抱えて残る。片付けは 2 段でやる。
+**チャットの終わりは片付けの合図ではない。** PM が何日も開いたままだと、manager の子は `done` のままプロセスと context を抱えて残る。片付けは 3 段でやる。
 
 1. **子（manager の仕事）**: manager が報告を ack し、その子に続きを渡さないと決めた直後に `close` する。`done` では閉じない。節目の確認からは閉じない（見るだけ）。人の判断をその子に返すあいだは残す。PM は子を直接閉じない。節目で manager に `ask` して確かめる: 「ack 済みで、続きを渡さない子は `close` しろ。残すのは、人の判断を返す子と、続きを渡す子だけ」
-2. **manager**: 仕事が終わったら manager に「子を閉じて終われ」と `ask` し、`herdr-agent.sh close <manager>` で閉じる。worktree の manager は worktree ごと消える（ブランチ `pm/<repo>-<suffix>` は残るので、要らなければ消す）。PM の inbox を `clear`
+2. **manager**: 仕事が終わったら manager に「子を閉じて終われ」と `ask` し、`herdr-agent.sh close <manager>` で閉じる。manager は `~/src` の tab に居て worktree を持たない（`herdr-agent.sh manager` が `TOPOLOGY=tab` で決める）ので、閉じるのは tab と記録だけ。PM の inbox を `clear`
+3. **worktree（PM の仕事）**: 1・2 を閉じても worktree は残る。閉じた manager の名前でレポートを出し、clean なものだけ人に確かめてから消す。ブランチは消さない（成果物）
+
+   ```bash
+   ~/.claude/scripts/herdr-cleanup.sh --worktrees --owner <manager>   # 既定はレポートのみ
+   ```
+
+   `in use`（生きているセッションが使っている）/ `keep`（未コミットあり）/ `remove`（clean）/ `skip (unregistered)`（記録が無く owner 不明）に分かれて出る。**`skip` は owner で絞れない**（記録が無いため）ので、他の会話の分も全部並ぶ。消してよいのは `remove` だけで、`--apply --yes` を付ける前に何が消えるかを人に見せる。`skip` はこのツールでは消せないので、この会話で作ったと分かるものだけ人に確かめて `git worktree remove <path>`（ブランチは残る。dirty なら失敗するので `--force` は使わず中身を見る）。`keep` も中身を見るまで触らない。
 
 **人が閉じると言ったときの例外。** manager が `ask` を受けられない（ターンを始められない・pane が無い）と、子を閉じる依頼も届かない。そのときは PM が、**この会話で作った子だけ**を `close` する。`list` の `SESSION` と `PARENT` で自分たちのものと確かめ、他人の tab は閉じない。閉じた名前は人に書く。
 
 閉じるのは**自分が作った** tab だけ（例外は上の 1 段落だけ）。残骸は `herdr-cleanup.sh`（既定はレポートのみ）で見る。子を閉じ忘れたままでも `done` の子は動かないが、tab・プロセス・context は残る。
+
+**worktree は manager の片付けでは消えない。** 消えるのは `--topology worktree` で作られた worker / reviewer のセッションを `close` したときだけ（`herdr worktree remove`。未コミットがあれば残して警告し、**ブランチは常に残る**）。`close <manager>` は子にも worktree にも遡らないので、3 のレポートを回さないと本数だけ溜まる。
 
 ## やらないこと
 
