@@ -14,9 +14,24 @@
  */
 
 import assert from "node:assert/strict";
-import { homedir } from "node:os";
-import { test } from "node:test";
-import { ALLOW_PATTERNS, ASK_PATTERNS, DENY_PATTERNS, permissionLevel } from "./match.ts";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import {
+  ALLOW_PATTERNS,
+  ASK_PATTERNS,
+  DENY_PATTERNS,
+  localAllowPath,
+  permissionLevel,
+} from "./match.ts";
+
+// The machine-local allow file is read on every allow-path verdict, so a rule
+// learned on this machine would flip the assertions below. Read an empty temp
+// file instead, the way learn.spec.ts does per test.
+const tmpDir = mkdtempSync(join(tmpdir(), "pi-permissions-match-"));
+process.env.PI_PERMISSIONS_LOCAL_ALLOW = join(tmpDir, "local.allow");
+after(() => rmSync(tmpDir, { recursive: true, force: true }));
 
 const allow = (cmd: string) => assert.equal(permissionLevel(cmd), "allow", `want allow: ${cmd}`);
 const ask = (cmd: string) => assert.equal(permissionLevel(cmd), "ask", `want ask: ${cmd}`);
@@ -170,4 +185,11 @@ test("no pattern is listed twice", () => {
     const duplicates = patterns.filter((p, i) => patterns.indexOf(p) !== i);
     assert.deepEqual(duplicates, [], `${name} repeats ${duplicates.join(", ")}`);
   }
+});
+
+test("a rule the local allow file names turns an ask into allow", () => {
+  const command = "some-command-only-on-this-machine --dry-run";
+  ask(command);
+  appendFileSync(localAllowPath(), "some-command-only-on-this-machine **\n");
+  allow(command);
 });

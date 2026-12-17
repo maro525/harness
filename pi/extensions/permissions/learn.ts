@@ -16,10 +16,13 @@ import { localAllowLines, localAllowPath, readLocalAllow, stripControlKeyword } 
 import type { Verdict } from "./match.ts";
 
 /**
- * First words that run whatever they are given. For these the pattern keeps the
- * second word, because `bash **` would let one approval run any program.
+ * Head words that pass the rest of the line to another command. No pattern over
+ * the first words of such a segment can describe what the user approved, because
+ * the approved program is an argument: the second word of `bash -c` is the flag,
+ * and the program lands at word three, inside `**`. "Always allow" therefore
+ * teaches nothing for these.
  */
-export const INTERPRETER_WORDS: readonly string[] = [
+export const PASSTHROUGH_WORDS: readonly string[] = [
   "bash",
   "sh",
   "zsh",
@@ -37,6 +40,15 @@ export const INTERPRETER_WORDS: readonly string[] = [
   "python3",
   "perl",
   "ruby",
+  "command",
+  "xargs",
+  "timeout",
+  "nohup",
+  "nice",
+  "ionice",
+  "stdbuf",
+  "setsid",
+  "watch",
 ];
 
 function words(segment: string): string[] {
@@ -52,34 +64,87 @@ function isPlainWord(word: string): boolean {
   return word.length > 0 && !/[*?'"`\\#]/.test(word);
 }
 
+/** A word that starts with `-` is a flag, not a subcommand. */
+function isFlag(word: string): boolean {
+  return word.startsWith("-");
+}
+
 /**
- * One pattern per failing segment: its first word, or its first two for a word
- * that runs whatever it is given. The trailing `**` lets the same shape carry
+ * The pattern one segment teaches, or why it teaches nothing. Exactly one of
+ * `pattern` and `refusal` is set: a segment either becomes a rule worth
+ * remembering, or "Always allow" runs it once and reports the reason.
+ */
+function segmentPattern(segment: string): { pattern?: string; refusal?: string } {
+  // The keyword is not part of the command, so it is not part of the pattern:
+  // a loop body teaches `some-tool **`, never `do some-tool ...`.
+  const parts = words(stripControlKeyword(segment));
+  const head = parts[0];
+  if (head === undefined) return { refusal: "it has no command word" };
+
+  // A head word that passes the rest of the line to another command teaches
+  // nothing: no pattern over the first words of such a segment can describe
+  // what the user approved, because the approved program is an argument.
+  if (PASSTHROUGH_WORDS.includes(head)) {
+    return {
+      refusal:
+        "no pattern over its first words can describe what was approved, " +
+        "because the approved program is an argument",
+    };
+  }
+
+  // `git` with a flag second word teaches nothing. `git -C <path> reset` puts
+  // the subcommand at word three, so a one-word rule would cover `git reset`
+  // through another spelling — and every other git subcommand.
+  if (head === "git" && parts[1] !== undefined && isFlag(parts[1])) {
+    return {
+      refusal:
+        "the git subcommand is not the second word, so a one-word rule " +
+        "would cover every git subcommand",
+    };
+  }
+
+  // Otherwise keep the head, plus its subcommand when the second word is one:
+  // `git clean -fdx` teaches `git clean **` and `gh auth status` teaches
+  // `gh auth **`. A flag or quoted second word is dropped, so
+  // `some-tool --dry-run` still teaches `some-tool **`.
+  const take = parts[1] !== undefined && !isFlag(parts[1]) && isPlainWord(parts[1]) ? 2 : 1;
+  const fixed = parts.slice(0, take);
+  if (!fixed.every(isPlainWord)) {
+    return { refusal: "none of its commands starts with a word that makes a safe pattern" };
+  }
+  return { pattern: `${fixed.join(" ")} **` };
+}
+
+/**
+ * One pattern per failing segment. The trailing `**` lets the same shape carry
  * other arguments, which is the point of "Always allow"; match.ts also matches
  * the bare form, so a segment with no arguments is covered as well.
  */
 export function derivePatterns(unallowed: string[]): string[] {
   const patterns: string[] = [];
   for (const segment of unallowed) {
-    // The keyword is not part of the command, so it is not part of the pattern:
-    // a loop body teaches `bash checks/phases.sh **`, never `do bash ...`.
-    const parts = words(stripControlKeyword(segment));
-    const head = parts[0];
-    if (head === undefined) continue;
-    const take = INTERPRETER_WORDS.includes(head) ? 2 : 1;
-    const fixed = parts.slice(0, take);
-    if (fixed.length < take) continue;
-    if (!fixed.every(isPlainWord)) continue;
-    const pattern = `${fixed.join(" ")} **`;
-    if (!patterns.includes(pattern)) patterns.push(pattern);
+    const { pattern } = segmentPattern(segment);
+    if (pattern !== undefined && !patterns.includes(pattern)) patterns.push(pattern);
   }
   return patterns;
 }
 
 /**
+ * Why "Always allow" learned nothing from these segments, for the dialog to say
+ * out loud. The first segment that can name a reason speaks for the line.
+ */
+function refusalReason(unallowed: string[]): string {
+  for (const segment of unallowed) {
+    const { refusal } = segmentPattern(segment);
+    if (refusal !== undefined) return refusal;
+  }
+  return "none of its commands starts with a word that makes a safe pattern";
+}
+
+/**
  * True when a line already in the file allows everything `pattern` would: the
- * same words, or a shorter head ending in `**`, so `bash **` covers
- * `bash -c **` and a second approval writes nothing.
+ * same words, or a shorter head ending in `**`, so `some-tool **` covers
+ * `some-tool sub **` and a second approval writes nothing.
  */
 function covers(line: string, pattern: string): boolean {
   const existing = words(line);
@@ -145,10 +210,7 @@ export function learn(command: string, verdict: Verdict): LearnResult {
   }
   const patterns = derivePatterns(verdict.unallowed);
   if (patterns.length === 0) {
-    return {
-      learned: [],
-      reason: "none of its commands starts with a word that makes a safe pattern",
-    };
+    return { learned: [], reason: refusalReason(verdict.unallowed) };
   }
   const learned = appendLearned(patterns, command);
   if (learned.length === 0) {

@@ -19,9 +19,19 @@
 
 import assert from "node:assert/strict";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
-import { test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
 import { askVerdict, createPermissionOperations, NO_UI_REASON } from "./ops.ts";
 import type { HistoryHooks } from "./ops.ts";
+
+// createPermissionOperations judges every command through match.ts, which reads
+// the machine-local allow file on every allow-path verdict. A rule learned on
+// this machine would change what these tests see, so read an empty temp file.
+const tmpDir = mkdtempSync(join(tmpdir(), "pi-permissions-wiring-"));
+process.env.PI_PERMISSIONS_LOCAL_ALLOW = join(tmpDir, "local.allow");
+after(() => rmSync(tmpDir, { recursive: true, force: true }));
 
 type Recorded = { command: string; output: string };
 

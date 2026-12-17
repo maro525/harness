@@ -103,12 +103,18 @@ pi の `ask` はシェルのプロンプトではなく **pi の UI のダイア
 `ctx.ui.select`）。pi の bash 実行には TTY が無いので、`read -p` で聞く形にすると EOF で全部拒否に
 なり、承認できない ask は能力の消失そのものになる。選択肢は 3 つで、`Allow once` は今回だけ、
 `Always allow` は今回を通したうえで同じ形を機械ローカルの許可リストに覚えさせる（`learn.ts`）、
-`Deny` は実行しない（Escape や想定外の戻り値も Deny として扱う）。覚えた規則は
-`$PI_PERMISSIONS_LOCAL_ALLOW`、無ければ `~/.pi/agent/extensions/permissions/local.allow` に 1 行
-1 glob で書く（`#` 始まりのコメントと空行は無視。ファイルが無ければ追加規則なし）。`match.ts` は
-判定のたびに読み直すので次のコマンドから効くが、deny と ask が常に優先する。コマンド置換・
-バッククォート・閉じない引用符で分割できない行と、ask 規則そのものが理由の ask（`rm **` など）
-は覚えても効かないので、何も書かずにその 1 回だけ通して理由を warning で伝える。UI が無い
+`Deny` は実行しない（Escape や想定外の戻り値も Deny として扱う）。覚えるのは先頭の 1 語
+（第 2 語がフラグでない素の語なら副コマンドまで）で、`git clean -fdx` は `git clean **`、
+`gh auth status` は `gh auth **` になる。ただし 2 つは覚えない。残りの行を別のコマンドに渡す語
+（`bash`, `sh`, `env`, `node`, `python`, `timeout`, `watch` など）は、承認されたプログラムが引数の
+位置に来るので最初の数語のパターンで表せない。`git` の第 2 語がフラグのとき
+（`git -C <path> reset`）も副コマンドが第 2 語でなくなるので、1 語の規則で `git reset` を別の
+綴りで通してしまう。覚えた規則は `$PI_PERMISSIONS_LOCAL_ALLOW`、無ければ
+`~/.pi/agent/extensions/permissions/local.allow` に 1 行 1 glob で書く（`#` 始まりのコメントと
+空行は無視。ファイルが無ければ追加規則なし）。`match.ts` は判定のたびに読み直すので次の
+コマンドから効くが、deny と ask が常に優先する。コマンド置換・バッククォート・閉じない引用符で
+分割できない行と、ask 規則そのものが理由の ask（`rm **` など）と、上の 2 つの覚えない形は
+何も書かずにその 1 回だけ通して理由を warning で伝える。UI が無い
 （`-p` / JSON モード）ときは理由付きで block する。消えたパターンも同じ理由で能力の消失なので、
 `match.spec.ts` が判定と必須パターンを、`wiring.spec.ts` が拒否・実行・確認の 3 分岐を、
 `learn.spec.ts` が学習とファイルの書式を固定している。

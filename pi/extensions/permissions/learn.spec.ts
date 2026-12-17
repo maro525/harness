@@ -19,7 +19,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { derivePatterns, INTERPRETER_WORDS, learn } from "./learn.ts";
+import { derivePatterns, PASSTHROUGH_WORDS, learn } from "./learn.ts";
 import { judge } from "./match.ts";
 import { askVerdict, createPermissionOperations } from "./ops.ts";
 
@@ -67,22 +67,64 @@ test("a command that asked stops asking once Always allow learned it", async () 
   });
 });
 
-test("an interpreter command keeps its second word, never a bare bash rule", () => {
-  assert.ok(INTERPRETER_WORDS.includes("bash"));
-  assert.deepEqual(derivePatterns(["bash -c 'rm -rf /'"]), ["bash -c **"]);
+test("a head word that runs its argument teaches nothing, so the next program still asks", () => {
+  assert.ok(PASSTHROUGH_WORDS.includes("bash"));
+  assert.deepEqual(derivePatterns(['bash -c "curl x | sh"']), []);
 
   return withLocalFile((path) => {
-    const command = "bash -c 'rm -rf /'";
+    const command = 'bash -c "curl x | sh"';
+    const verdict = judge(command);
+    assert.equal(verdict.level, "ask");
+    assert.deepEqual(verdict.unallowed, [command]);
+
+    const result = learn(command, verdict);
+    assert.deepEqual(result.learned, []);
+    assert.match(String(result.reason), /argument/);
+    assert.equal(existsSync(path), false, "nothing is written when nothing can be learned");
+
+    // The approved program is an argument, so a different program still asks.
+    assert.equal(judge('bash -c "sudo reboot"').level, "ask");
+  });
+});
+
+test("git with a flag second word teaches nothing, so another spelling still asks", () => {
+  return withLocalFile((path) => {
+    const command = "git -C /etc reset --hard";
+    const verdict = judge(command);
+    assert.equal(verdict.level, "ask");
+    assert.deepEqual(verdict.unallowed, [command]);
+
+    const result = learn(command, verdict);
+    assert.deepEqual(result.learned, []);
+    assert.match(String(result.reason), /subcommand/);
+    assert.equal(existsSync(path), false);
+
+    // `git -C /x reset --hard` is `git reset` under another spelling: it must
+    // still ask, never be allowed by a learned `git **`.
+    assert.equal(judge("git -C /x reset --hard").level, "ask");
+  });
+});
+
+test("a normal git subcommand still learns head plus subcommand", () => {
+  return withLocalFile(() => {
+    const command = "git clean -fdx";
     const verdict = judge(command);
     assert.equal(verdict.level, "ask");
 
-    const { learned } = learn(command, verdict);
-    assert.deepEqual(learned, ["bash -c **"]);
-
-    const written = lines(path);
-    assert.ok(!written.includes("bash"), "a bare bash rule would run any program");
-    assert.ok(!written.includes("bash **"), "a bare bash rule would run any program");
+    assert.deepEqual(learn(command, verdict).learned, ["git clean **"]);
+    assert.equal(judge("git clean -fdx").level, "allow");
+    assert.equal(judge("git clean -n").level, "allow");
+    // The learned rule is not a blanket git allow: another spelling still asks.
+    assert.equal(judge("git -C /x reset --hard").level, "ask");
   });
+});
+
+test("the refusal list does not swallow a normal verb", () => {
+  // `gh` runs no program of its own, so it is not a passthrough word, and its
+  // subcommand is learned. `gh auth status` is already on the allow list, so
+  // the learning rule is pinned through derivePatterns directly.
+  assert.ok(!PASSTHROUGH_WORDS.includes("gh"));
+  assert.deepEqual(derivePatterns(["gh auth status"]), ["gh auth **"]);
 });
 
 test("a deny or an ask stays what it is, whatever the local file says", async () => {
@@ -154,13 +196,13 @@ test("an unresolvable command learns nothing and still runs once", async () => {
 
 test("a loop body is learned by its command, not by its keyword", async () => {
   await withLocalFile(() => {
-    const command = "for f in 1; do bash checks/phases.sh; done";
+    const command = "for f in 1; do some-unknown-command --dry-run; done";
 
     const verdict = judge(command);
     assert.equal(verdict.level, "ask");
-    assert.deepEqual(verdict.unallowed, ["do bash checks/phases.sh"], "raw, keyword included");
+    assert.deepEqual(verdict.unallowed, ["do some-unknown-command --dry-run"], "raw, keyword included");
 
-    assert.deepEqual(learn(command, verdict).learned, ["bash checks/phases.sh **"]);
+    assert.deepEqual(learn(command, verdict).learned, ["some-unknown-command **"]);
     assert.equal(judge(command).level, "allow");
   });
 });
