@@ -11,7 +11,9 @@
  * capability loss, which is why match.spec.ts pins the verdicts.
  */
 
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 
 // ─── Pattern Lists (port of claude/settings.json permissions) ────────────────
 
@@ -243,6 +245,51 @@ function matches(cmd: string, patterns: RegExp[]): boolean {
   return patterns.some((re) => re.test(cmd.trim()));
 }
 
+// ─── Machine-local allow layer ───────────────────────────────────────────────
+
+/**
+ * Where this machine keeps the rules it learned from the user's own approvals.
+ * `PI_PERMISSIONS_LOCAL_ALLOW` overrides the default, which is the folder
+ * sync-pi.sh installs the extension into.
+ */
+export function localAllowPath(): string {
+  const override = process.env.PI_PERMISSIONS_LOCAL_ALLOW;
+  if (override && override.trim().length > 0) return override;
+  return join(homedir(), ".pi/agent/extensions/permissions/local.allow");
+}
+
+/** The local allow file as text. Missing or unreadable means no extra rules. */
+export function readLocalAllow(): string {
+  try {
+    return readFileSync(localAllowPath(), "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * One glob per line; blank lines and `#` comments are ignored. The reader and
+ * the writer (learn.ts) share this, so the two cannot disagree about the file.
+ */
+export function localAllowLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"));
+}
+
+/**
+ * The rules in the local file, re-read on every verdict. A rule learned from
+ * the dialog a moment ago has to apply to the very next command, so there is
+ * no module-level cache to go stale.
+ */
+function localRules(): RegExp[] {
+  return localAllowLines(readLocalAllow())
+    .flatMap(withHomeExpanded)
+    .flatMap(bareForms)
+    .map(globToRegex);
+}
+
 /**
  * Drop a leading control-flow keyword. `for f in 1; do bash x; done` is split
  * at `;`, so the loop body arrives as `do bash x`, and the keyword is not a
@@ -436,8 +483,10 @@ function splitSegments(command: string): string[] | null {
 export type PermissionLevel = "allow" | "deny" | "ask";
 
 /**
- * What a command line was judged to be, plus which of its parts failed the
- * allow list, so a caller can say what would have to change.
+ * What a command line was judged to be, plus what it would take to allow it.
+ * `unallowed` is what the learning rule builds a pattern from; it is empty
+ * whenever the verdict is not an ask, so a deny or an ask rule never teaches
+ * anything.
  */
 export type Verdict = {
   level: PermissionLevel;
@@ -464,8 +513,9 @@ export function judge(cmd: string): Verdict {
   // such as LD_PRELOAD or PATH can change what an otherwise allowed command does.
   const bare = stripped.map(stripEnvPrefix);
 
-  // Deny and ask are settled first: they are not decisions an allow entry can
-  // take back.
+  // Deny and ask are settled before the local layer is consulted: a rule the
+  // user taught this session adds capability, it never takes a deny or an ask
+  // away from the generated policy.
   if (bare.some((s) => matches(s, DENY_RE) || isDestructiveRm(s))) {
     return { level: "deny", unallowed: [], unresolvable: false };
   }
@@ -473,12 +523,14 @@ export function judge(cmd: string): Verdict {
     return { level: "ask", unallowed: [], unresolvable: false };
   }
 
-  // Every part of a chained command must be allowed on its own. `unallowed`
-  // keeps the segment as the user wrote it, keyword included, so a caller can
-  // show the real command.
+  // Every part of a chained command must be allowed on its own, by the
+  // generated allow list or by a rule this machine learned. `unallowed` keeps
+  // the segment as the user wrote it, keyword included, so the dialog shows the
+  // real command; learn.ts strips the keyword again before taking a word.
+  const local = localRules();
   const unallowed: string[] = [];
   stripped.forEach((segment, i) => {
-    if (!matches(segment, ALLOW_RE)) unallowed.push(raw[i]);
+    if (!matches(segment, ALLOW_RE) && !matches(segment, local)) unallowed.push(raw[i]);
   });
   if (unallowed.length === 0) return { level: "allow", unallowed: [], unresolvable: false };
   // Default: ask for anything not explicitly allowed
