@@ -86,6 +86,22 @@ test("a repository reached from elsewhere has its own entries", () => {
   ask("git -C ~/src/_dotfiles remote get-url origin");
 });
 
+test("a leading control-flow keyword is not the command", () => {
+  // splitSegments cuts at `;`, so a loop body arrives as `do <command>`. The
+  // keyword is not a command, so all three tiers judge what follows it.
+  allow("for f in 1; do echo $f; done");
+  allow("if [ -f x ]; then true; else false; fi");
+  allow("while true; do sleep 1; done");
+  // A keyword must not smuggle a command past the deny or ask tier.
+  deny("then sudo rm -rf x");
+  ask("[ -f x ] && then rm x");
+  ask("do rm x");
+  // A body that is not on the allow list still asks.
+  ask("for f in 1; do some-unknown-command; done");
+  // A leading assignment is not a keyword and keeps its treatment.
+  ask("FOO=1 ls");
+});
+
 test("a command that cannot be resolved statically asks", () => {
   ask('git commit -m "$(cat <<\'EOF\'\nx\nEOF\n)"');
   ask("echo `date`");
