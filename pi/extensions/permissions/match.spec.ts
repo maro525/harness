@@ -144,6 +144,22 @@ test("a ~/ allow entry matches the absolute form too", () => {
   allow(`${absolute} --phase=start`);
 });
 
+test("a wrapper in front of the command does not hide a deny", () => {
+  // The deny tier matches a segment that starts with the deny name, so a word
+  // that runs the next command has to be peeled off first, or one keystroke of
+  // "Always allow" is all it takes to run `sudo`.
+  deny("command sudo rm -rf /tmp/x");
+  deny("env LC_ALL=C sudo ls");
+  deny("timeout 30 sudo ls");
+  deny("xargs sudo ls");
+  deny("nice -n 5 git reset --hard");
+  deny("env -i command git reset --hard");
+  // The wrapper's own arguments are not the command.
+  allow("command -v ls");
+  // A deny still wins over an allow the wrapper would otherwise satisfy.
+  deny("env git reset --hard");
+});
+
 test("a leading NAME=value prefix does not hide a deny match", () => {
   deny("LD_PRELOAD=/tmp/x.so git reset --hard");
   // the allow list does not strip prefixes, so this asks rather than allowing
