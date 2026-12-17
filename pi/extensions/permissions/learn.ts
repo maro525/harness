@@ -49,6 +49,17 @@ export const PASSTHROUGH_WORDS: readonly string[] = [
   "stdbuf",
   "setsid",
   "watch",
+  // Another machine or another privilege boundary: the rest of the line is the
+  // program there, not here, so the same argument applies.
+  "ssh",
+  "su",
+  "doas",
+  "runuser",
+  "nsenter",
+  "chroot",
+  "docker",
+  "podman",
+  "kubectl",
 ];
 
 function words(segment: string): string[] {

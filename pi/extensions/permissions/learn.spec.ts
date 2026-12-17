@@ -87,6 +87,17 @@ test("a head word that runs its argument teaches nothing, so the next program st
   });
 });
 
+test("a line that runs on another machine or as another user teaches nothing", () => {
+  // The command is an argument to the transport, exactly as it is to bash -c.
+  for (const command of [
+    "ssh build-host sudo reboot",
+    "docker run --rm -v /:/host alpine sh",
+    "kubectl exec -it pod -- sh",
+  ]) {
+    assert.deepEqual(derivePatterns([command]), [], command);
+  }
+});
+
 test("git with a flag second word teaches nothing, so another spelling still asks", () => {
   return withLocalFile((path) => {
     const command = "git -C /etc reset --hard";
