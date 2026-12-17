@@ -11,7 +11,9 @@
  * capability loss, which is why match.spec.ts pins the verdicts.
  */
 
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 
 // ─── Pattern Lists (port of claude/settings.json permissions) ────────────────
 
@@ -166,6 +168,44 @@ export const ALLOW_PATTERNS = [
   // harness (pi orchestrator): phase dispatch, then the repo's own sync and
   // check scripts, so a fresh clone can be verified without a TTY.
   "./.claude/scripts/**",
+  // Everyday read-only verbs the sessions kept reaching the ask level for.
+  "git remote **",
+  "git grep **",
+  "gh auth status **",
+  "bash -n **",
+  "sh -n **",
+  "bash checks **",
+  "bash tests **",
+  "shellcheck **",
+  "ps **",
+  "uptime **",
+  "free **",
+  "nproc **",
+  "who **",
+  "last **",
+  "journalctl **",
+  "readlink **",
+  "realpath **",
+  "md5sum **",
+  "sha256sum **",
+  "basename **",
+  "dirname **",
+  "chmod +x **",
+  "pnpm typecheck **",
+  "npm ls **",
+  "command -v **",
+  "ffprobe **",
+  "pgrep **",
+  "cksum **",
+  "strings **",
+  "git -C ** ls-tree **",
+  "git -C ** show **",
+  "git -C ** rev-parse **",
+  "git -C ** merge-base **",
+  "git -C ** branch **",
+  "git -C ** grep **",
+  "git -C ** describe **",
+  "git -C ** blame **",
 ];
 
 /**
@@ -194,9 +234,13 @@ export const ASK_PATTERNS = [
  * Glob → RegExp converter.
  *
  *   *     → [^/]*   (any chars except /)
- *   **    → .*      (any chars including /)
+ *   **    → .*      (any chars including / and newlines)
  *   ?     → [^/]    (single char except /)
  *   other → escaped
+ *
+ * The `s` flag matters: a segment can carry a newline inside a quoted argument,
+ * as `python3 -c "…"` and a heredoc body do, and without it `.` stops at the
+ * newline, so an allowed prefix followed by one asked every time.
  */
 function globToRegex(pattern: string): RegExp {
   const escaped = pattern
@@ -205,7 +249,7 @@ function globToRegex(pattern: string): RegExp {
     .replace(/\*/g, "[^/]*")
     .replace(/\x00/g, ".*")
     .replace(/\?/g, "[^/]");
-  return new RegExp(`^${escaped}$`);
+  return new RegExp(`^${escaped}$`, "s");
 }
 
 // Pre-compile all patterns
@@ -241,6 +285,73 @@ const ASK_RE = ASK_PATTERNS.flatMap(bareForms).map(globToRegex);
  */
 function matches(cmd: string, patterns: RegExp[]): boolean {
   return patterns.some((re) => re.test(cmd.trim()));
+}
+
+// ─── Machine-local allow layer ───────────────────────────────────────────────
+
+/**
+ * Where this machine keeps the rules it learned from the user's own approvals.
+ * `PI_PERMISSIONS_LOCAL_ALLOW` overrides the default, which is the folder
+ * sync-pi.sh installs the extension into.
+ */
+export function localAllowPath(): string {
+  const override = process.env.PI_PERMISSIONS_LOCAL_ALLOW;
+  if (override && override.trim().length > 0) return override;
+  return join(homedir(), ".pi/agent/extensions/permissions/local.allow");
+}
+
+/** The local allow file as text. Missing or unreadable means no extra rules. */
+export function readLocalAllow(): string {
+  try {
+    return readFileSync(localAllowPath(), "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * One glob per line; blank lines and `#` comments are ignored. The reader and
+ * the writer (learn.ts) share this, so the two cannot disagree about the file.
+ */
+export function localAllowLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"));
+}
+
+/**
+ * The rules in the local file, re-read on every verdict. A rule learned from
+ * the dialog a moment ago has to apply to the very next command, so there is
+ * no module-level cache to go stale.
+ */
+function localRules(): RegExp[] {
+  return localAllowLines(readLocalAllow())
+    .flatMap(withHomeExpanded)
+    .flatMap(bareForms)
+    .map(globToRegex);
+}
+
+/**
+ * Drop a leading control-flow keyword. `for f in 1; do bash x; done` is split
+ * at `;`, so the loop body arrives as `do bash x`, and the keyword is not a
+ * command — the command is what follows it. Dropping it before any tier is
+ * matched is what lets `then sudo x` reach the deny tier and `do rm x` reach
+ * the ask tier. The lists already name `do`, `then` and `else` as shell
+ * keywords; this makes the judge read them the same way.
+ *
+ * A leading `NAME=value` assignment is deliberately not treated like this: it
+ * changes PATH or LD_PRELOAD for the segments after it, so it is not the same
+ * thing as a keyword, and it keeps its current treatment (such a segment still
+ * asks).
+ */
+const CONTROL_FLOW_KEYWORDS = ["do", "then", "else", "if", "while", "until"];
+const CONTROL_FLOW_RE = new RegExp(`^(?:${CONTROL_FLOW_KEYWORDS.join("|")})\\s+(\\S.*)$`);
+
+/** Strip one leading control-flow keyword, when more text follows it. */
+export function stripControlKeyword(segment: string): string {
+  const match = CONTROL_FLOW_RE.exec(segment);
+  return match ? match[1].trim() : segment;
 }
 
 /**
@@ -313,6 +424,11 @@ function splitSegments(command: string): string[] | null {
         current += command[i + 1];
         i += 2;
         continue;
+      }
+      // Inside double quotes a substitution still runs, so the line cannot be
+      // resolved statically either way. Single quotes are literal.
+      if (quote === '"' && (ch === "`" || (ch === "$" && command[i + 1] === "("))) {
+        return null;
       }
       if (ch === quote) quote = null;
       i++;
@@ -414,21 +530,63 @@ function splitSegments(command: string): string[] | null {
 export type PermissionLevel = "allow" | "deny" | "ask";
 
 /**
- * Determine the permission level for a command.
+ * What a command line was judged to be, plus what it would take to allow it.
+ * `unallowed` is what the learning rule builds a pattern from; it is empty
+ * whenever the verdict is not an ask, so a deny or an ask rule never teaches
+ * anything.
  */
-export function permissionLevel(cmd: string): PermissionLevel {
+export type Verdict = {
+  level: PermissionLevel;
+  /** Segments that failed the allow match, raw and in the order they run. */
+  unallowed: string[];
+  /** True when the line cannot be split statically, so nothing can be learned. */
+  unresolvable: boolean;
+};
+
+/**
+ * Determine the permission level for a command, and which of its parts are
+ * what made it ask.
+ */
+export function judge(cmd: string): Verdict {
   const raw = splitSegments(cmd);
-  if (raw === null) return "ask";
-  if (raw.length === 0) return "ask";
+  if (raw === null) return { level: "ask", unallowed: [], unresolvable: true };
+  if (raw.length === 0) return { level: "ask", unallowed: [], unresolvable: false };
+
+  // A loop or branch body arrives as `do <command>`; the command is what
+  // follows the keyword, so that is what all three tiers are matched against.
+  const stripped = raw.map(stripControlKeyword);
 
   // deny / ask ignore `NAME=value` prefixes; allow does not, because a prefix
   // such as LD_PRELOAD or PATH can change what an otherwise allowed command does.
-  const bare = raw.map(stripEnvPrefix);
+  const bare = stripped.map(stripEnvPrefix);
 
-  if (bare.some((s) => matches(s, DENY_RE) || isDestructiveRm(s))) return "deny";
-  if (bare.some((s) => matches(s, ASK_RE))) return "ask";
-  // Every part of a chained command must be allowed on its own.
-  if (raw.every((s) => matches(s, ALLOW_RE))) return "allow";
+  // Deny and ask are settled before the local layer is consulted: a rule the
+  // user taught this session adds capability, it never takes a deny or an ask
+  // away from the generated policy.
+  if (bare.some((s) => matches(s, DENY_RE) || isDestructiveRm(s))) {
+    return { level: "deny", unallowed: [], unresolvable: false };
+  }
+  if (bare.some((s) => matches(s, ASK_RE))) {
+    return { level: "ask", unallowed: [], unresolvable: false };
+  }
+
+  // Every part of a chained command must be allowed on its own, by the
+  // generated allow list or by a rule this machine learned. `unallowed` keeps
+  // the segment as the user wrote it, keyword included, so the dialog shows the
+  // real command; learn.ts strips the keyword again before taking a word.
+  const local = localRules();
+  const unallowed: string[] = [];
+  stripped.forEach((segment, i) => {
+    if (!matches(segment, ALLOW_RE) && !matches(segment, local)) unallowed.push(raw[i]);
+  });
+  if (unallowed.length === 0) return { level: "allow", unallowed: [], unresolvable: false };
   // Default: ask for anything not explicitly allowed
-  return "ask";
+  return { level: "ask", unallowed, unresolvable: false };
+}
+
+/**
+ * Determine the permission level for a command.
+ */
+export function permissionLevel(cmd: string): PermissionLevel {
+  return judge(cmd).level;
 }

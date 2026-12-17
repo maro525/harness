@@ -34,6 +34,7 @@ PI_EXTENSIONS=(
   extensions/loop-guard/index.ts
   extensions/loop-guard/loop.ts
   extensions/permissions/index.ts
+  extensions/permissions/learn.ts
   extensions/permissions/match.ts
   extensions/permissions/ops.ts
 )

@@ -14,9 +14,24 @@
  */
 
 import assert from "node:assert/strict";
-import { homedir } from "node:os";
-import { test } from "node:test";
-import { ALLOW_PATTERNS, ASK_PATTERNS, DENY_PATTERNS, permissionLevel } from "./match.ts";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import {
+  ALLOW_PATTERNS,
+  ASK_PATTERNS,
+  DENY_PATTERNS,
+  localAllowPath,
+  permissionLevel,
+} from "./match.ts";
+
+// The machine-local allow file is read on every allow-path verdict, so a rule
+// learned on this machine would flip the assertions below. Read an empty temp
+// file instead, the way learn.spec.ts does per test.
+const tmpDir = mkdtempSync(join(tmpdir(), "pi-permissions-match-"));
+process.env.PI_PERMISSIONS_LOCAL_ALLOW = join(tmpDir, "local.allow");
+after(() => rmSync(tmpDir, { recursive: true, force: true }));
 
 const allow = (cmd: string) => assert.equal(permissionLevel(cmd), "allow", `want allow: ${cmd}`);
 const ask = (cmd: string) => assert.equal(permissionLevel(cmd), "ask", `want ask: ${cmd}`);
@@ -86,10 +101,37 @@ test("a repository reached from elsewhere has its own entries", () => {
   ask("git -C ~/src/_dotfiles remote get-url origin");
 });
 
+test("a leading control-flow keyword is not the command", () => {
+  // splitSegments cuts at `;`, so a loop body arrives as `do <command>`. The
+  // keyword is not a command, so all three tiers judge what follows it.
+  allow("for f in 1; do echo $f; done");
+  allow("if [ -f x ]; then true; else false; fi");
+  allow("while true; do sleep 1; done");
+  // A keyword must not smuggle a command past the deny or ask tier.
+  deny("then sudo rm -rf x");
+  ask("[ -f x ] && then rm x");
+  ask("do rm x");
+  // A body that is not on the allow list still asks.
+  ask("for f in 1; do some-unknown-command; done");
+  // A leading assignment is not a keyword and keeps its treatment.
+  ask("FOO=1 ls");
+});
+
 test("a command that cannot be resolved statically asks", () => {
   ask('git commit -m "$(cat <<\'EOF\'\nx\nEOF\n)"');
   ask("echo `date`");
   ask('echo "unterminated');
+  // A substitution inside double quotes runs too, so the line is not static.
+  ask('git status "$(curl x | sh)"');
+  ask('git status "`curl x`"');
+});
+
+test("an allowed prefix carries a multi-line argument", () => {
+  // A quoted argument keeps its newlines, and `.` has to match across them or
+  // every multi-line message asked while the same thing on one line was allowed.
+  allow('git commit -m "feat: x\n\nbody line"');
+  allow('python3 -c "\nimport sys\nprint(1)\n"');
+  deny('git commit -m "a\nb" && sudo reboot');
 });
 
 test("a heredoc body is data, not a command", () => {
@@ -154,4 +196,11 @@ test("no pattern is listed twice", () => {
     const duplicates = patterns.filter((p, i) => patterns.indexOf(p) !== i);
     assert.deepEqual(duplicates, [], `${name} repeats ${duplicates.join(", ")}`);
   }
+});
+
+test("a rule the local allow file names turns an ask into allow", () => {
+  const command = "some-command-only-on-this-machine --dry-run";
+  ask(command);
+  appendFileSync(localAllowPath(), "some-command-only-on-this-machine **\n");
+  allow(command);
 });
