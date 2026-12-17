@@ -119,6 +119,12 @@ pi の `ask` はシェルのプロンプトではなく **pi の UI のダイア
 `match.spec.ts` が判定と必須パターンを、`wiring.spec.ts` が拒否・実行・確認の 3 分岐を、
 `learn.spec.ts` が学習とファイルの書式を固定している。
 
+同じ `local.allow` に `**` を 1 行置くと、生成された許可リストに無いコマンドは確認なしで
+実行される（deny と ask は先に判定されるので、効いたまま）。既定の ask をマシン単位で
+外すときの書き方で、リポジトリにも他の CLI にも配られない。やめるときはその行を消す。
+`**` はすべての行に一致するので、以後「Always allow」は何も書かない（全部すでに
+覆われているため）。
+
 ```bash
 node --test \
   pi/extensions/permissions/match.spec.ts \
