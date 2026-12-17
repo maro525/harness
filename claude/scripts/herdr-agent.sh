@@ -26,7 +26,10 @@
 #   herdr-agent.sh manager [--label NAME] [--parent MANAGER] [--plan|--explain] [--root DIR] [-- ARGS...]
 #                                                       start or reuse this session's
 #                                                       manager at the source root
-#                                                       (~/src) and print its name.
+#                                                       (~/src) and print its name. It
+#                                                       gets a workspace of its own
+#                                                       (manager-<label>), never a tab in
+#                                                       the caller's workspace.
 #                                                       --parent starts it as a child
 #                                                       of that manager instead, and a
 #                                                       manager can hold several children
@@ -80,10 +83,12 @@
 #                     tab        : a new tab in the calling workspace
 #                     workspace  : a new workspace for the repo (no git changes)
 #                     worktree   : a new git worktree + its workspace + a tab
+#                     manager refuses it: a manager is always topology=workspace
 #   --workspace REF   tab: put the tab in this workspace instead of the caller's.
 #                     REF is an id (w2N) or a label (boss-harness), resolved from
 #                     `herdr workspace list`; anything but exactly one match is
-#                     exit 2. Refused by --topology workspace / worktree.
+#                     exit 2. Refused by --topology workspace / worktree, and by
+#                     manager (a manager always gets a workspace of its own).
 #   --branch BR       worktree: branch to create (default: feature/<name>). Herdr's
 #                     own default would be "worktree/<random words>", which does not
 #                     follow docs/naming.md; an explicit --branch always wins
@@ -179,6 +184,9 @@ WORK=""
 REPO=""
 TIMEOUT=${HERDR_AGENT_TIMEOUT:-20m}
 TOPOLOGY=${HERDR_AGENT_TOPOLOGY:-tab}
+# --topology given on the command line (a manager refuses it; the environment
+# default above is not a request and stays ignorable).
+TOPOLOGY_GIVEN=0
 WORKSPACE=""
 BRANCH=""
 BASE=""
@@ -209,7 +217,7 @@ while [[ $# -gt 0 ]]; do
     --work=*) WORK=${1#--work=}; shift ;;
     --repo) REPO=$2; shift 2 ;;
     --timeout) TIMEOUT=$2; shift 2 ;;
-    --topology) TOPOLOGY=$2; shift 2 ;;
+    --topology) TOPOLOGY=$2; TOPOLOGY_GIVEN=1; shift 2 ;;
     --workspace) WORKSPACE=$2; shift 2 ;;
     --branch) BRANCH=$2; shift 2 ;;
     --base) BASE=$2; shift 2 ;;
@@ -583,8 +591,10 @@ cmd_ensure() {
 #
 # A PM never names its manager. The script decides, and a manager always runs at
 # the source root (~/src) because it steers repositories rather than working in
-# one. It never gets a worktree. Two sessions in the same repository get two
-# managers at the same root, the second with a suffixed name:
+# one, and in a workspace of its own (manager-<label>, topology=workspace) because
+# a tab in the caller's workspace would drag a director into the PM's desktop and
+# vanish with it. It never gets a worktree. Two sessions in the same repository get
+# two managers at the same root, the second with a suffixed name:
 #
 #   1. this session already holds a manager -> reuse it
 #   2. the name is free                    -> manager-<repo>, at the root
@@ -593,7 +603,12 @@ cmd_ensure() {
 # <repo> is the caller's checkout, or --label when the caller knows the subject
 # better than the directory does (a repository that is not checked out here, or
 # one chat that spans several). The label changes the name and nothing else: the
-# root, the topology and the session rules above stay as they are.
+# root, the topology and the session rules above stay as they are. --workspace and
+# --topology are refused: the caller has no say in where a manager sits.
+#
+# A manager recorded before topology=workspace was still a live tab in the caller's
+# workspace. It is reused where it is (moving a running session would cost its
+# context); only managers started from now on get a workspace of their own.
 #
 # The work itself happens in the repository: see `worker` below.
 #
@@ -723,6 +738,13 @@ manager_log() {
 
 cmd_manager() {
   [[ -z "$WORK" ]] || die "--work is for worker / ensure, not a manager" 2
+  # A manager always gets a workspace of its own (manager-<label>), so neither the
+  # workspace nor the topology is the caller's to choose. Say so instead of letting
+  # the value fall through to `ensure` and die there with a message about tab.
+  [[ -z "$WORKSPACE" ]] ||
+    die "--workspace is for worker / ensure — a manager always gets a workspace of its own (manager-<label>)" 2
+  ((!TOPOLOGY_GIVEN)) ||
+    die "--topology is for worker / ensure — a manager is always topology=workspace (a workspace of its own)" 2
   [[ -n "$KIND" ]] || KIND=claude
   [[ -z "$NAME" ]] ||
     die "manager takes no name — pass --label <name> to choose what it is about, and it decides the rest (docs/naming.md)" 2
@@ -883,12 +905,12 @@ cmd_manager() {
         die "$canonical and $name are both taken — choose another --label" 1
     fi
     if ((PLAN)); then
-      printf 'PLAN name=%s topology=tab repo=%s parent=%s depth=%s session=%s\n' \
+      printf 'PLAN name=%s topology=workspace repo=%s parent=%s depth=%s session=%s\n' \
         "$name" "$MANAGER_ROOT" "$parent" "$depth" "$key"
       printf '%s\n' "$name"
       return 0
     fi
-    NAME=$name TOPOLOGY=tab REPO=$MANAGER_ROOT
+    NAME=$name TOPOLOGY=workspace REPO=$MANAGER_ROOT
     cmd_ensure
     tag_manager "$name" "$key" "$MANAGER_ROOT"
     f=$(state_file "$name")
@@ -941,11 +963,11 @@ cmd_manager() {
   # 2. the name is free: this session gets it.
   if ! manager_live "$canonical"; then
     if ((PLAN)); then
-      printf 'PLAN name=%s topology=tab repo=%s session=%s\n' "$canonical" "$MANAGER_ROOT" "$key"
+      printf 'PLAN name=%s topology=workspace repo=%s session=%s\n' "$canonical" "$MANAGER_ROOT" "$key"
       printf '%s\n' "$canonical"
       return 0
     fi
-    NAME=$canonical TOPOLOGY=tab REPO=$MANAGER_ROOT
+    NAME=$canonical TOPOLOGY=workspace REPO=$MANAGER_ROOT
     cmd_ensure
     tag_manager "$canonical" "$key" "$MANAGER_ROOT"
     set_record_field "$(state_file "$canonical")" depth 0
@@ -968,11 +990,11 @@ cmd_manager() {
     return 0
   fi
   if ((PLAN)); then
-    printf 'PLAN name=%s topology=tab repo=%s session=%s\n' "$name" "$MANAGER_ROOT" "$key"
+    printf 'PLAN name=%s topology=workspace repo=%s session=%s\n' "$name" "$MANAGER_ROOT" "$key"
     printf '%s\n' "$name"
     return 0
   fi
-  NAME=$name TOPOLOGY=tab REPO=$MANAGER_ROOT
+  NAME=$name TOPOLOGY=workspace REPO=$MANAGER_ROOT
   cmd_ensure
   tag_manager "$name" "$key" "$MANAGER_ROOT"
   set_record_field "$(state_file "$name")" depth 0
