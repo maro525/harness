@@ -64,6 +64,15 @@
 #                                                       --timeout, default $HERDR_AGENT_TIMEOUT
 #                                                       or 20m; exit 3 on timeout) — one call
 #                                                       instead of polling read in a loop
+#   herdr-agent.sh board  [list|read|post|retire|retired] [<file>|<id>]
+#                                [--from X] [--scope managers|all] [--until YYYY-MM-DD]
+#                                                       the shared board every manager reads.
+#                                                       No action lists the standing
+#                                                       instructions, read prints them in
+#                                                       full, post writes one (a file or -)
+#                                                       and copies it into every manager's
+#                                                       inbox as kind: board, retire moves
+#                                                       one out of force (retired keeps them)
 #   herdr-agent.sh watch  <child> --boss B [--watch-timeout T]
 #                                                       internal: started detached by delegate
 #
@@ -71,6 +80,12 @@
 # the notification (a one-line `herdr agent prompt` to the boss, else
 # `herdr notification show`) is only a hint. report and inbox work without a
 # Herdr server (only the notification is lost).
+#
+# The board (${XDG_DATA_HOME:-~/.local/share}/harness/board/) is for instructions
+# that outlive one report — a human's "from now on, use codex". An entry stays in
+# force until `board retire`; its inbox copy is only the delivery, so acking that
+# copy does not end the instruction. board works without a Herdr server as well
+# (only the notification is lost).
 #
 # Options:
 #   --kind KIND       agent kind recognized by herdr (claude | pi | agy | codex | ...)
@@ -120,8 +135,13 @@
 #                     depth and boss (so it reports to its parent and cleanup can
 #                     follow it), and may hold children of its own up to
 #                     $HARNESS_MANAGER_MAX_DEPTH levels (default 3)
-#   --from CHILD      report: who is reporting (default: this pane's agent name / pane id)
+#   --from CHILD      report / board post: who is reporting (default: this pane's
+#                     agent name / pane id)
 #   --kind K          report: report (default) | question
+#   --scope S         board post: managers (default) = every recorded manager; all =
+#                     those plus every boss that already has an inbox
+#   --until DATE      board post: out of force after YYYY-MM-DD (default: no expiry;
+#                     retire it by hand when the condition ends)
 #   --no-watch        delegate: do not start the watcher
 #   --no-wait         ask: hand the request over and return (fan-out; poll yourself)
 #   --preset NAME     writing | video — start the session on gemini for prose and
@@ -140,13 +160,16 @@
 #   -h, --help
 #
 # stdout: ask prints the answer (the --answer-file content, else the pane tail);
-#         report prints the inbox file; inbox prints the list / the reports
+#         report prints the inbox file; inbox prints the list / the reports;
+#         board lists the standing entries, read prints the entry files, post prints
+#         BOARD=<path>, retire prints RETIRED=<path>
 # stderr: AGENT= / PANE= / KIND= / MODEL= / WORK= / REPO= / STATE=
 #         (WORK= only when --work is set)
 #         manager: MANAGER= / PM= (top-level only) / PARENT= / DEPTH= / TOPOLOGY= /
 #                  REPO= / SESSION= / STATE=
 #         delegate: AGENT= / BOSS= / REQUEST= / WATCH=<pid|none> / STATE=
 #         report:   INBOX= / NOTIFY=<prompt|notification|none>
+#         board post: INBOX[<boss>]= / NOTIFY[<boss>]= per delivery
 # exit:   0 = ok, 1 = failed, 2 = usage error
 
 set -uo pipefail
@@ -195,6 +218,8 @@ LINES=200
 NATIVE_ARGS=()
 BOSS=""
 FROM=""
+SCOPE=""
+UNTIL=""
 TARGET=""
 WATCH=1
 NO_WAIT=0
@@ -225,6 +250,8 @@ while [[ $# -gt 0 ]]; do
     --lines) LINES=$2; shift 2 ;;
     --boss) BOSS=$2; shift 2 ;;
     --from) FROM=$2; shift 2 ;;
+    --scope) SCOPE=$2; shift 2 ;;
+    --until) UNTIL=$2; shift 2 ;;
     --no-watch) WATCH=0; shift ;;
     --preset) PRESET=$2; shift 2 ;;
     --no-wait) NO_WAIT=1; shift ;;
@@ -371,7 +398,7 @@ check_work() {
 # report / inbox only touch files: they must keep working when the server is
 # down (the notification is checked on its own and degrades to a warning).
 case "$CMD" in
-  report|inbox) ;;
+  report|inbox|board) ;;
   *)
     herdr_reachable ||
       die "no herdr CLI in PATH, or no Herdr server answered — start herdr first" 1
@@ -1531,6 +1558,7 @@ notify_boss() {
   case "$kind" in
     report) label="report" ;;
     question) label="question" ;;
+    board) label="board" ;;
     blocked) label="child blocked" ;;
     stalled) label="child stopped without a report" ;;
     gone) label="child gone" ;;
@@ -1600,7 +1628,7 @@ manager_protocol_section() {
 You are the manager (technical director) \`$child\` under \`$boss\`. You do not implement anything yourself. You read code, decide, and write the request that hands work to a child.
 
 - You prepare the children yourself, requests included (do not ask the parent to write them):
-  - Real work: \`$self worker <kind>-<purpose> --kind claude --repo ~/src/<repo>\`, then \`$self delegate <child> <request file> --boss $child\`
+  - Real work: \`$self worker <kind>-<purpose> --kind <cli> --repo ~/src/<repo>\`, then \`$self delegate <child> <request file> --boss $child\`. \`<cli>\` is claude unless the board says that CLI is out — read \`$self board\` first and use the CLI it names.
   - A child manager: start it with \`$self manager --parent $child --label <purpose>\`, then hand it work with the same \`delegate\`. The depth limit is \`HARNESS_MANAGER_MAX_DEPTH\` (default 3 levels).
 - One delegation per child. Never hand a child two requests at once (send the next after its report). Never let two children touch the same file.
 - A child's report lands in your inbox: \`$self inbox $child\` (list) → \`read\` → \`ack\`. Check it at each milestone (the notification is only a hint; a missed one leaves the report in the inbox).
@@ -1609,6 +1637,16 @@ You are the manager (technical director) \`$child\` under \`$boss\`. You do not 
 - The repository is read-only for you (\`git log\` / \`status\` / \`diff\`). Editing, tests and commits are the child's work.
 - Do not change files outside the scope you were given. Do not answer a child's approval dialog without the human's confirmation.
 EOF
+  local board
+  if board=$(board_active_text); then
+    cat <<EOF
+
+## Standing instructions from the board (appended by herdr-agent.sh delegate)
+
+A human put these on the shared board. They stay in force until retired: follow them, and pass the lines that concern the child into the requests you write. Read them again with \`$self board\`.
+$board
+EOF
+  fi
 }
 
 # What a child of a given work kind produces. The prompt says what to do; this
@@ -1969,6 +2007,278 @@ cmd_inbox() {
   esac
 }
 
+# --- Board: instructions that outlive one report -----------------------------
+#
+# The inbox is per boss and holds something to read once. The board is shared and
+# holds standing instructions — a human's "from now on, use codex" — which every
+# manager follows until they are retired. The entry file is the record; a post is
+# also copied into each manager's inbox (kind: board), so a session that is already
+# running gets it through the same notification the inbox uses. Acking that copy
+# only clears the delivery: the instruction stays in force until `board retire`.
+BOARD_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/harness/board"
+BOARD_SCOPES="managers all"
+BOARD_LOCK_WAIT=50 # tenths of a second; a post takes milliseconds
+
+ensure_board() {
+  (umask 077 && mkdir -p "$BOARD_ROOT/retired") || die "cannot create $BOARD_ROOT" 1
+  printf '%s' "$BOARD_ROOT"
+}
+
+# Entry files, oldest first (names start with the id, so this is id order).
+board_files() {
+  local f
+  for f in "$BOARD_ROOT"/[0-9]*-*.md; do
+    [[ -f "$f" ]] && printf '%s\n' "$f"
+  done
+}
+
+# An entry with `until: YYYY-MM-DD` already behind us is no longer in force.
+board_expired() {
+  local until
+  until=$(header_field "$1" until)
+  [[ -n "$until" && "$until" < "$(date +%Y-%m-%d)" ]]
+}
+
+board_active_files() {
+  local f
+  while IFS= read -r f; do
+    board_expired "$f" || printf '%s\n' "$f"
+  done < <(board_files)
+}
+
+# Everything after the header block.
+board_body() { sed '1,/^$/d' "$1"; }
+
+# The first line with something on it, cut to one display line.
+board_first_line() {
+  local line
+  line=$(one_line "$(board_body "$1" | sed -n '/[^[:space:]]/{p;q;}')")
+  (( ${#line} > 96 )) && line="${line:0:95}…"
+  printf '%s' "$line"
+}
+
+board_line() {
+  printf '#%-3s %s  %-14s %s\n' "$(header_field "$1" id)" \
+    "$(header_field "$1" at | cut -c1-16)" "$(header_field "$1" from)" "$(board_first_line "$1")"
+}
+
+# One post at a time: the id comes from the entries, so two posters must not read
+# the same one. A lock a minute old is a post that died, not one that is running.
+board_lock() {
+  local lock="$BOARD_ROOT/.lock" i=0
+  mkdir -p "$BOARD_ROOT" 2>/dev/null || true
+  while ! mkdir "$lock" 2>/dev/null; do
+    if [[ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]]; then
+      rmdir "$lock" 2>/dev/null || true
+      continue
+    fi
+    i=$((i + 1))
+    ((i <= BOARD_LOCK_WAIT)) || die "the board is locked ($lock) — is another post running?" 1
+    sleep 0.1
+  done
+}
+board_unlock() { rmdir "$BOARD_ROOT/.lock" 2>/dev/null || true; }
+
+board_next_id() {
+  local f id n=0
+  while IFS= read -r f; do
+    id=$(header_field "$f" id)
+    [[ "$id" =~ ^[0-9]+$ ]] || continue
+    if ((10#$id > n)); then n=$((10#$id)); fi
+  done < <(board_files)
+  printf '%04d' $((n + 1))
+}
+
+# <id> -> its file, active or retired.
+board_find() {
+  local id=$1 want f
+  [[ "$id" =~ ^[0-9]+$ ]] || return 1
+  want=$(printf '%04d' "$((10#$id))")
+  for f in "$BOARD_ROOT/$want-"*.md "$BOARD_ROOT/retired/$want-"*.md; do
+    if [[ -f "$f" ]]; then
+      printf '%s' "$f"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Who reads the board. managers: every recorded manager. all: those plus every
+# boss that already has an inbox (the PMs the managers report to).
+board_targets() {
+  local scope=$1 f name d
+  for f in "$STATE_DIR"/*.json; do
+    [[ -f "$f" ]] || continue
+    [[ -n "$(state_field "$f" manager_repo)" ]] || continue
+    name=$(state_field "$f" agent)
+    [[ -n "$name" ]] && printf '%s\n' "$name"
+  done
+  [[ "$scope" == "all" ]] || return 0
+  for d in "$INBOX_ROOT"/*/; do
+    [[ -d "$d" ]] || continue
+    name=$(basename "$d")
+    [[ "$name" == .* ]] && continue
+    printf '%s\n' "$name"
+  done
+}
+
+board_input() {
+  if [[ -z "$REQUEST" ]]; then
+    [[ -t 0 ]] && die "board post needs a file or - (stdin)" 2
+    cat
+  elif [[ "$REQUEST" == "-" ]]; then
+    cat
+  elif [[ -f "$REQUEST" ]]; then
+    cat "$REQUEST"
+  else
+    die "board entry file not found: $REQUEST" 2
+  fi
+}
+
+board_summary() {
+  local f n=0 expired=0
+  while IFS= read -r f; do
+    if board_expired "$f"; then
+      expired=$((expired + 1))
+      continue
+    fi
+    board_line "$f"
+    n=$((n + 1))
+  done < <(board_files)
+  if ((n == 0)); then
+    printf 'none'
+    if ((expired > 0)); then printf ' (%d expired)' "$expired"; fi
+    printf '\n'
+  elif ((expired > 0)); then
+    printf '(%d expired, still on disk)\n' "$expired"
+  fi
+}
+
+board_read() {
+  local id=${REQUEST:-} f n=0
+  if [[ -n "$id" ]]; then
+    f=$(board_find "$id") || die "no board entry #$id" 2
+    printf '%s\n' "$f"
+    cat "$f"
+    return 0
+  fi
+  while IFS= read -r f; do
+    printf '=== %s\n' "$f"
+    cat "$f"
+    printf '\n'
+    n=$((n + 1))
+  done < <(board_active_files)
+  ((n > 0)) || printf 'none\n'
+}
+
+board_history() {
+  local f n=0
+  for f in "$BOARD_ROOT"/retired/*.md; do
+    [[ -f "$f" ]] || continue
+    board_line "$f"
+    n=$((n + 1))
+  done
+  ((n > 0)) || printf 'none\n'
+}
+
+board_post() {
+  local body from scope until self id stamp path tmp targets boss inbox inbox_body
+  body=$(board_input) || return 1
+  [[ -n "${body//[[:space:]]/}" ]] || die "the board entry is empty" 2
+  scope=${SCOPE:-managers}
+  until=${UNTIL:-}
+  [[ " $BOARD_SCOPES " == *" $scope "* ]] || die "--scope must be one of: $BOARD_SCOPES" 2
+  [[ -z "$until" || "$until" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
+    die "--until needs YYYY-MM-DD (got: $until)" 2
+  self=$(script_path)
+  from=$(resolve_from 2>/dev/null || true)
+  [[ -n "$from" ]] || from="human"
+
+  ensure_board >/dev/null
+  board_lock
+  id=$(board_next_id)
+  stamp=$(date +%Y%m%d-%H%M%S)
+  path="$BOARD_ROOT/$id-$stamp.md"
+  tmp=$(mktemp "$BOARD_ROOT/.tmp.XXXXXX") || {
+    board_unlock
+    die "cannot write to $BOARD_ROOT" 1
+  }
+  {
+    printf 'id: %s\nfrom: %s\nat: %s\nscope: %s\n' \
+      "$id" "$(one_line "$from")" "$(date -Iseconds)" "$scope"
+    if [[ -n "$until" ]]; then printf 'until: %s\n' "$until"; fi
+    printf '\n%s\n' "$body"
+  } >"$tmp"
+  # ln refuses an existing name; the id is unique here, so one attempt is enough.
+  if ! { ln -- "$tmp" "$path" 2>/dev/null || mv -n -- "$tmp" "$path"; }; then
+    rm -f -- "$tmp"
+    board_unlock
+    die "cannot write the board entry" 1
+  fi
+  rm -f -- "$tmp"
+  board_unlock
+  printf 'BOARD=%s\n' "$path"
+
+  inbox_body=$(printf 'Standing instruction on the board (kind: board). It stays in force until retired.\n\n%s\n\n--\nboard #%s · %s\nretire it: %s board retire %s\n' \
+    "$body" "$id" "$path" "$self" "$id")
+  targets=$(board_targets "$scope" | sort -u)
+  for boss in $targets; do
+    if ! inbox=$(printf '%s\n' "$inbox_body" | write_inbox "$boss" board board); then
+      echo "herdr-agent: warning: could not copy the board entry to the inbox of $boss" >&2
+      continue
+    fi
+    echo "INBOX[$boss]=$inbox" >&2
+    # Prompt the ones that are running; a boss with no pane only gets the file.
+    if herdr_reachable && herdr agent get "$boss" >/dev/null 2>&1; then
+      notify_boss "$boss" "#$id" board "$inbox"
+    else
+      echo "NOTIFY[$boss]=none" >&2
+    fi
+  done
+}
+
+board_retire() {
+  local id_list=${REQUEST:-} id f dest
+  [[ -n "$id_list" ]] || die "board retire needs an id (board retire 3)" 2
+  ensure_board >/dev/null
+  for id in ${id_list//,/ }; do
+    f=$(board_find "$id") || die "no board entry #$id" 2
+    case "$f" in
+      "$BOARD_ROOT"/retired/*)
+        printf 'ALREADY_RETIRED=%s\n' "$f"
+        continue
+        ;;
+    esac
+    dest="$BOARD_ROOT/retired/$(basename "$f")"
+    mv -n -- "$f" "$dest" || die "could not retire $f" 1
+    printf 'RETIRED=%s\n' "$dest"
+  done
+}
+
+cmd_board() {
+  local action=${NAME:-active}
+  case "$action" in
+    active|list) board_summary ;;
+    read) board_read ;;
+    post) board_post ;;
+    retire) board_retire ;;
+    retired|history) board_history ;;
+    *) die "unknown board action: $action (active | read | post | retire | retired)" 2 ;;
+  esac
+}
+
+# The active entries as one block, for the request a child manager is given.
+# Fails when the board is empty so a caller can skip the section.
+board_active_text() {
+  local f n=0
+  while IFS= read -r f; do
+    printf '\n#%s (%s, %s)\n%s\n' "$(header_field "$f" id)" "$(header_field "$f" from)" \
+      "$(header_field "$f" at)" "$(board_body "$f")"
+    n=$((n + 1))
+  done < <(board_active_files)
+  ((n > 0)) || return 1
+}
+
 # Has <child> reported to <boss> since the delegation marker?
 child_reported() {
   local dir since f
@@ -2172,6 +2482,7 @@ case "$CMD" in
   delegate) cmd_delegate ;;
   report) cmd_report ;;
   inbox) cmd_inbox ;;
+  board) cmd_board ;;
   watch) cmd_watch ;;
   *) usage >&2; exit 2 ;;
 esac

@@ -8,7 +8,8 @@
   4. タスクファイル  ~/.local/share/harness/tasks/<repo>/task-*.md の `## Meta` の status
   5. worktree      ~/.herdr/worktrees/<repo>/<branch>（記録のある・無い）
   6. inbox         ~/.cache/harness/inbox/<boss>/*.md の未読数（既読化しない）
-  7. checks        checks/{crossrefs,phases,worktrees}.sh の結果
+  7. board         ~/.local/share/harness/board/*.md の効いている共通指示（retire 済み・期限切れは除く）
+  8. checks        checks/{crossrefs,phases,worktrees}.sh の結果
 
 使い方:
   harness-status.py                 全 repo の件数と要対応項目
@@ -337,7 +338,30 @@ def section_inbox(full: bool) -> None:
     listed([f"{n:>3} 件  {b}" for b, n in rows if n or full], full)
 
 
-# --- 7. checks ---------------------------------------------------------------
+# --- 7. board ---------------------------------------------------------------
+
+
+def section_board(full: bool) -> None:
+    today = datetime.now(JST).strftime("%Y-%m-%d")
+    rows: list[tuple[str, str, str]] = []
+    expired = 0
+    for path in sorted(p for p in (DATA / "board").glob("[0-9]*.md") if p.is_file()):
+        head_text, _, body = path.read_text(encoding="utf-8", errors="replace").partition("\n\n")
+        fields = dict(line.split(": ", 1) for line in head_text.splitlines() if ": " in line)
+        until = fields.get("until", "")
+        if until and until < today:
+            expired += 1
+            continue
+        first = next((line.strip() for line in body.splitlines() if line.strip()), "")
+        rows.append((fields.get("id", path.name[:4]), fields.get("from", "-"), first))
+    note = f"{len(rows)} 件が効いている"
+    if expired:
+        note += f"（期限切れ {expired} 件）"
+    head("board", note)
+    listed([f"#{i}  {f:<14} {text[:100]}" for i, f, text in rows], full)
+
+
+# --- 8. checks ---------------------------------------------------------------
 
 
 def checks_dir() -> Path | None:
@@ -406,6 +430,7 @@ def main(argv: list[str]) -> int:
         lambda: section_tasks(args.repo, args.all),
         lambda: section_worktrees(args.repo, args.all),
         lambda: section_inbox(args.all),
+        lambda: section_board(args.all),
     ]
     if not args.no_checks:
         sections.append(lambda: section_checks(args.all))

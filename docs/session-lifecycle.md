@@ -112,6 +112,8 @@ Herdr の構造は workspace → tab → pane。セッションをどこに作�
 
 manager は子の完了を待たない。子 → manager の報告は **inbox ファイル（正本）+ 通知（ヒント）** の 2 段で届く。
 
+**共通指示は inbox ではなく掲示板（`docs/board.md`）。** 報告は 1 回読んで終わるが、掲示板の行は `retire` されるまで効き続ける。post は各 manager の inbox にも `kind: board` で配達されるが、それは控えであって正本ではない（`ack` / `clear` しても指示は効いている）。
+
 ```
 ~/.cache/harness/inbox/<boss>/          # mode 700。<boss> は [A-Za-z0-9._-] 以外を _ に（w23:p1 → w23_p1）
 ├── child-a-20261109-141106.md           # report（子が書く。不変・上書きしない）

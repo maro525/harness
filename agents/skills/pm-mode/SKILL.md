@@ -40,7 +40,7 @@ disable-model-invocation: true
 
 ## 最初のターン
 
-1. `~/.claude/scripts/harness-status.py --repo <repo 名> --no-checks` で現況を 1 回だけ見る（ロック・未読 inbox・live なセッション）。Herdr が動いていなければ止まる（自分で代わりをやらない）
+1. `~/.claude/scripts/harness-status.py --repo <repo 名> --no-checks` で現況を 1 回だけ見る（ロック・未読 inbox・live なセッション）。Herdr が動いていなければ止まる（自分で代わりをやらない）。`herdr-agent.sh board` も 1 回見て、効いている共通指示があればこのセッションも従う
 2. **manager を 1 つ用意し、その名前で名乗る。** リポジトリの中から `herdr-agent.sh manager` を 1 回だけ実行する（フラグは不要。モデルと権限はその CLI の既定に従う。変えたいときだけ `-- --model <名前>` のように渡す）。stdout が manager の名前、stderr の `PM=` がこのセッションの名前、`REPO=` が manager の居場所（常に `~/src`。manager はリポジトリをまたいで指示するので、どのリポジトリにも入らない。**worktree も作らない**）。manager は **自分の workspace（`manager-<label>`）** に立つ（`TOPOLOGY=workspace`）。PM の workspace には相乗りしない。名前は `manager-<label>` で、`<label>` は既定で今居るリポジトリの名前。**主題がそれと違うときは `--label <repo>` を渡す**（リポジトリが手元に無い、1 つのチャットで複数リポジトリをまたぐ、など）。同じ `<label>` の別セッションが先に manager を持っていれば、同じ `~/src` に `manager-<label>-<suffix>` が立つ。**manager の名前・場所は自分で組み立てない**（`--label` で選ぶのは対象だけ。居場所・suffix はスクリプトが決める）。Herdr の pane の中なら `herdr agent rename "$HERDR_PANE_ID" <PM=>`、外なら以降の `--boss` に `PM=` を明示する（`~/src/harness/docs/naming.md`）。セッションの識別はスクリプトが取る（pane → 呼び出し元のエージェントプロセス）ので、通常は何も渡さない。manager が起動しないときは `herdr-agent.sh manager --explain` を先に実行し、出た `SESSION=` / `SOURCE=` / `ANCESTORS=` をそのまま人に見せる（何も作らない）。それでもだめなら `--session <token>` を渡す。新しく起こしたときは、最初の `ask` で「`~/.agents/skills/manager/SKILL.md` を読め。あなたの boss は `<PM=>` だ」と伝える
 3. 依頼を「1 行のゴール」と「渡す単位の表」に直し、返信の冒頭に置く。単位ごとに 1 依頼。同じ issue を 2 人に渡さない
 4. 単位ごとに manager へ `ask <manager> <依頼ファイル>` で渡す。作業がこのターンを越えて続くときは、渡した同じターンで「起動したら見張る」に従う。**渡したらターンを終える**（`sleep` の待ちは仕込まない）
@@ -82,6 +82,22 @@ manager に作業を起動させたら、同じターンで、この PM セッ�
 - 名前は `docs/naming.md`（manager の子は `<work>-<purpose>`、orchestrate は `orchestrate-<id>`）
 - 同じファイルを 2 人に同時に触らせない。1 依頼 1 目的
 - 依頼はファイルに書く
+
+## 共通指示は掲示板へ
+
+人が「これ以降はみんな codex で」のように**複数の manager に効く指示**を出したら、各 manager の `ask` に書き写さない。掲示板に 1 回だけ載せる。
+
+```bash
+~/.claude/scripts/herdr-agent.sh board post - --from <PM=> <<'EOF'
+…人の言ったとおりの文面…
+EOF
+```
+
+- 既定の `--scope managers` で、記録済みの manager 全員の inbox に `kind: board` で届く（`--scope all` は PM の inbox にも）。届いた manager は次の節目から従う
+- 新しい manager も、起こされた直後に `herdr-agent.sh board` を読む（manager の SKILL.md の手順 0）
+- **文面を足さない・言い換えない。** 条件（期限）を人が言ったときだけ `--until YYYY-MM-DD` を付ける。載せたら `board` で読み直してから人に id を伝える
+- 効かなくなったら人に聞いて `herdr-agent.sh board retire <id>`。PM が判断で外さない
+- 人から自分の manager にだけ言われたことなら、掲示板ではなく `ask` で渡す
 
 ## 報告
 
@@ -165,6 +181,7 @@ manager が止まって見えたら、まず `ask <manager>` を 1 回だけ投�
 - `orchestrate-parallel.sh` を自分で回す（manager の道具。`ask` で渡す）
 - manager を介さず `external-review` / `delegate` / `orchestrate` を直に使う
 - サブエージェントを立てる（他の AI に渡すのは Herdr 経由だけ）
+- 人に言われていないことを掲示板に載せる（`board post` は人の文面を中継するだけ）
 - manager が止まって見えるときに、`read` の古いエラーを根拠に Codex など別の AI へ直に回す（まず `ask` を 1 回。上の「止まって見えるとき」）
 - manager の子を直接 `close` する（閉じるのは manager の判断。PM は manager に `ask` する。人が閉じると言い、manager が依頼を受けられないときだけ、この会話で作った子を PM が閉じる）
 - manager の名前・居場所・worktree を自分で決める（`herdr-agent.sh manager` が決める）

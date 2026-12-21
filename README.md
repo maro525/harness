@@ -21,13 +21,14 @@ harness/
 │       ├── herdr-cleanup.sh   # 記録済みセッション・期限切れロックを突き合わせて整理し、未読 inbox も表示（既定はレポートのみ）
 │       ├── harness-daily.py   # その日のセッション・コマンド・失敗・役割逸脱・トークンとコスト・残骸を突き合わせて出す
 │       ├── harness-status.py  # Herdr・セッション記録・ロック・タスク・worktree・inbox・checks を読み取り専用で一望する
-│       ├── herdr-agent.sh  # Herdr の tab / workspace / worktree で任意のエージェント (pi / codex 等) を起動して依頼する。manager（~/src の自分の workspace で名前を決める）/ worker（リポジトリか worktree）/ delegate / report / inbox。watcher の寿命が切れたら、まだ動いている子は止める
+│       ├── herdr-agent.sh  # Herdr の tab / workspace / worktree で任意のエージェント (pi / codex 等) を起動して依頼する。manager（~/src の自分の workspace で名前を決める）/ worker（リポジトリか worktree）/ delegate / report / inbox / board。watcher の寿命が切れたら、まだ動いている子は止める
 │       ├── task-file.sh    # TASK_FILE の置き場所を解決（dir / new / find / resolve。リポジトリ外）
 │       ├── firecrawl.sh    # URL を間隔をあけて取る（無料枠 15 req/min、429 は retry-after だけ待つ、6h キャッシュ）
 │       └── phase-run.sh    # フェーズを任意の CLI / モデルで実行するディスパッチャ
 ├── docs/
 │   ├── phase-contract.md   # 4 フェーズが満たす契約（引数・書き込み・RESULT/QUESTIONS・status）
 │   ├── naming.md           # セッション / ブランチ / workspace の命名規則
+│   ├── board.md            # 掲示板——manager 全員に効く共通指示の置き場所（報告の inbox とは別）
 │   └── session-lifecycle.md  # エージェント・セッションをいつ開いて、いつ閉じるか（TTL なしの明示ルール）
 ├── opencode/                # OpenCode 版 (~/.config/opencode)
 │   ├── README.md            # OpenCode 版と Claude 版の違い
@@ -132,6 +133,7 @@ M=$(~/.claude/scripts/herdr-agent.sh manager)   # 常に ~/src、workspace は m
 - 子には依頼文の protocol 節で「他のエージェントを起動しない」「質問は報告で返して止まる」を課す。子 manager には manager 用の節が付き、自分の子（worker / 子 manager）は起こせる
 - `ack` は直前の `read` で表示したものだけを既読にする（後から届いた報告を取りこぼさない）。`HERDR_BOSS` があれば `inbox read child-a` のように boss 名を省ける
 - inbox / watcher のライフサイクルと掃除は `docs/session-lifecycle.md`
+- manager 全員に効く共通指示は inbox ではなく掲示板（`herdr-agent.sh board`）。正本は `~/.local/share/harness/board/`、inbox の `kind: board` は配達の控えで、`ack` しても指示は効き続ける（`docs/board.md`）
 
 ### PM 専任（pm-mode）
 
