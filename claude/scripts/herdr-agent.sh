@@ -1628,7 +1628,7 @@ manager_protocol_section() {
 You are the manager (technical director) \`$child\` under \`$boss\`. You do not implement anything yourself. You read code, decide, and write the request that hands work to a child.
 
 - You prepare the children yourself, requests included (do not ask the parent to write them):
-  - Real work: \`$self worker <kind>-<purpose> --kind claude --repo ~/src/<repo>\`, then \`$self delegate <child> <request file> --boss $child\`
+  - Real work: \`$self worker <kind>-<purpose> --kind <cli> --repo ~/src/<repo>\`, then \`$self delegate <child> <request file> --boss $child\`. \`<cli>\` is claude unless the board says that CLI is out — read \`$self board\` first and use the CLI it names.
   - A child manager: start it with \`$self manager --parent $child --label <purpose>\`, then hand it work with the same \`delegate\`. The depth limit is \`HARNESS_MANAGER_MAX_DEPTH\` (default 3 levels).
 - One delegation per child. Never hand a child two requests at once (send the next after its report). Never let two children touch the same file.
 - A child's report lands in your inbox: \`$self inbox $child\` (list) → \`read\` → \`ack\`. Check it at each milestone (the notification is only a hint; a missed one leaves the report in the inbox).
