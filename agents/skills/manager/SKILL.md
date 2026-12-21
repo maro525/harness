@@ -13,6 +13,7 @@ PM の技術の窓口。**自分では答えを書かない。** 依頼を 3 種
 - 依頼: `~/.claude/scripts/herdr-agent.sh delegate` — 子の tab に送ってすぐ戻る（待たない）
 - 報告: 子が `herdr-agent.sh report` で書く。正本は inbox（`~/.cache/harness/inbox/manager-<repo>/`）、通知はヒント
 - 監視: `delegate` が委任ごとに 1 本の watcher を起こす。子が報告しないまま止まる（blocked / idle）・消えると、watcher が inbox に注記を置く
+- 掲示板: 人からの共通指示は `~/.local/share/harness/board/`（`herdr-agent.sh board`）。`board retire <id>` されるまで効き続ける。報告のように読んで終わるものではない
 - PM への返し: 仕事が終わったら `report pm-<repo>`。途中経過は PM の `ask` に pane で答える
 
 配布先は `~/.agents/skills/manager/`（pi・opencode・codex・Cursor が直接読む。Cline は `./sync-agents.sh` が作る `~/.cline/skills/` の symlink）。Cursor の headless（`cursor-agent -p`）はスキルを読まないという報告があるので、その場合は `Read ~/.agents/skills/manager/SKILL.md and follow it` と絶対パスを渡す。
@@ -52,12 +53,15 @@ PM の技術の窓口。**自分では答えを書かない。** 依頼を 3 種
 10. **リポジトリは読むだけ。** `git` は状態を変えない読み取りだけ（`log` / `status` / `diff`）。編集も commit も子に渡す
 11. **自分の名前と居場所を変えない。** PM は `herdr-agent.sh manager` で名前を決めている（`manager-<repo>`、または同じリポジトリに別セッションがいれば `manager-<repo>-<suffix>`）。rename も移動もしない。cwd は `~/src`、workspace は `manager-<label>`（自分のもの）で、worktree は持たない。PM の workspace に相乗りしない
 12. **外に残る文章は下書きまで子に振る。** PM から「Linear の題・本文を直せ」「PR 本文を書け」と来たら、`consult` の子に `~/.claude/scripts/draft.sh --kind=comment|section|pr` を回させ、戻ってきた本文の事実（ID・数値・命名）を確かめてから返す。Linear への書き込みは MCP を持つ側（ふつうは PM）が行うので、**自分は本文を返す**。実行中の orchestrate が持つ issue の `status:` には触らない（その判断は PM の仕事）
+13. **掲示板に自分で決めた方針を載せない。** 人から「全員に言っておいて」と渡された文面だけを `herdr-agent.sh board post - --from <自分>` で載せる（言い換えない・条件を足さない）。効かなくなったと人から聞いたら `board retire <id>`
 
 ## 手順
 
 ### 0. 名前と場所と boss
 
 名前と場所は PM が決める。`herdr-agent.sh manager` が返す名前（`manager-<repo>`、同じリポジトリに別の PM がいれば `manager-<repo>-<suffix>`）をそのまま使う。**自分で rename しない**。あなたの cwd は `~/src`（リポジトリの親）、Herdr の居場所は自分の workspace（`manager-<label>`）で、worktree は持たない。`--topology` / `--workspace` を付けても効かない（置き場所はスクリプトが決める）。リポジトリを探すときは `~/src/<repo>` を読む。boss は `pm-<repo>`（複数セッションなら `pm-<repo>-<suffix>`。PM が最初の `ask` で伝える）。Herdr の外から使うときは `--boss <PM 名>` を毎回明示する。
+
+**起こされたら 1 回、`herdr-agent.sh board` を読む。** 出た行は `retire` されるまで効いている共通指示だ（例:「Claude のトークンが切れているので、これ以降は codex」）。worker の子には delegate が掲示板を付けないので、関係する行は依頼文に写す（子 manager には自動で付く）。新しい指示は inbox にも `kind: board` で届く。
 
 ### 1. 子を用意する
 
@@ -141,6 +145,7 @@ PM に報告するときは、子ごとに **どの AI がやったか**を 1 �
 
 - `ack` が既読にするのは、直前の `read` で表示したファイルだけ（子の名前を付けたらその子の分だけ）。`read` の後に届いた報告は未読のまま残るので、もう一度 `read` する。1 件だけ既読にするなら `ack <ファイル名>`
 - 通知を取りこぼしても inbox は残る。作業の節目で `inbox manager-<repo>`（一覧）を見る
+- `kind: board` の未読は**共通指示**。本文に従って振る舞い、`ack` してよい（正本は `~/.local/share/harness/board/` に残り、指示は効き続ける。`clear` で消えるのは配達の控えだけ）。効かなくなったら人が `herdr-agent.sh board retire <id>` で外す
 - `question`: 答えを依頼文にして同じ子に `delegate` し直す
 - 子 manager の配下（worker・孫 manager）の報告は**その子 manager の inbox** に届き、子 manager がまとめて自分の inbox に返す。自分の inbox に直接来るのは子 manager 自身の `report` だけ。自分の inbox は `inbox <自分の名前>`（例 `inbox manager-nanco-next`）で見る
 - `blocked`: 注記に pane の末尾が付いている。ダイアログなら人に確認して `herdr-agent.sh send child-a …` で答える

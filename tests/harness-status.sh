@@ -24,6 +24,10 @@ printf 'key=repo-a-old\nrunner=pi\ncwd=/x/elsewhere\nttl=45m\nupdated_epoch=%s\n
 printf '## Meta\n- status: implementing\n' > "$D/tasks/repo-a/task-X-1.md"
 printf '## Meta\n- status: done\n' > "$D/tasks/repo-b/task-X-2.md"
 : > "$C/inbox/boss-a/r1.md"; : > "$C/inbox/boss-a/r2.md"; : > "$C/inbox/boss-a/done/old.md"
+mkdir -p "$D/board/retired"
+printf 'id: 0001\nfrom: human\nat: 2026-12-21T14:05:00+09:00\nscope: managers\n\nUse codex for new work.\n' > "$D/board/0001-20261221-140500.md"
+printf 'id: 0002\nfrom: human\nat: 2026-12-01T14:05:00+09:00\nscope: managers\nuntil: 2020-01-01\n\nOld.\n' > "$D/board/0002-20261201-140500.md"
+printf 'id: 0003\nfrom: human\nat: 2026-12-01T14:05:00+09:00\nscope: managers\n\nRetired.\n' > "$D/board/retired/0003-20261201-140600.md"
 printf '#!/bin/bash\nexit 0\n' > "$TMP/checks/crossrefs.sh"
 printf '#!/bin/bash\necho "NG: broken"; exit 1\n' > "$TMP/checks/phases.sh"
 printf '#!/bin/bash\necho "skip: nothing"; exit 0\n' > "$TMP/checks/worktrees.sh"
@@ -40,6 +44,14 @@ expect "locks: guard not counted, expired detected" 'ロック +2 件（expired 
 expect "tasks: counts all, lists active only" 'タスクファイル +2 件 / 実行中 1 件'
 expect "worktree in use by a record" 'worktree +1 件（in-use 1）'
 expect "inbox counts unread, ignores done/" '未読 2 件'
+expect "board lists what is in force" '■ board +1 件が効いている'
+expect "board shows the first line" 'Use codex for new work'
+expect "board counts what expired" '期限切れ 1 件'
+if grep -Eq 'Retired|Old\.' <<<"$out"; then
+  echo "FAIL board ignores retired and expired entries"; fails=$((fails + 1))
+else
+  echo "ok   board ignores retired and expired entries"
+fi
 expect "checks distinguish ok / fail / skip" 'checks +(skip 1|成功 1|失敗 1)(, (skip 1|成功 1|失敗 1)){2}'
 expect "check failure shows NG line" '失敗 +phases +NG: broken'
 
