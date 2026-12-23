@@ -1661,6 +1661,11 @@ work_section() {
 ## What you produce (work=orchestrate)
 
 The deliverable is the change itself, run through the four phases and ending in a pull or merge request. Use `~/.claude/scripts/phase-run.sh` for the phases and the TASK_FILE that came with the request. Do not stop at a plan or a patch file. Report the PR or MR URL, the branch, and any phase that did not pass.
+
+You coordinate the phases; they do the work.
+- Do not run tests, builds, linters or type checks yourself. That is a phase's job (`team-implement`, `team-review`) or a worker's. Running it here doubles the cost without changing the verdict.
+- Do not edit files in the repository, and do not commit, push, create a branch or open a pull/merge request. The `deploy` phase does all of that. The one git write you make yourself is the `git switch <base>` that returns you to the base branch after the deploy phase; read-only git is fine.
+- If the same check has come back twice, stop running it. Write the failing command, its output and the file it points at into the next phase's request or the TASK_FILE, and let the phase deal with it. Repeating a round does not fix what a re-run cannot fix.
 EOF
       ;;
     architect) cat <<'EOF'

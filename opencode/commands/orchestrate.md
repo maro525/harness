@@ -44,6 +44,7 @@ $ARGUMENTS の形式: "{task description}"
 - orchestrate はメインのセッション（primary agent）で動き、各フェーズは `@agent` / `task` で subagent として起動する。subagent の起動は同期なので、**返却を受け取るまで次の STEP に進まない**
 - 各フェーズ agent は TASK_FILE の自分の節（`## startproject` / `## team-implement` / `## team-review` / `## deploy`）と Linear コメントを自分で書く。orchestrator が TASK_FILE に書くのは `## Meta`（`tier:` / `status:` / `issue:`）と `#### 追加依頼 {n}`（STEP 3F）だけ（description 更新は TASK_FILE を読んで Linear にだけ書く）
 - git は `AGENTS.md` の「GIT RULES」に従う
+- **フェーズの仕事は自分で打たない**: テスト・ビルド・lint・型検査・リポジトリの編集・commit / push / ブランチ作成 / PR 作成はフェーズ agent の仕事。orchestrator が自分でやる git 書き込みは分岐元へ戻る操作だけ（読み取りは可）。**同じ確認を 2 回打ったら 3 回目は打たない** — 落ちたコマンド・出力・指す先のファイルを TASK_FILE か次のフェーズのプロンプトに書いて渡す
 
 **原則として止まるのは以下の Gate のみ。** ただし各フェーズが途中でユーザーに確認を求めた場合（startproject の要件ヒアリングなど）は、それに従う。
 

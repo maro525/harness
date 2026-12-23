@@ -32,6 +32,8 @@ $ARGUMENTS: "{task description} [--tier=XS|S|M|L|XL] [--task-file={TASK_FILE}] [
 
 - **TASK_FILE に書くのは自分だけ**: `## Meta`（`tier:` / `kind:` / `status:` / `branch:` / `base:` / `issue:`）と `#### 追加依頼 {n}` は orchestrator が書く。各フェーズは自分の節（`## startproject` など）を自分で書く。フェーズに `status:` を書かせない
 - **フェーズの起動は `~/.claude/scripts/phase-run.sh` に一本化**する（CLI / モデルの差はスクリプトが吸収する）。1 フェーズ 1 プロセスで、完了を待ってから次へ進む
+- **フェーズの仕事は自分で打たない**: テスト・ビルド・lint・型検査・リポジトリの編集・commit / push / ブランチ作成 / PR 作成はフェーズ（`phase-run.sh`）か、依頼文で名指しされた子の仕事。自分でやる git 書き込みは STEP 6c の `git switch {base}` だけ（`git status` / `diff` / `log` の読み取りは可）。自分で打つと、同じ確認を orchestrator とフェーズが別の額で 2 回買うことになる（2026-12-15 は 1 タスクの orchestrator がテスト・ビルド・lint を 172 手ぶん自分で打ち、$107 かかった）
+- **同じ確認を 2 回打ったら、3 回目は打たない**: 落ちたコマンド・出力・指す先のファイルを次のフェーズの依頼文か TASK_FILE に書いて渡す。ラウンドを重ねても直らないものは打ち直しでは直らない（原因はだいたい前提——DB の接続先、環境変数、テストの起動方法——で、それは依頼文に書くもの）
 - **質問は `### QUESTIONS` プロトコル**（`docs/phase-contract.md`）。フェーズの出力に `### QUESTIONS` があれば、ユーザーに聞けるなら聞き、答えをファイルに書いて `--answers-file=` を付けて同じフェーズを再実行する。聞けないなら質問をそのまま最終メッセージに転記して終了する（推測で答えを作らない）
 - **Linear の状態の書き手は自分（orchestrator）**: ステータス変更と description 更新は自分だけが行う（フェーズには書かせない）。コメントは、フェーズの系統が自分で投稿する場合（汎用 / OpenCode のフェーズ）はそれを尊重し、投稿しない系統（Claude の command）なら自分が `save_comment` で投稿する — **同じ結果を二重投稿しない**。`LINEAR_ID` が `NOLINEAR`、または MCP が無ければ「Linear: unavailable」と記録して続行し、止まらない。失敗も黙って飛ばさず報告する
 - **失敗しても止まらない**: フェーズが失敗（exit ≠ 0 / 空出力 / タイムアウト）したら 1 度だけ別 runner で再試行し（`phase-run.sh` の fallback が自動で行う。既定は conf の `fallback`、無ければ codex → cline → pi）、それでも駄目なら報告して停止する。TASK_FILE には失敗を書かない

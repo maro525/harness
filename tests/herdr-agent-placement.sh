@@ -431,6 +431,15 @@ printf '{"agent":"orchestrate-x","pane":"w1:p9","tab":"t9","kind":"claude","topo
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- worker child-b --kind claude --repo "$REPO" --plan)
 expect "an orchestrate worker still occupies the checkout" 'topology=worktree' "$out"
 
+# 23c. orchestrate の子には「フェーズの仕事を自分で打たない」まで渡す
+out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- delegate orchestrate-x "$TMP/req.md" --boss manager-repo-a --no-watch)
+request=$(sed -n 's/^REQUEST=//p' <<<"$out")
+expect "an orchestrate child is told what to produce" 'What you produce [(]work=orchestrate[)]' "$(cat "$request")"
+expect "an orchestrate child is told not to run the checks itself" 'Do not run tests, builds, linters' "$(cat "$request")"
+expect "an orchestrate child is told which git write is still its own" 'The one git write you make yourself' "$(cat "$request")"
+expect "an orchestrate child hands the second failure on" 'stop running it' "$(cat "$request")"
+expect_not "an orchestrate child is not given the consult contract" 'What you produce [(]work=consult[)]' "$(cat "$request")"
+
 echo ""
 if ((fails == 0)); then
   echo "all pass"
