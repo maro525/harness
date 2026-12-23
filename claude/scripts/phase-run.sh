@@ -29,6 +29,7 @@ Usage: phase-run.sh --phase={phase} --task-file={TASK_FILE} [options]
                       (default: $PWD). TASK_FILE paths are never used to guess it.
   --runner=SPEC       claude[:model][@level] | opencode2[:model][@level] | opencode[:model][@level]
                       | pi[:model][@level] | codex[:model][@level] | cline[:model][@level]
+                      | grok[:model][@level]
                       level = minimal|low|medium|high|xhigh|max
   --phase-map=MAP     "startproject=claude:opus,team-review=pi:ollama-cloud/deepseek-v4.1-flash@high"
                       (per-phase assignment; --runner wins for a single run)
@@ -333,6 +334,15 @@ clamp_level() {
       printf 'phase-run: %s has no @minimal; using @low\n' "$cli" >&2
       printf 'low'
       ;;
+    # grok knows low / medium / high / xhigh only.
+    grok:minimal)
+      printf 'phase-run: grok has no @minimal; using @low\n' >&2
+      printf 'low'
+      ;;
+    grok:max)
+      printf 'phase-run: grok has no @max; using @xhigh\n' >&2
+      printf 'xhigh'
+      ;;
     *) printf '%s' "$level" ;;
   esac
 }
@@ -414,6 +424,16 @@ build_cmd() { # spec prompt tmpdir -> fills global CMD
       [[ -n "$model" ]] && CMD+=(-m "$model")
       CMD+=("$prompt")
       ;;
+    grok)
+      # grok is the CLI that can call MCP tools from inside the session, so a
+      # phase that needs them (Linear / Notion / browser) runs here. -p is the
+      # single-turn mode: print the answer and exit. -m names the model
+      # (`grok models` lists them; default is grok-4.7).
+      CMD=(grok -p --always-approve --no-memory)
+      [[ -n "$model" ]] && CMD+=(-m "$model")
+      [[ -n "$level" ]] && CMD+=(--reasoning-effort "$level")
+      CMD+=(-- "$prompt")
+      ;;
     *) return 1 ;;
   esac
   if [[ -n "$level" ]]; then
@@ -479,7 +499,7 @@ for i in "${!attempts[@]}"; do
     # A retired or mistyped primary runner stops here instead of quietly running
     # the rest of the chain.
     if (( i == 0 )); then
-      printf 'phase-run: name a known runner (claude | opencode2 | opencode | pi | codex | cline)\n' >&2
+      printf 'phase-run: name a known runner (claude | opencode2 | opencode | pi | codex | cline | grok)\n' >&2
       exit 2
     fi
     continue

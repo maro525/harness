@@ -82,9 +82,15 @@ PM の技術の窓口。**自分では答えを書かない。** 依頼を 3 種
 ~/.claude/scripts/herdr-agent.sh ensure child-a --kind claude --topology worktree --branch feature/child-a --repo ~/src/nanco-next
 # 文章作成・推敲・動画/画像の分析は gemini（agy + preset。モデルは agy の既定）
 ~/.claude/scripts/herdr-agent.sh ensure child-b --kind agy --preset writing
+# MCP ツールを呼ぶ作業（Linear / Notion / ブラウザ）は grok。codex・agy は MCP をほぼ持たない
+~/.claude/scripts/herdr-agent.sh worker consult-linear-export --kind grok --work consult --repo ~/src/nanco-next
 ```
 
 - **読むだけの子（architect / consult）にも `--work` を付ける**。名前の接頭辞が検査され、記録に種別が残り、`delegate` の依頼文に種別ごとの節が付く（何を書いてよく、何を返すか）
+- **MCP ツールが要る子は `--kind grok`。** codex と agy は MCP をほぼ持たない（agy は 0 件、codex は設定はあるが使える範囲が狭い）。Linear / Notion / ブラウザ操作など、MCP を呼ばないと終わらない作業は grok の子にする。MCP を使わない作業を grok に回さない（既定は claude）
+  - 依頼文に「MCP のツールを使ってよい」と書く。ツールの有無を調べさせず、あれば使うと示す
+  - grok の子が未ログイン・quota で落ちたら、MCP を持たない CLI に黙って振り直さない。理由を付けて PM に返す
+  - 記録は `AI: grok/<model>`（`grok models` の id。省略時は stderr の `MODEL=grok default` をそのまま書く）
 - `--work` の無い子は種別なしの worker として記録される。`harness-daily` は記録の種別を最優先で読み、無いセッションだけ成果物から推定する
 - `worker` は配置だけを決める（名前は自分で付ける）。stderr の `TOPOLOGY=tab|worktree` と `REPO=` を見れば、どこで動くか分かる。`--plan` で先に見られる。tab は**呼び出し元（あなた）の workspace** に並ぶので、あなたの子はあなたの workspace（`manager-<label>`）に集まる
 - checkout は**同時に 1 体**。すでに `working` / `blocked` の子がその repo に居れば、新しい子は `feature/<name>` の worktree に入る（`OCCUPIED=` に出る）

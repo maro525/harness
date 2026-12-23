@@ -331,8 +331,8 @@ set_record_field() {
 agent_model_label() {
   local kind=$1 i=0
   local -a a=(${NATIVE_ARGS[@]+"${NATIVE_ARGS[@]}"})
-  # pi, agy and codex take -m / --model; an explicit one is the truth.
-  if [[ "$kind" == "pi" || "$kind" == "agy" || "$kind" == "codex" ]]; then
+  # pi, agy, codex and grok take -m / --model; an explicit one is the truth.
+  if [[ "$kind" == "pi" || "$kind" == "agy" || "$kind" == "codex" || "$kind" == "grok" ]]; then
     while (( i < ${#a[@]} )); do
       case "${a[i]}" in
         --model) printf '%s' "${a[i + 1]:-default}"; return 0 ;;
@@ -1628,7 +1628,7 @@ manager_protocol_section() {
 You are the manager (technical director) \`$child\` under \`$boss\`. You do not implement anything yourself. You read code, decide, and write the request that hands work to a child.
 
 - You prepare the children yourself, requests included (do not ask the parent to write them):
-  - Real work: \`$self worker <kind>-<purpose> --kind <cli> --repo ~/src/<repo>\`, then \`$self delegate <child> <request file> --boss $child\`. \`<cli>\` is claude unless the board says that CLI is out — read \`$self board\` first and use the CLI it names.
+  - Real work: \`$self worker <kind>-<purpose> --kind <cli> --repo ~/src/<repo>\`, then \`$self delegate <child> <request file> --boss $child\`. \`<cli>\` is claude unless the board says that CLI is out — read \`$self board\` first and use the CLI it names. When the work has to call MCP tools itself (Linear, Notion, a browser), use \`--kind grok\`: codex and agy have few MCP servers, grok can call them inside the session. Say which CLI in the request, so the child does not rebuild the tool call by hand.
   - A child manager: start it with \`$self manager --parent $child --label <purpose>\`, then hand it work with the same \`delegate\`. The depth limit is \`HARNESS_MANAGER_MAX_DEPTH\` (default 3 levels).
 - One delegation per child. Never hand a child two requests at once (send the next after its report). Never let two children touch the same file.
 - A child's report lands in your inbox: \`$self inbox $child\` (list) → \`read\` → \`ack\`. Check it at each milestone (the notification is only a hint; a missed one leaves the report in the inbox).
