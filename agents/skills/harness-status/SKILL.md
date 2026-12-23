@@ -26,7 +26,7 @@ metadata:
 | **Herdr** | `確認不可` は接続できなかっただけで、停止とは限らない。このとき セッション記録も `確認不可` になる |
 | **セッション記録** | `gone` = 記録はあるが Herdr に実体が無い。`live` は既定では個別に出ない |
 | **ロック** | `expired` = lease の更新から TTL を過ぎた。`*.lock.guard`（flock 用の 0 バイト）は数えない |
-| **タスクファイル** | 個別に出るのは planning / implementing / reviewing / deploying と人待ち（`waiting-gate1` / `waiting-gate2`）のもの。他は件数だけ |
+| **タスクファイル** | 1 行は `status  見出し（内容）  [repo]`。見出しは TASK_FILE の `# Task: …` から取る（無ければファイル名、長いものは 110 字で切る）。個別に出るのは planning / implementing / reviewing / deploying と人待ち（`waiting-gate1` / `waiting-gate2`）のもの。他は件数だけ |
 | **worktree** | `orphan` = 記録の無い worktree（clean / dirty を併記）。`in-use` は既定では出ない |
 | **inbox** | 未読の報告の件数（boss ごと）。既読化はしない |
 | **checks** | 成功 / 失敗 / skip / 確認不可を区別する。失敗は最初の NG 行を添える |
