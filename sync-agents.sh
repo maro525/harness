@@ -56,7 +56,9 @@ for name in "${AGENT_SKILLS[@]}"; do
     echo "Warning: $SOURCE/$name is not yet in HOME." >&2
     echo "         Run with -n (repo → HOME), or interactively and choose (p)." >&2
   fi
-  sync_common::sync_directory "$SOURCE/$name" "$DEST/$name" "*" || true
+  # .serena/ は Serena（MCP）がその場で作る作業ディレクトリで、配布物ではない。
+  # 除外しないと ~/.agents/skills/<name>/.serena の project.yml を毎回上書きしてしまう。
+  sync_common::sync_directory "$SOURCE/$name" "$DEST/$name" "*" ".serena" || true
 done
 
 # --- 1b. スキルが相対で参照する docs/ を配る -------------------------------
