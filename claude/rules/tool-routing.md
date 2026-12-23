@@ -27,7 +27,37 @@
 | `/orchestrate` で作った PR への追加変更 | **`/orchestrate` 追加修正モード** | `/orchestrate "{追加の依頼} --task-file={TASK_FILE}"`。直接編集して Ad-hoc push しない（下記「Git Operations」） |
 | docker/ruff/uv | **Direct** | Bash で直接実行（長いものは `run_in_background: true`） |
 | Linear MCP | **Direct** | Linear MCP ツールを直接呼ぶ |
+| MCP が要る作業をエージェントにやらせる | **grok** | `--kind grok` / `--runner grok`。codex・agy は MCP をほぼ持たない（下記） |
 | GitHub 操作 | **`gh` CLI** | GitHub MCP は不安定なため使わない |
+
+## MCP が要る作業は grok に回す
+
+**MCP サーバーのツールを呼ばないと終わらない作業は、grok に渡す。** codex と agy は MCP をほとんど持っておらず、持っていても実務で使える範囲が狭い。grok はセッション中に MCP ツールを呼べる。
+
+- 実測（2026-12-23）: `agy` の `mcpServers` は空、`codex` は 6 個設定があるが使えるものは限られる、`grok mcp list` は 0 件と出るが**チャットを開くと MCP ツールを呼べる**（`grok mcp list` の一覧は設定済みの追加分だけで、実際に呼べるかの判定にはならない）
+- 対象: Linear の issue / コメント操作、Notion のページ操作、ブラウザ操作（playwright）、cua 系の GUI 操作など
+- 対象外: MCP を使わない実装・レビュー・リサーチ（既定どおり claude / pi / codex）
+
+| どこで回すか | 呼び方 |
+|---|---|
+| orchestrate のフェーズ | `phase-run.sh --phase=<phase> --runner=grok[:<model>][@level]`。orchestrate が「MCP が要る」と分かった時点で、そのフェーズを grok に渡す（MCP が要る部分だけなら、その部分を grok の子に切り出して結果を受け取る） |
+| manager の子 | `herdr-agent.sh worker <work>-<purpose> --kind grok --repo ~/src/<repo>`（読むだけなら `--work consult`） |
+| 一発の相談・調査 | `herdr-agent.sh ensure grok-tools --kind grok --repo "$PWD"` → `ask --answer-file` |
+
+```bash
+# フェーズを grok で（MCP が要る回。fallback も MCP 持ちに限る）
+~/.claude/scripts/phase-run.sh --phase=team-implement --task-file="$TASK_FILE" \
+  --runner=grok:grok-4.7 --fallback=claude:opus
+
+# 子を grok で
+herdr-agent.sh worker consult-linear-export --kind grok --work consult --repo ~/src/nanco-next
+```
+
+- モデルは `grok models` で確認する（既定は `grok-4.7`）。記録は `delegate` / `ensure` の stderr `MODEL=` をそのまま書き、省略時は `AI: grok default`
+- **fallback にも注意する。** `phase-run.sh` の既定の連鎖（`claude:sonnet, pi:…`）は MCP を持たない CLI を含むので、MCP が要る回は `--fallback=claude:<model>` のように MCP を持つ CLI だけで組む（`--fallback=` を空にしても conf の既定に戻る）
+- `@level` は `--reasoning-effort` に渡る。grok が受けるのは `low` / `medium` / `high` / `xhigh` だけで、`@minimal` は `low`、`@max` は `xhigh` に読み替える（`phase-run.sh` がやる）
+- **grok が失敗したら、MCP を持たない CLI に黙って落とさない。** ログイン切れ・quota・MCP が呼べないときは理由を書いて人に返す（代わりに走らせると、ツールを呼ばずに推測で答える）
+- 子にも「MCP を使ってよい」と依頼文に書く（書かないと、ツールを持っていても手で再現しようとする）
 
 ## 外部エージェントは Herdr の中でだけ動かす
 

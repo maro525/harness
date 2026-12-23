@@ -104,7 +104,7 @@ if [[ ! -f $(readonly_path "$dispatcher") ]]; then
   ng "ディスパッチャが無い: $dispatcher"
 else
   [[ -x $(readonly_path "$dispatcher") ]] || ng "$dispatcher に実行ビットが無い"
-  for runner in claude opencode2 opencode pi codex cline; do
+  for runner in claude opencode2 opencode pi codex cline grok; do
     grep -q "^    $runner)" "$(readonly_path "$dispatcher")" ||
       ng "$dispatcher に runner '$runner' が無い"
   done

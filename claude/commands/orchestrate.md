@@ -111,6 +111,7 @@ $ARGUMENTS
 | `claude:opus` / `claude:sonnet` / `claude:haiku` | Agent（`model:` にその名前）。下の Agent テンプレート |
 | `claude:best` | Skill（frontmatter の `best`） |
 | `pi:…` / `codex:…` / `cline:…` / `opencode…:…` | `phase-run.sh --phase=… --tier={tier} --kind={kind}`（同じ spec を map から引く。`--runner` は渡さない） |
+| `grok:…` | 同上（`phase-run.sh`）。MCP が要るフェーズを grok に回したときの spec |
 | `source=none` | 起動しない（XS の startproject。orchestrator が自分で書く） |
 
 - **Skill:** `/{phase} "{引数}"` で呼ぶ。モデルは command の frontmatter の `model:` で決まり、呼び出し側からは変えられない
@@ -122,6 +123,7 @@ $ARGUMENTS
 - Agent で起動したフェーズはサブエージェントを使わない（Agent 経由の team-implement は自分で作業する体制）。Agent の中でさらに Agent が使えるかは確認していない
 - Agent も Skill と同じく、完了通知で返却を受け取るまで次の手順に進まない
 - 外部 CLI（pi / codex / cline / opencode）で回すときは `~/.claude/scripts/phase-run.sh` に `--kind={kind}` を渡し、**`--runner` は省く**。runner とモデルは `claude/phase-map.conf`（既定 `~/.claude/phase-map.conf`）が tier と kind で決める。`--phase-map` / `--runner` は 1 回だけの明示の上書き
+- **MCP が要るフェーズ（Linear / Notion / ブラウザ操作）は `--runner=grok[:{model}]` を明示する。** codex と agy は MCP をほぼ持たず、map の既定のまま回すとツールを呼ばずに推測で進む。grok が未ログイン・quota で落ちたときは**黙って codex / pi に落とさず**、理由を付けて停止し人に返す（`tool-routing.md`「MCP が要る作業は grok に回す」）
 
 ```
 Agent(

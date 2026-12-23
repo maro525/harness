@@ -243,6 +243,8 @@ Linear が使えるなら、この時点で**「実行開始」コメントを 1
 
 `source=` が勝ったキー、`spec=` が runner とモデル。map にキーが無いフェーズは `fallback` の先頭の runner で走る（各 CLI は自分の設定モデル）。`--phase-map` / `--runner` を渡したときはそちらが優先（1 回だけの明示の上書き。例: `--phase-map="startproject=claude:opus,team-implement=pi:ollama-cloud/deepseek-v4.1-flash,team-review=codex:gpt-6-sol,deploy=claude:haiku"`）。
 
+**MCP が要るフェーズは `--runner=grok[:{model}]` を明示する。** Linear / Notion / ブラウザ操作など、MCP ツールを呼ばないと終わらないフェーズは、map の既定（codex / pi など MCP をほぼ持たない CLI）で回さない。部分的に要るときは、その部分を grok の子に切り出して結果を受け取る。grok が未ログイン・quota で落ちたら、MCP を持たない CLI に黙って落とさない（ツールを呼ばずに推測で進む）。理由を書いて停止し PM に返す。
+
 ## STEP 3: startproject
 
 起動するかどうかは map が決める。`--show-map --tier={tier} --kind={kind}` の `phase=startproject` の行の `source=` を見る。

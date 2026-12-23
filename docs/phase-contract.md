@@ -112,6 +112,7 @@ team-review の PASS は、直近 `## team-implement` の `AI:` と**異なる**
 |---|---|
 | フェーズが exit ≠ 0 / 空出力 / タイムアウト | **runner 連鎖**（`phase-run.sh --fallback`）で同じフェーズを別 CLI に再試行。落とした runner は `AI:` に残さない（実際に走ったものだけ書く） |
 | モデルが 429 / 認証エラー | `--runner=` / `--phase-map=` で別の CLI を明示して回し直す。既定の連鎖は codex → cline → pi |
+| MCP ツールが要る（Linear / Notion / ブラウザ） | `--runner=grok[:<model>]` を明示し、`--fallback=` も MCP を持つ CLI（例 `claude:opus`）だけにする。grok が未ログイン・quota で落ちたら MCP を持たない CLI に落とさず、理由を付けて停止する |
 | 全 runner 失敗 | orchestrator が報告して停止する。TASK_FILE には書き足さない（失敗の記録は報告側） |
 | team-review が FAIL | orchestrator が team-implement に差し戻す。`{m}`（回数）を進める |
 

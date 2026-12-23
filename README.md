@@ -161,7 +161,8 @@ M=$(~/.claude/scripts/herdr-agent.sh manager)   # 常に ~/src、workspace は m
 ~/.claude/scripts/phase-run.sh --phase=startproject --task-file=… --runner=codex
 ```
 
-- runner: `claude` / `opencode2` / `opencode` / `pi` / `codex` / `cline`。既定の失敗連鎖は codex → cline → pi（各 CLI の既定モデル）
+- runner: `claude` / `opencode2` / `opencode` / `pi` / `codex` / `cline` / `grok`。既定の失敗連鎖は codex → cline → pi（各 CLI の既定モデル）
+- **MCP ツールが要るフェーズは `--runner=grok`（`--fallback=claude:<model>` も付ける）。** codex / agy は MCP をほぼ持たず、既定のまま回すとツールを呼ばずに推測で進む（`claude/rules/tool-routing.md`）
 - `--dry-run` で起動コマンドだけ確認できる（トークンを使わない）
 - 実際に走った runner / モデルは stderr の `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` で返り、`AI:` 行には `--label` でそのまま入る
 - 契約（引数・書き込み規約・`### RESULT` / `### SECTION`・`### QUESTIONS`・`status:` の専権）は `docs/phase-contract.md`
