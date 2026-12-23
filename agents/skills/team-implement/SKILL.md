@@ -127,6 +127,7 @@ git status --short   # 意図した変更だけか。`.tmp-*` や一時 config �
 ```
 
 - 一時ファイル（検証用の config・スクリプト・スクリーンショット）は**リポジトリ内に作らない**。作る必要があるときは `/tmp/$(basename "$PWD").$$/` に置き、`trap 'rm -rf ...' EXIT` で消す
+- **自分で立てた dev サーバとブラウザは、このフェーズの終わりに落とす（[MUST]）**。`pnpm dev` / `next dev` / `vite` は背景で走らせても、確認が終わったらポートと PID を控えて停止する（`ss -ltnp | grep -E 'next|vite'`）。`agent-browser` は `agent-browser close`。落とし忘れると 1 日残ってメモリを食い続ける（2026-12-23 は孤児の headless Chrome 23 本と `next dev` 8 本で RSS 18GB）。**生かしたまま報告しない**
 - 消し損ねたときは `rm -f`（`rm` は既に無いと exit 1 になる。同じパスを何度も消しに行かない）
 - `node_modules/.bin` や `tsc` の有無は冒頭の `preflight.sh` で見ているので、`command -v` / `ls node_modules/.bin` を何度も叩き直さない
 

@@ -1657,6 +1657,7 @@ You are the manager (technical director) \`$child\` under \`$boss\`. You do not 
 - One delegation per child. Never hand a child two requests at once (send the next after its report). Never let two children touch the same file.
 - A child's report lands in your inbox: \`$self inbox $child\` (list) → \`read\` → \`ack\`. Check it at each milestone (the notification is only a hint; a missed one leaves the report in the inbox).
 - Report to \`$boss\` once when the work is done: \`$self report $boss <report file> --from $child\`. Write it in English. Do not paste the child's report; summarise it as conclusion / files changed / what was checked / unresolved / the AI used, on an \`AI:\` line with its model name.
+- Before you report, make sure no dev server or headless browser a child started is still running: \`ss -ltnp | grep -E 'next|vite'\` and \`ps -eo pid,etime,args | grep agent-browser/browsers\`. A process whose parent is \`systemd\` (pid 1) was orphaned by a finished child and nobody will collect it — kill it and say so in the report.
 - Decide what you can decide. Pass up to \`$boss\` only scope calls, irreversible operations and approval dialogs.
 - The repository is read-only for you (\`git log\` / \`status\` / \`diff\`). Editing, tests and commits are the child's work.
 - Do not change files outside the scope you were given. Do not answer a child's approval dialog without the human's confirmation.
@@ -1690,6 +1691,7 @@ You coordinate the phases; they do the work.
 - Do not run tests, builds, linters or type checks yourself. That is a phase's job (`team-implement`, `team-review`) or a worker's. Running it here doubles the cost without changing the verdict.
 - Do not edit files in the repository, and do not commit, push, create a branch or open a pull/merge request. The `deploy` phase does all of that. The one git write you make yourself is the `git switch <base>` that returns you to the base branch after the deploy phase; read-only git is fine.
 - If the same check has come back twice, stop running it. Write the failing command, its output and the file it points at into the next phase's request or the TASK_FILE, and let the phase deal with it. Repeating a round does not fix what a re-run cannot fix.
+- Before you report, make sure nothing you or your phases started is still running: dev servers (`next dev`, `pnpm dev`, `vite`) and headless browsers (`agent-browser`). Check with `ss -ltnp | grep -E 'next|vite'` and `ps -eo pid,etime,args | grep agent-browser/browsers`. A process whose parent is `systemd` (pid 1) was orphaned by a finished phase and nobody will collect it. Kill your own by port or pid, close browsers with `agent-browser close`. Leaving them up for a day costs gigabytes; do not report while they are still alive.
 EOF
       ;;
     architect) cat <<'EOF'

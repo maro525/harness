@@ -197,6 +197,15 @@ PM に報告するときは、子ごとに **どの AI がやったか**を 1 �
 
 閉じるのは**自分が作った記録済みの子**だけ。閉じ忘れると `done` の子が溜まり、`herdr-cleanup.sh` でしか片付かない。自分（manager）は PM が閉じる。子 manager を閉じる前に、その子が持つ worker を片付けさせる。
 
+**プロセスの後始末も見る（子を畳む前に 1 回）。** 子（特に team-review / team-implement のブラウザ確認）は、headless のブラウザと dev サーバを起こす。落とし忘れたまま `done` になると誰も回収しないので、ack する前に自分の受け持ちの worktree について確かめる。
+
+```bash
+ss -ltnp | grep -E 'next|vite'                                   # どの worktree の dev サーバが生きているか
+ps -eo pid,etime,args | grep 'agent-browser/browsers' | grep -v -- '--type='   # headless ブラウザの本数と親
+```
+
+自分の子が使った場所（`~/.herdr/worktrees/<repo>/<branch>`）のものだけ `kill` し、ブラウザは `agent-browser --session <name> close` で閉じる。親が `systemd`（pid 1）になっているものは起動元が既に居ない孤児なので、遠慮せず落としてよい。**残ったまま PM に返さない。**
+
 ## 子の側（参考）
 
 子は依頼ファイルの `How to report` に従い、終わったら 1 回だけ:
