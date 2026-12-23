@@ -25,22 +25,17 @@ Herdr 上のエージェント・セッションは、**閉じるまで残る**�
 
 **`done` は閉じた合図ではない。** `done` / `idle` の子は tab・プロセス・context を抱えたまま残る（動かないだけで、リソースは使う）。PM が何日も開いたままだと「チャットの終わり」は来ないので、閉じる判断は報告を読んだ manager がその場でする。節目の確認（「まだ生きているか」）からは閉じない。人の判断を返すあいだは残す。手順は `agents/skills/manager/SKILL.md`「5. 片付ける」と `agents/skills/pm-mode/SKILL.md`「片付け」。
 
-## manager は 1 セッションに 1 つ、manager は子を複数持てる（常に `~/src` の自分の workspace）
+## manager は 1 セッションに 1 つ、manager は子を複数持てる
 
-PM（Cursor などの会話）は manager を `herdr-agent.sh manager` で用意する。名前も居場所も自分で組み立てない（決めるのはスクリプト）。manager は**リポジトリをまたいで指示する役**なので、どのリポジトリにも入らず、常に `~/src`（`$HARNESS_MANAGER_ROOT`）で動く。**manager は worktree を作らない。**
+`herdr-agent.sh manager` は、親・子 manager を共通の `managers` worktree の個別タブに起動する。Herdr に既存の workspace があれば再利用し、harness の `managers` ブランチの worktree だけがあれば開き直す。初回は `$HARNESS_MANAGER_ROOT/harness`（既定は `~/src/harness`）から作成する。
 
-居場所は 2 つある。フォルダ（`~/src`）と Herdr の workspace で、**manager は `manager-<label>` という自分の workspace に立つ**（`topology=workspace`）。PM の workspace に相乗りしない — 相乗りすると PM のサイドバーに混ざり、PM がその workspace を閉じた時点で manager も消える。workspace は manager の持ち物なので、`close <manager>` は workspace ごと閉じる。`--topology` / `--workspace` は manager には効かない（exit 2。置き場所はスクリプトが決める）。
-
-同じ規則が子 manager にも当てはまる。1 体の manager は範囲を分けて子 manager を**複数**起こせる（1 チャット 1 manager は PM 直下の話）。
-
-manager が起こす子（worker・子 manager）は既定の `topology=tab` で、**呼び出し元の workspace に並ぶ**。manager が自分の workspace に居るので、1 体の manager の仕事（manager の tab と子の tab）は 1 つの workspace にまとまり、PM の workspace は PM だけになる。`close <manager>` はその workspace ごと閉じるので、中の子は先に片付ける。
+`close <manager>` は対象のタブを閉じる。worker タブは各 manager が片付ける。`--topology` / `--workspace` は manager では exit 2 になる。
 
 | 状態 | 返るもの |
 |---|---|
-| 名前が空いている | `manager-<label>`（`~/src` の自分の workspace。tab ではない） |
-| 別のセッションが同じ名前を持っている | `manager-<label>-<suffix>`（同じ `~/src` の別 workspace） |
-| 同じセッションの manager がいる | それを再利用（`STATE=reused`） |
-| `~/src` の外に居る古い記録 | 引き継がない（新しい manager が `~/src` に立つ。古いものは `close` する） |
+| 名前が空いている | `manager-<label>` |
+| 別のセッションが同じ名前を持っている | `manager-<label>-<suffix>` |
+| 同じセッションの manager がいる | 現在の居場所で再利用（`STATE=reused`） |
 
 - `<label>` は既定で呼び出し元のリポジトリ名。**`--label <name>` を渡せば、どのディレクトリからでもその名前で立つ**（リポジトリが手元に無い、このチャットの主題が今居るリポジトリと違う、1 つのチャットで複数のリポジトリをまたぐ、といったとき）。`--label` が変えるのは名前だけ
 - セッションの識別は 3 段。`--session` / `$HARNESS_SESSION_KEY` → Herdr の pane（`$HERDR_PANE_ID`。rename しても id は変わらない）→ 呼び出し元のエージェントプロセス（`proc:<pid>:<starttime>`）。Cursor は Herdr の pane を持たないが、チャットごとに `cursor-agent` のプロセスが 1 つあるのでここで分かれる
@@ -49,7 +44,7 @@ manager が起こす子（worker・子 manager）は既定の `topology=tab` で
 - 試行は 1 回 1 行、`~/.cache/harness/manager.log` に残る（`<時刻> <結果> <session> <repo> <名前>`）。`no-session` が並んでいるなら、その呼び出し元はセッションを決められていない
 - プロセスの探索は**祖先のコマンド名**で見る（`cursor-agent` / `agent` / `claude` / `codex` / `pi` / `opencode`）。パスでは見ない（cursor 同梱の node が `.../cursor-agent/` の下にある）
 - `--plan` は決まる名前と居場所だけを出す（何も作らない）
-- 片付けは PM の終わりに `close <manager>`（manager の workspace ごと閉じる）、まとめて閉じるなら `reap`
+- 片付けは PM の終わりに `close <manager>`（共有 worktree では対象のタブを閉じる）、まとめて閉じるなら `reap`
 - この規則より前に起こした manager は PM の workspace の tab に居る。生きていればそのまま再利用し、移動はしない（動いているセッションを移すと文脈が切れる）。`close` は tab だけを閉じる
 
 ### 子 manager（`--parent`）

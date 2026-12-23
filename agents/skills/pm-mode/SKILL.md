@@ -41,7 +41,7 @@ disable-model-invocation: true
 ## 最初のターン
 
 1. `~/.claude/scripts/harness-status.py --repo <repo 名> --no-checks` で現況を見る（ロック・未読 inbox・live なセッション・実行中のタスクファイル・worktree）。人に返す前は毎回見て、全タスクの表を作り直す（「人へ返す」）。Herdr が動いていなければ止まる（自分で代わりをやらない）。`herdr-agent.sh board` も 1 回見て、効いている共通指示があればこのセッションも従う
-2. **manager を 1 つ用意し、その名前で名乗る。** リポジトリの中から `herdr-agent.sh manager` を 1 回だけ実行する（フラグは不要。モデルと権限はその CLI の既定に従う。変えたいときだけ `-- --model <名前>` のように渡す）。stdout が manager の名前、stderr の `PM=` がこのセッションの名前、`REPO=` が manager の居場所（常に `~/src`。manager はリポジトリをまたいで指示するので、どのリポジトリにも入らない。**worktree も作らない**）。manager は **自分の workspace（`manager-<label>`）** に立つ（`TOPOLOGY=workspace`）。PM の workspace には相乗りしない。名前は `manager-<label>` で、`<label>` は既定で今居るリポジトリの名前。**主題がそれと違うときは `--label <repo>` を渡す**（リポジトリが手元に無い、1 つのチャットで複数リポジトリをまたぐ、など）。同じ `<label>` の別セッションが先に manager を持っていれば、同じ `~/src` に `manager-<label>-<suffix>` が立つ。**manager の名前・場所は自分で組み立てない**（`--label` で選ぶのは対象だけ。居場所・suffix はスクリプトが決める）。Herdr の pane の中なら `herdr agent rename "$HERDR_PANE_ID" <PM=>`、外なら以降の `--boss` に `PM=` を明示する（`~/src/harness/docs/naming.md`）。セッションの識別はスクリプトが取る（pane → 呼び出し元のエージェントプロセス）ので、通常は何も渡さない。manager が起動しないときは `herdr-agent.sh manager --explain` を先に実行し、出た `SESSION=` / `SOURCE=` / `ANCESTORS=` をそのまま人に見せる（何も作らない）。それでもだめなら `--session <token>` を渡す。新しく起こしたときは、最初の `ask` で「`~/.agents/skills/manager/SKILL.md` を読め。あなたの boss は `<PM=>` だ」と伝える
+2. **manager を 1 つ用意し、その名前で名乗る。** リポジトリの中から `herdr-agent.sh manager` を 1 回だけ実行する（フラグは不要。モデルと権限はその CLI の既定に従う。変えたいときだけ `-- --model <名前>` のように渡す）。stdout が manager の名前、stderr の `PM=` がこのセッションの名前、`REPO=` が manager の起動ディレクトリ。新規 manager は共通の `managers` worktree の個別タブに立つ（`TOPOLOGY=tab`）。名前は `manager-<label>` で、`<label>` は既定で今居るリポジトリの名前。**主題がそれと違うときは `--label <repo>` を渡す**（リポジトリが手元に無い、1 つのチャットで複数リポジトリをまたぐ、など）。同じ `<label>` の別セッションが先に manager を持っていれば、同じ worktree に `manager-<label>-<suffix>` が立つ。**manager の名前・場所は自分で組み立てない**（`--label` で選ぶのは対象だけ。居場所・suffix はスクリプトが決める）。Herdr の pane の中なら `herdr agent rename "$HERDR_PANE_ID" <PM=>`、外なら以降の `--boss` に `PM=` を明示する（`~/src/harness/docs/naming.md`）。セッションの識別はスクリプトが取る（pane → 呼び出し元のエージェントプロセス）ので、通常は何も渡さない。manager が起動しないときは `herdr-agent.sh manager --explain` を先に実行し、出た `SESSION=` / `SOURCE=` / `ANCESTORS=` をそのまま人に見せる（何も作らない）。それでもだめなら `--session <token>` を渡す。新しく起こしたときは、最初の `ask` で「`~/.agents/skills/manager/SKILL.md` を読め。あなたの boss は `<PM=>` だ」と伝える
 3. 依頼を「1 行のゴール」と「渡す単位の表」に直し、返信の冒頭に置く。単位ごとに 1 依頼。同じ issue を 2 人に渡さない
 4. 単位ごとに manager へ `ask <manager> <依頼ファイル>` で渡す。作業がこのターンを越えて続くときは、渡した同じターンで「起動したら見張る」に従う。**渡したらターンを終える**（`sleep` の待ちは仕込まない）
 
@@ -172,7 +172,7 @@ manager の報告は要約して返す。外に残る文章（PR / MR 本文、L
 
 ```text
 /pm-mode 2511 と 3728 をそれぞれ orchestrate
-→ M=$(~/.claude/scripts/herdr-agent.sh manager)  # 名前と居場所が返る（~/src の自分の workspace）
+→ M=$(~/.claude/scripts/herdr-agent.sh manager)  # 名前と居場所が返る（共有の managers worktree）
 → ask $M 「2511 と 3728 をそれぞれ orchestrate して」
 → このセッションで approval-watch を始める
 → manager が orchestrate-parallel を回す
@@ -193,7 +193,7 @@ manager の報告は要約して返す。外に残る文章（PR / MR 本文、L
 **チャットの終わりは片付けの合図ではない。** PM が何日も開いたままだと、manager の子は `done` のままプロセスと context を抱えて残る。片付けは 3 段でやる。
 
 1. **子（manager の仕事）**: manager が報告を ack し、その子に続きを渡さないと決めた直後に `close` する。`done` では閉じない。節目の確認からは閉じない（見るだけ）。人の判断をその子に返すあいだは残す。PM は子を直接閉じない。節目で manager に `ask` して確かめる: 「ack 済みで、続きを渡さない子は `close` しろ。残すのは、人の判断を返す子と、続きを渡す子だけ」
-2. **manager**: 仕事が終わったら manager に「子を閉じて終われ」と `ask` し、`herdr-agent.sh close <manager>` で閉じる。manager は `~/src` の自分の workspace（`manager-<label>`）に居て worktree を持たない（`herdr-agent.sh manager` が `TOPOLOGY=workspace` で決める）ので、`close` は workspace ごと閉じる（中に残っている worker の tab も一緒に消える。先に子を片付けさせる）。PM の inbox を `clear`
+2. **manager**: 仕事が終わったら manager に「子を閉じて終われ」と `ask` し、`herdr-agent.sh close <manager>` で閉じる。共有 worktree では `close` は対象のタブを閉じる。PM の inbox を `clear`
 3. **worktree（PM の仕事）**: 1・2 を閉じても worktree は残る。閉じた manager の名前でレポートを出し、clean なものだけ人に確かめてから消す。ブランチは消さない（成果物）
 
    ```bash

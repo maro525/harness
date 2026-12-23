@@ -26,7 +26,7 @@ Herdr が動いていなければ止まる。代わりのセッションは作�
 ~/.claude/scripts/herdr-agent.sh manager --label <label>
 ```
 
-1回だけ実行する。stdout が manager の名前、stderr の `PM=` がこのセッションの名前、`REPO=` は `~/src`、`STATE=` は `started` か `reused`。
+1回だけ実行する。stdout が manager の名前、stderr の `PM=` がこのセッションの名前、`REPO=` は manager の起動ディレクトリ（新規起動では共有の `managers` worktree）、`STATE=` は `started` か `reused`。
 
 - Herdr の pane の中なら、`herdr agent rename "$HERDR_PANE_ID" <PM=>` で pane を `PM=` にする
 - pane の外なら、あとの `ask` に `--boss <PM=>` を付ける

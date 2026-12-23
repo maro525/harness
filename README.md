@@ -21,7 +21,7 @@ harness/
 │       ├── herdr-cleanup.sh   # 記録済みセッション・期限切れロックを突き合わせて整理し、未読 inbox も表示（既定はレポートのみ）
 │       ├── harness-daily.py   # その日のセッション・コマンド・失敗・役割逸脱・トークンとコスト・残骸を突き合わせて出す
 │       ├── harness-status.py  # Herdr・セッション記録・ロック・タスク・worktree・inbox・checks を読み取り専用で一望する
-│       ├── herdr-agent.sh  # Herdr の tab / workspace / worktree で任意のエージェント (pi / codex 等) を起動して依頼する。manager（~/src の自分の workspace で名前を決める）/ worker（リポジトリか worktree）/ delegate / report / inbox / board。watcher の寿命が切れたら、まだ動いている子は止める
+│       ├── herdr-agent.sh  # Herdr の tab / workspace / worktree で任意のエージェント (pi / codex 等) を起動して依頼する。manager（共有の managers worktree の個別タブ）/ worker（リポジトリか worktree）/ delegate / report / inbox / board。watcher の寿命が切れたら、まだ動いている子は止める
 │       ├── task-file.sh    # TASK_FILE の置き場所を解決（dir / new / find / resolve。リポジトリ外）
 │       ├── firecrawl.sh    # URL を間隔をあけて取る（無料枠 15 req/min、429 は retry-after だけ待つ、6h キャッシュ）
 │       └── phase-run.sh    # フェーズを任意の CLI / モデルで実行するディスパッチャ
@@ -111,9 +111,9 @@ PM (pm-<repo>[-<suffix>]) ──ask──▶ manager (manager-<repo>[-<suffix>]�
                             └──delegate──▶ worker (child-a、対象リポジトリかその worktree)
 ```
 
-- PM は manager を `herdr-agent.sh manager` で 1 つだけ起こす（stdout が名前、stderr の `PM=` が自分の名前）。**manager は常に `~/src` の自分の workspace（`manager-<label>`）で動き、worktree を持たない**（リポジトリをまたいで指示する役なので。PM の workspace に相乗りすると、PM がその workspace を閉じた時点で manager も消える）。名前は `manager-<label>` で、label は既定で呼び出し元のリポジトリ名（主題が違うときは `--label <repo>`。同じ label の別セッションが先に居れば、同じ `~/src` に `manager-<label>-<suffix>` が立つ）。`--topology` / `--workspace` は manager には効かない（置き場所はスクリプトが決める）。質問も依頼も `ask` で渡す。`delegate` は使わない（下の階層を作るのは manager の仕事で、PM は 1 つの manager とだけ話す）
+- PM は manager を `herdr-agent.sh manager` で 1 つだけ起こす（stdout が名前、stderr の `PM=` が自分の名前）。新規 manager は共通の `managers` worktree の個別タブで動く。名前は `manager-<label>` で、label は既定で呼び出し元のリポジトリ名（主題が違うときは `--label <repo>`。同じ label の別セッションが先に居れば、同じ worktree に `manager-<label>-<suffix>` が立つ）。`--topology` / `--workspace` は manager には効かない（置き場所はスクリプトが決める）。質問も依頼も `ask` で渡す。`delegate` は使わない（下の階層を作るのは manager の仕事で、PM は 1 つの manager とだけ話す）
 - manager は依頼を **orchestrate**（コードを変える）/ **architect**（変えずに形や判断を決める）/ **consult**（事実だけ集める）に分類し、`herdr-agent.sh worker --work=<種別>` で子に渡す。種別は記録に残り、依頼文の末尾に種別ごとの契約（何を書いてよく、何を返すか）が付く。worker は対象リポジトリの中で動かす（`herdr-agent.sh worker` が、その checkout で作業中の子がいれば worktree に自分で入る）。worker の報告は manager の inbox に届き、manager がまとめて `report <PM>` で PM に返す
-- **manager は自分の範囲を子 manager に分けられる（1 体で複数）。** `herdr-agent.sh manager --parent <自分> --label <purpose>` で起こし、`delegate` で最初の依頼を渡す（同じ親・同じ label は同じ子を再利用）。子 manager も `~/src` の自分の workspace（`manager-<label>`）で動き、報告先は親（記録の `parent` / `boss`）。子の報告はその子 manager の inbox に届き、子 manager がまとめて親に返す。深さは `HARNESS_MANAGER_MAX_DEPTH`（既定 3 段）まで。子 manager を起こす manager には manager 用の protocol 節が付く（worker の「他のエージェントを起動しない」は付かない）
+- **manager は自分の範囲を子 manager に分けられる（1 体で複数）。** `herdr-agent.sh manager --parent <自分> --label <purpose>` で起こし、`delegate` で最初の依頼を渡す（同じ親・同じ label は同じ子を再利用）。子 manager も共通の `managers` worktree の個別タブで動き、報告先は親（記録の `parent` / `boss`）。子の報告はその子 manager の inbox に届き、子 manager がまとめて親に返す。深さは `HARNESS_MANAGER_MAX_DEPTH`（既定 3 段）まで。子 manager を起こす manager には manager 用の protocol 節が付く（worker の「他のエージェントを起動しない」は付かない）
 - 手順は `agents/skills/pm-mode/SKILL.md` と `agents/skills/manager/SKILL.md`（どちらも `~/.agents/skills/` に配布）。Claude 用の入口は `claude/skills/manager/SKILL.md`
 - PM のチャットを開くところだけを切り出したのが `pm-start`（`agents/skills/pm-start/SKILL.md`）。人が付けた名前をチャット名にし、`herdr-agent.sh manager` を 1 回だけ呼んで `PM=` と manager の名前を返す。承認ダイアログと番号選択だけを見張るのではなく、manager に作業を渡したあとの見張りが `approval-watch`（`agents/skills/approval-watch/SKILL.md`）。`pm-mode` は渡した同じターンでこれを始める（人が `/approval-watch` と言うのを待たない）。5 分ごとに manager の inbox と子の pane を見て、manager が判断できるものは Herdr 経由で片付け、できなければ人に 1 回だけ聞く
 - `delegate` / `report` / `inbox` の実体は `~/.claude/scripts/herdr-agent.sh`。inbox は `~/.cache/harness/inbox/<boss>/`、通知は `herdr agent prompt` の 1 行
