@@ -4,10 +4,9 @@
 #
 # manager の規則:
 #   1. セッションの識別子が無ければ exit 2（勝手に決めない）
-#   2. 常に ~/src（$HARNESS_MANAGER_ROOT）で、自分の workspace（manager-<label>）に
-#      起動する。PM の workspace の tab も worktree も作らない
+#   2. 新規 manager は共通の managers worktree に個別タブとして起動する
 #   2b. --topology / --workspace は manager には効かない（exit 2。置き場所は script が決める）
-#   3. 名前が埋まっていれば suffix 付き。場所は同じ root
+#   3. 名前が埋まっていれば suffix 付き。場所は同じ worktree
 #   4. 同じセッションは同じ manager を再利用する
 #   5. --label で名前の対象を選べる（リポジトリの外からでも効く。切り詰めはしない）
 #   6. root 以外（リポジトリ直下）に居る古い記録は引き継がない
@@ -30,10 +29,12 @@ fails=0
 export XDG_CACHE_HOME="$TMP/cache"
 export FAKE="$TMP/fake"
 export HARNESS_MANAGER_ROOT="$TMP/src-root"
+MANAGERS="$FAKE/wt/managers"
 # 実行環境が Herdr の中でも、セッションはテストが決める
 unset HERDR_PANE_ID HERDR_AGENT_NAME HERDR_WORKSPACE_ID HARNESS_SESSION_KEY SESSION_KEY
 mkdir -p "$XDG_CACHE_HOME" "$FAKE/agents" "$FAKE/wt" "$HARNESS_MANAGER_ROOT"
 : > "$FAKE/log"
+git init -q "$HARNESS_MANAGER_ROOT/harness"
 
 # --- 偽 herdr: 状態は $FAKE 配下のファイルだけ --------------------------------
 cat > "$TMP/herdr" <<'FAKE_HERDR'
@@ -49,7 +50,7 @@ bump() { n=$((n + 1)); echo "$n" > "$FAKE/seq"; }
 case "${1:-}" in
   workspace)
     case "${2:-}" in
-      list) echo '{"result":{"workspaces":[]}}' ;;
+      list) cat "$FAKE/workspaces" 2>/dev/null || echo '{"result":{"workspaces":[]}}' ;;
       create) bump; printf '{"result":{"workspace":{"workspace_id":"w%d"},"tab":{"tab_id":"t%d"},"root_pane":{"pane_id":"w%d:p1"}}}\n' "$n" "$n" "$n" ;;
       *) exit 0 ;;
     esac
@@ -70,6 +71,10 @@ case "${1:-}" in
     done
     bump
     mkdir -p "$FAKE/wt/$label"
+    if [[ "$label" == managers ]]; then
+      printf '{"result":{"workspaces":[{"workspace_id":"w%d","label":"managers","worktree":{"is_linked_worktree":true,"checkout_path":"%s"}}]}}\n' \
+        "$n" "$FAKE/wt/managers" > "$FAKE/workspaces"
+    fi
     printf '{"result":{"workspace":{"workspace_id":"w%d","identity_cwd":"%s"},"tab":{"tab_id":"t%d"},"root_pane":{"pane_id":"w%d:p1"}}}\n' \
       "$n" "${FAKE}/wt/${label}" "$n" "$n"
     ;;
@@ -138,9 +143,9 @@ out=$(run HARNESS_SESSION_PROC=0 -- manager --plan); code=$?
 ((code == 2)) && echo "ok   manager exits 2 without a session" || { echo "FAIL exit $code"; fails=$((fails + 1)); }
 expect "manager refuses to guess a session" 'no session identity' "$out"
 
-# 2. 2a. --session を明示すれば pane が無くても決まる（場所は manager root）
+# 2. 2a. --session を明示すれば pane が無くても決まる（場所は managers worktree）
 out=$(cd "$REPO" && run HARNESS_SESSION_PROC=0 -- manager --plan --session chat-7f3a)
-expect "explicit session works without a pane" "PLAN name=manager-repo-a topology=workspace repo=$HARNESS_MANAGER_ROOT" "$out"
+expect "explicit session works without a pane" "PLAN name=manager-repo-a topology=tab workspace=managers" "$out"
 
 # 2b. --explain は何も作らず、何を見たかだけ出す
 tabs_before=$(grep -c 'tab create\|worktree create' "$FAKE/log")
@@ -151,48 +156,43 @@ expect "explain: says the lookup was off" 'SOURCE=off' "$out"
 tabs_after=$(grep -c 'tab create\|worktree create' "$FAKE/log")
 ((tabs_after == tabs_before)) && echo "ok   explain created nothing" || { echo "FAIL explain created something"; fails=$((fails + 1)); }
 
-# 3. 作成: リポジトリの中から呼んでも manager は root に居り、自分の workspace に立つ
+# 3. 作成: リポジトリの中から呼んでも共通の managers worktree に立つ
 tabs_before=$(grep -c 'tab create' "$FAKE/log")
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- manager)
-expect "manager is created at the root" "REPO=$HARNESS_MANAGER_ROOT" "$out"
-expect "manager gets its own workspace" 'TOPOLOGY=workspace' "$out"
-grep -Eq -- "workspace create --cwd $HARNESS_MANAGER_ROOT --label manager-repo-a" "$FAKE/log" &&
-  echo "ok   the workspace is named after the manager" ||
-  { echo "FAIL no workspace created for the manager"; fails=$((fails + 1)); }
-(( $(grep -c 'tab create' "$FAKE/log") == tabs_before )) &&
-  echo "ok   the manager took no tab in the caller's workspace" ||
-  { echo "FAIL the manager took a tab from the caller"; fails=$((fails + 1)); }
+expect "manager starts in the shared worktree" "REPO=$MANAGERS" "$out"
+expect "manager gets a tab" 'TOPOLOGY=tab' "$out"
+expect "manager creates the shared worktree" 'worktree create .*--branch managers --label managers' "$(cat "$FAKE/log")"
+expect "manager is pinned to the shared workspace" 'tab create .*--label manager-repo-a --workspace w1 ' "$(cat "$FAKE/log")"
 expect "manager is named after the repo" 'MANAGER=manager-repo-a' "$out"
 expect "manager reports started" 'STATE=started' "$out"
-grep -q 'worktree create' "$FAKE/log" && { echo "FAIL manager created a worktree"; fails=$((fails + 1)); } || echo "ok   manager created no worktree"
 
 # 4. 同じセッションは再利用
-ws=$(grep -c 'workspace create' "$FAKE/log")
+ws=$(grep -c ' create ' "$FAKE/log")
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- manager)
 expect "same session reuses" 'STATE=reused' "$out"
-(( $(grep -c 'workspace create' "$FAKE/log") == ws )) && echo "ok   no extra workspace for the same session" ||
+(( $(grep -c ' create ' "$FAKE/log") == ws )) && echo "ok   no extra workspace for the same session" ||
   { echo "FAIL another workspace"; fails=$((fails + 1)); }
 
-# 5. 別セッション: 名前だけ分かれ、場所は同じ root（worktree は作らない）
+# 5. 別セッション: 名前だけ分かれ、場所は同じ worktree（worktree は作らない）
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p2 -- manager --plan)
-expect "second session gets a suffixed name" 'PLAN name=manager-repo-a-[0-9a-f]{4} topology=workspace' "$out"
+expect "second session gets a suffixed name" 'PLAN name=manager-repo-a-[0-9a-f]{4} topology=tab' "$out"
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p2 -- manager)
 expect "second manager starts" 'STATE=started' "$out"
-expect "second manager is at the root too" "REPO=$HARNESS_MANAGER_ROOT" "$out"
+expect "second manager is in the shared worktree" "REPO=$MANAGERS" "$out"
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p2 -- manager)
 expect "second session reuses its own" 'STATE=reused' "$out"
-grep -q 'worktree create' "$FAKE/log" && { echo "FAIL a manager created a worktree"; fails=$((fails + 1)); } || echo "ok   still no worktree"
+expect "only one managers worktree is created" '^1$' "$(grep -c '^worktree create' "$FAKE/log")"
 
 # 6. --label: リポジトリと関係なく名前を決める
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p4 -- manager --plan --label nanco-ads)
-expect "an explicit label names the manager" 'PLAN name=manager-nanco-ads topology=workspace' "$out"
-expect "the label does not move the manager out of the root" "repo=$HARNESS_MANAGER_ROOT" "$out"
+expect "an explicit label names the manager" 'PLAN name=manager-nanco-ads topology=tab' "$out"
+expect "the label does not move the manager out of the root" "workspace=managers" "$out"
 out=$(cd "$TMP" && run HERDR_PANE_ID=w1:p4 -- manager --plan --label Nanco_Hp)
 expect "a label is normalized like a repository name" 'PLAN name=manager-nanco-hp' "$out"
 out=$(cd "$TMP" && run HERDR_PANE_ID=w1:p4 -- manager --label nanco-ads)
 expect "the label works outside a repository" 'MANAGER=manager-nanco-ads' "$out"
 expect "the PM mirrors the label" 'PM=pm-nanco-ads' "$out"
-expect "the labelled manager is at the root" "REPO=$HARNESS_MANAGER_ROOT" "$out"
+expect "the labelled manager is in the shared worktree" "REPO=$MANAGERS" "$out"
 out=$(cd "$TMP" && run HERDR_PANE_ID=w1:p4 -- manager --label nanco-ads)
 expect "the labelled manager is reused" 'STATE=reused' "$out"
 out=$(cd "$TMP" && run HERDR_PANE_ID=w1:p5 -- manager --plan --label nanco-ads)
@@ -205,14 +205,14 @@ out=$(cd "$TMP" && run HERDR_PANE_ID=w1:p7 -- manager nanco-ads --plan); code=$?
 expect "the positional-name hint points at --label" 'pass --label' "$out"
 
 # 6b. manager は置き場所を呼び出し元に選ばせない（--topology / --workspace を断る）
-ws=$(grep -c 'workspace create' "$FAKE/log")
+ws=$(grep -c ' create ' "$FAKE/log")
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- manager --topology tab); code=$?
 ((code == 2)) && echo "ok   a manager refuses --topology" || { echo "FAIL exit $code"; fails=$((fails + 1)); }
 expect "the --topology refusal says where it belongs" '--topology is for worker / ensure' "$out"
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- manager --workspace w1); code=$?
 ((code == 2)) && echo "ok   a manager refuses --workspace" || { echo "FAIL exit $code"; fails=$((fails + 1)); }
 expect "the --workspace refusal says where it belongs" '--workspace is for worker / ensure' "$out"
-(( $(grep -c 'workspace create' "$FAKE/log") == ws )) && echo "ok   a refused manager created nothing" ||
+(( $(grep -c ' create ' "$FAKE/log") == ws )) && echo "ok   a refused manager created nothing" ||
   { echo "FAIL a refused manager created a workspace"; fails=$((fails + 1)); }
 
 # 7. root の外（リポジトリ直下）に居る古い記録は引き継がない
@@ -225,7 +225,7 @@ mkdir -p "$TMP/repo-b" && git -C "$TMP/repo-b" init -q &&
   git -C "$TMP/repo-b" -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m init
 out=$(cd "$TMP/repo-b" && run HERDR_PANE_ID=w1:p3 -- manager)
 expect "an old checkout manager is not adopted" 'STATE=started' "$out"
-expect "the new one is at the root" "REPO=$HARNESS_MANAGER_ROOT" "$out"
+expect "the new one is at the root" "REPO=$MANAGERS" "$out"
 expect "the new one has a suffix" 'MANAGER=manager-repo-b-[0-9a-f]{4}' "$out"
 
 # 8. worker: 空いている checkout は tab
@@ -262,9 +262,9 @@ expect "worker says why" 'not a git checkout' "$out"
 # 12. 記録: manager は root、worker はリポジトリ
 state="$XDG_CACHE_HOME/harness/herdr-agents/manager-repo-a.json"
 expect "manager session recorded" '"session": "pane:w1:p1"' "$(cat "$state")"
-expect "manager repo is the root" "\"repo\": \"$HARNESS_MANAGER_ROOT\"" "$(cat "$state")"
-expect "manager records its own topology" '"topology": "workspace"' "$(cat "$state")"
-expect "manager records that it owns the workspace" '"workspace_owned": true' "$(cat "$state")"
+expect "manager records the shared worktree" "\"repo\": \"$MANAGERS\"" "$(cat "$state")"
+expect "manager records tab topology" '"topology": "tab"' "$(cat "$state")"
+expect "manager does not own the shared workspace" '"workspace_owned": false' "$(cat "$state")"
 
 # 13. 試行のログ（起動しなかった理由も残る）
 log="$XDG_CACHE_HOME/harness/manager.log"
@@ -272,15 +272,15 @@ expect "log: the failure is recorded" 'no-session' "$(cat "$log")"
 expect "log: a started manager is recorded" 'started.*manager-repo-a$' "$(cat "$log")"
 expect "log: reuse is recorded" 'reused' "$(cat "$log")"
 
-# 14. 子 manager: --parent で親を指定し、ラベルが名前になる（場所は同じ root）
+# 14. 子 manager: --parent で親を指定し、ラベルが名前になる（場所は同じ worktree）
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- manager --plan --parent manager-repo-a --label api)
 expect "a child manager is planned under its parent" \
-  "PLAN name=manager-api topology=workspace .*parent=manager-repo-a depth=1" "$out"
+  "PLAN name=manager-api topology=tab .*parent=manager-repo-a depth=1" "$out"
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- manager --parent manager-repo-a --label api)
 expect "the child manager starts" 'MANAGER=manager-api' "$out"
 expect "the child names its parent" 'PARENT=manager-repo-a' "$out"
 expect "the child is level 1" 'DEPTH=1' "$out"
-expect "the child is at the root too" "REPO=$HARNESS_MANAGER_ROOT" "$out"
+expect "the child is at the root too" "REPO=$MANAGERS" "$out"
 expect_not "a child has no PM of its own" '^PM=' "$out"
 state="$XDG_CACHE_HOME/harness/herdr-agents/manager-api.json"
 expect "the child records its parent" '"parent": "manager-repo-a"' "$(cat "$state")"
@@ -294,10 +294,10 @@ expect "the second child is level 1 as well" 'DEPTH=1' "$out"
 expect "the second child names the same parent" 'PARENT=manager-repo-a' "$out"
 
 # 16. 同じ (親, ラベル) は同じ子（聞き直しても増えない）
-ws=$(grep -c 'workspace create' "$FAKE/log")
+ws=$(grep -c ' create ' "$FAKE/log")
 out=$(cd "$REPO" && run HERDR_PANE_ID=w1:p1 -- manager --parent manager-repo-a --label api)
 expect "the same parent and label is the same child" 'STATE=reused' "$out"
-(( $(grep -c 'workspace create' "$FAKE/log") == ws )) && echo "ok   no extra workspace for the known child" ||
+(( $(grep -c ' create ' "$FAKE/log") == ws )) && echo "ok   no extra workspace for the known child" ||
   { echo "FAIL another workspace for a known child"; fails=$((fails + 1)); }
 
 # 16b. 別のラベルの子を名前の形で取り違えない（billing-2026 と billing）

@@ -73,7 +73,7 @@ orchestrate のフェーズ指定モードは探索に頼らず、プロンプ�
 | 実装を別ブランチ / worktree で並行、報告を inbox で受ける | `herdr-agent.sh ensure --topology worktree --branch feature/<name>` + `delegate`（`manager`） | 相談（同期）として扱う |
 | 4 フェーズを回す | `phase-run.sh`（orchestrate 経由） | `delegate` / `ask` の直呼び |
 | PM として回す（自分では手を動かさない） | `pm-mode` の振り分け（`ask` で manager に渡す。manager が子を選ぶ） | 自分でコードを読む・直す・テストを回す |
-| PM の manager を用意する（1 セッション 1 つ。名前も場所もスクリプトが決める） | `herdr-agent.sh manager`（常に `~/src`。別セッションが先に居れば `manager-<repo>-<suffix>`） | `ensure manager-<repo>` を自分で組み立てる（同じリポジトリの別セッションと共有してしまう） |
+| PM の manager を用意する（1 セッション 1 つ。名前も場所もスクリプトが決める） | `herdr-agent.sh manager`（共有の `managers` worktree。別セッションが先に居れば `manager-<repo>-<suffix>`） | `ensure manager-<repo>` を自分で組み立てる（同じリポジトリの別セッションと共有してしまう） |
 | チャット名を決めて manager を 1 つ立てるだけ | `pm-start`（`herdr-agent.sh manager --label <label>` を 1 回） | `pm-mode` の手順を最初から全部なぞる（要件の切り分けはまだしない） |
 | manager に渡した作業を見張る（PM は渡した同じターンで始める） | `approval-watch`（5 分ごと。manager の inbox とその子の pane だけ） | 人の代わりに全部の pane を巡回する |
 | 実作業の子を対象リポジトリで起こす | `herdr-agent.sh worker <name> --kind K --repo <repo>`（checkout が空いていれば tab、作業中の子が居れば worktree） | `ensure --topology tab` を自分で選ぶ（2 体が同じ checkout を触る） |
