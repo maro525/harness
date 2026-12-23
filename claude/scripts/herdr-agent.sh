@@ -25,11 +25,9 @@
 # the child managers a manager starts for itself):
 #   herdr-agent.sh manager [--label NAME] [--parent MANAGER] [--plan|--explain] [--root DIR] [-- ARGS...]
 #                                                       start or reuse this session's
-#                                                       manager at the source root
-#                                                       (~/src) and print its name. It
-#                                                       gets a workspace of its own
-#                                                       (manager-<label>), never a tab in
-#                                                       the caller's workspace.
+#                                                       manager as a tab in the
+#                                                       shared managers worktree
+#                                                       and print its name.
 #                                                       --parent starts it as a child
 #                                                       of that manager instead, and a
 #                                                       manager can hold several children
@@ -103,7 +101,7 @@
 #                     REF is an id (w2N) or a label (boss-harness), resolved from
 #                     `herdr workspace list`; anything but exactly one match is
 #                     exit 2. Refused by --topology workspace / worktree, and by
-#                     manager (a manager always gets a workspace of its own).
+#                     manager (managers use the shared managers worktree).
 #   --branch BR       worktree: branch to create (default: feature/<name>). Herdr's
 #                     own default would be "worktree/<random words>", which does not
 #                     follow docs/naming.md; an explicit --branch always wins
@@ -121,7 +119,7 @@
 #                     create nothing
 #   --explain         manager: print how this caller's session is decided (SESSION=, SOURCE=,
 #                     ANCESTORS=) and create nothing — paste it when no manager starts
-#   --root DIR        manager: where it runs (default: $HARNESS_MANAGER_ROOT or ~/src).
+#   --root DIR        manager: parent of the harness checkout (default: $HARNESS_MANAGER_ROOT or ~/src).
 #                     A manager steers repositories, so it sits at their parent
 #   --label NAME      manager: what the name is about (default: the caller's
 #                     repository, else the root's own name). The manager becomes
@@ -525,6 +523,9 @@ cmd_ensure() {
         tab_args+=(--workspace "$HERDR_WORKSPACE_ID")
       fi
       if ! created=$(herdr tab create "${tab_args[@]}" --no-focus 2>&1); then
+        if [[ "${SHARED_MANAGER_TAB:-false}" == true ]]; then
+          die "could not create a manager tab in managers: $created"
+        fi
         # No workspace to attach to (or the id is stale): fall back to a workspace.
         echo "herdr-agent: tab create failed — creating a workspace instead" >&2
         TOPOLOGY=workspace
@@ -614,28 +615,16 @@ cmd_ensure() {
   echo "STATE=started" >&2
 }
 
-# --- manager: one manager per caller session, at the source root -------------
+# --- manager: one manager per caller session in the shared managers worktree
 #
-# A PM never names its manager. The script decides, and a manager always runs at
-# the source root (~/src) because it steers repositories rather than working in
-# one, and in a workspace of its own (manager-<label>, topology=workspace) because
-# a tab in the caller's workspace would drag a director into the PM's desktop and
-# vanish with it. It never gets a worktree. Two sessions in the same repository get
-# two managers at the same root, the second with a suffixed name:
-#
-#   1. this session already holds a manager -> reuse it
-#   2. the name is free                    -> manager-<repo>, at the root
-#   3. another live session holds the name  -> manager-<repo>-<suffix>, same root
+# Each manager gets a named tab. Existing live sessions can be reused in their
+# original workspace so their conversation survives the placement change.
 #
 # <repo> is the caller's checkout, or --label when the caller knows the subject
 # better than the directory does (a repository that is not checked out here, or
 # one chat that spans several). The label changes the name and nothing else: the
 # root, the topology and the session rules above stay as they are. --workspace and
 # --topology are refused: the caller has no say in where a manager sits.
-#
-# A manager recorded before topology=workspace was still a live tab in the caller's
-# workspace. It is reused where it is (moving a running session would cost its
-# context); only managers started from now on get a workspace of their own.
 #
 # The work itself happens in the repository: see `worker` below.
 #
@@ -763,15 +752,60 @@ manager_log() {
     >>"$MANAGER_LOG" 2>/dev/null || true
 }
 
+manager_workspace() (
+  local repo="$MANAGER_ROOT/harness" list shared created existing
+  mkdir -p "$STATE_DIR" || die "could not create $STATE_DIR"
+  # Serialize first use across PM sessions, including discovery after creation.
+  exec 9>"$STATE_DIR/managers.lock" || die "could not open managers lock"
+  flock -x 9 || die "could not lock managers workspace"
+
+  list=$(herdr workspace list 2>&1) || die "herdr workspace list failed: $list"
+  shared=$(jq -er '
+    [.result.workspaces[] | select(.label == "managers")]
+    | if length == 0 then ""
+      elif length == 1 and .[0].worktree.is_linked_worktree then
+        .[0] | [.workspace_id, .worktree.checkout_path] | @tsv
+      else error("expected one linked worktree workspace named managers")
+      end' <<<"$list") || die "could not resolve the managers workspace"
+  if [[ -n "$shared" ]]; then
+    printf '%s\n' "$shared"
+    return 0
+  fi
+
+  existing=$(git -C "$repo" worktree list --porcelain) ||
+    die "could not list worktrees in $repo"
+  existing=$(awk '/^worktree / { path = substr($0, 10) }
+    /^branch refs\/heads\/managers$/ { print path; exit }' <<<"$existing")
+  if [[ -n "$existing" ]]; then
+    created=$(herdr worktree open --path "$existing" --label managers --no-focus 2>&1) ||
+      die "could not reopen managers worktree: $created"
+  else
+    created=$(herdr worktree create --cwd "$repo" --branch managers --label managers --no-focus 2>&1) ||
+      die "could not create managers worktree: $created"
+  fi
+  jq -er '
+    .result as $result
+    | [$result.workspace.workspace_id,
+       ($result.workspace.worktree.checkout_path // $result.workspace.identity_cwd // $result.worktree.path)]
+    | select(all(.[]; type == "string" and length > 0))
+    | @tsv' <<<"$created" || die "could not read the managers workspace location"
+)
+
+start_manager_tab() {
+  local shared SHARED_MANAGER_TAB=true
+  shared=$(manager_workspace) || exit 1
+  IFS=$'\t' read -r WORKSPACE REPO <<<"$shared"
+  NAME=$1 TOPOLOGY=tab
+  cmd_ensure
+  tag_manager "$NAME" "$2" "$REPO"
+}
+
 cmd_manager() {
   [[ -z "$WORK" ]] || die "--work is for worker / ensure, not a manager" 2
-  # A manager always gets a workspace of its own (manager-<label>), so neither the
-  # workspace nor the topology is the caller's to choose. Say so instead of letting
-  # the value fall through to `ensure` and die there with a message about tab.
   [[ -z "$WORKSPACE" ]] ||
-    die "--workspace is for worker / ensure — a manager always gets a workspace of its own (manager-<label>)" 2
+    die "--workspace is for worker / ensure — managers use the shared managers worktree" 2
   ((!TOPOLOGY_GIVEN)) ||
-    die "--topology is for worker / ensure — a manager is always topology=workspace (a workspace of its own)" 2
+    die "--topology is for worker / ensure — managers are tabs in the managers worktree" 2
   [[ -n "$KIND" ]] || KIND=claude
   [[ -z "$NAME" ]] ||
     die "manager takes no name — pass --label <name> to choose what it is about, and it decides the rest (docs/naming.md)" 2
@@ -814,14 +848,10 @@ cmd_manager() {
 
   dir=${REPO:-$PWD}
   dir=$(cd "$dir" && pwd) || die "not a directory: $dir"
-  # The manager is a director, not a worker: it always runs at the source root
-  # (~/src), so one manager can steer work in any repository underneath it. It
-  # never gets a worktree of its own.
   [[ -d "$MANAGER_ROOT" ]] ||
     die "manager root not found: $MANAGER_ROOT (set HARNESS_MANAGER_ROOT)" 1
 
-  # A child manager is one labelled part of a manager's scope. It sits at the root
-  # like any manager and reports to the manager that started it, which is recorded
+  # A child manager reports to the manager that started it, which is recorded
   # here so `inbox`, the watcher and herdr-cleanup.sh need no new rules.
   #
   # A manager starts its children by naming itself as the parent (`--parent
@@ -900,7 +930,7 @@ cmd_manager() {
       f=$(state_file "$name")
       [[ -f "$f" ]] || continue
       [[ "$(state_field "$f" parent)" == "$parent" ]] || continue
-      [[ "$(state_field "$f" repo)" == "$MANAGER_ROOT" ]] || continue
+      [[ "$(state_field "$f" repo)" == "$MANAGER_ROOT" || "$(state_field "$f" topology)" == tab && "$(state_field "$f" manager_repo)" == "$(state_field "$f" repo)" ]] || continue
       if manager_live "$name"; then
         if ((PLAN)); then
           printf 'PLAN name=%s topology=%s repo=%s parent=%s depth=%s session=%s\n' "$name" \
@@ -932,20 +962,18 @@ cmd_manager() {
         die "$canonical and $name are both taken — choose another --label" 1
     fi
     if ((PLAN)); then
-      printf 'PLAN name=%s topology=workspace repo=%s parent=%s depth=%s session=%s\n' \
-        "$name" "$MANAGER_ROOT" "$parent" "$depth" "$key"
+      printf 'PLAN name=%s topology=tab workspace=managers parent=%s depth=%s session=%s\n' \
+        "$name" "$parent" "$depth" "$key"
       printf '%s\n' "$name"
       return 0
     fi
-    NAME=$name TOPOLOGY=workspace REPO=$MANAGER_ROOT
-    cmd_ensure
-    tag_manager "$name" "$key" "$MANAGER_ROOT"
+    start_manager_tab "$name" "$key"
     f=$(state_file "$name")
     set_record_field "$f" parent "$parent"
     set_record_field "$f" boss "$parent"
     set_record_field "$f" depth "$depth"
     print_manager "$name" "$key" started
-    manager_log started "$key" "$MANAGER_ROOT" "$name"
+    manager_log started "$key" "$REPO" "$name"
     printf '%s\n' "$name"
     return 0
   fi
@@ -967,7 +995,7 @@ cmd_manager() {
     # A manager from before this rule sits in a repository checkout. It is not
     # this session's, and reusing it would put a manager back into a repo: leave
     # it for herdr-cleanup and start a fresh one at the root.
-    [[ "$(state_field "$f" repo)" == "$MANAGER_ROOT" ]] || continue
+    [[ "$(state_field "$f" repo)" == "$MANAGER_ROOT" || "$(state_field "$f" topology)" == tab && "$(state_field "$f" manager_repo)" == "$(state_field "$f" repo)" ]] || continue
     rec_session=$(state_field "$f" session)
     if [[ "$rec_session" != "$key" ]]; then
       [[ -z "$rec_session" ]] || continue
@@ -990,16 +1018,14 @@ cmd_manager() {
   # 2. the name is free: this session gets it.
   if ! manager_live "$canonical"; then
     if ((PLAN)); then
-      printf 'PLAN name=%s topology=workspace repo=%s session=%s\n' "$canonical" "$MANAGER_ROOT" "$key"
+      printf 'PLAN name=%s topology=tab workspace=managers session=%s\n' "$canonical" "$key"
       printf '%s\n' "$canonical"
       return 0
     fi
-    NAME=$canonical TOPOLOGY=workspace REPO=$MANAGER_ROOT
-    cmd_ensure
-    tag_manager "$canonical" "$key" "$MANAGER_ROOT"
+    start_manager_tab "$canonical" "$key"
     set_record_field "$(state_file "$canonical")" depth 0
     print_manager "$canonical" "$key" started
-    manager_log started "$key" "$MANAGER_ROOT" "$canonical"
+    manager_log started "$key" "$REPO" "$canonical"
     printf '%s\n' "$canonical"
     return 0
   fi
@@ -1017,16 +1043,14 @@ cmd_manager() {
     return 0
   fi
   if ((PLAN)); then
-    printf 'PLAN name=%s topology=workspace repo=%s session=%s\n' "$name" "$MANAGER_ROOT" "$key"
+    printf 'PLAN name=%s topology=tab workspace=managers session=%s\n' "$name" "$key"
     printf '%s\n' "$name"
     return 0
   fi
-  NAME=$name TOPOLOGY=workspace REPO=$MANAGER_ROOT
-  cmd_ensure
-  tag_manager "$name" "$key" "$MANAGER_ROOT"
+  start_manager_tab "$name" "$key"
   set_record_field "$(state_file "$name")" depth 0
   print_manager "$name" "$key" started
-  manager_log started "$key" "$MANAGER_ROOT" "$name"
+  manager_log started "$key" "$REPO" "$name"
   printf '%s\n' "$name"
 }
 
