@@ -5,7 +5,7 @@
   1. Herdr         サーバーの生存と agent 一覧（`herdr status server` / `herdr agent list`）
   2. セッション記録  ~/.cache/harness/herdr-agents/*.json（旧 consult.sh の herdr-consult/ もあれば見る）と Herdr の実体の突き合わせ
   3. ロック         ~/.local/share/harness/locks/*.lock（lease の更新時刻と TTL。*.lock.guard は数えない）
-  4. タスクファイル  ~/.local/share/harness/tasks/<repo>/task-*.md の `## Meta` の status
+  4. タスクファイル  ~/.local/share/harness/tasks/<repo>/task-*.md の `## Meta` の status と見出し（内容）
   5. worktree      ~/.herdr/worktrees/<repo>/<branch>（記録のある・無い）
   6. inbox         ~/.cache/harness/inbox/<boss>/*.md の未読数（既読化しない）
   7. board         ~/.local/share/harness/board/*.md の効いている共通指示（retire 済み・期限切れは除く）
@@ -278,8 +278,24 @@ def task_status(path: Path) -> str:
     return m.group(1).strip() if m and m.group(1).strip() else "未記入"
 
 
+def task_title(path: Path) -> str:
+    """見出し（`# Task: NANCO-3931 — aboutページへの反映`）から内容だけを取る。無ければ空。"""
+    try:
+        text = path.read_text()
+    except (OSError, ValueError):
+        return ""
+    m = re.search(r"^#[ \t]+(.+)$", text, re.MULTILINE)
+    if not m:
+        return ""
+    return re.sub(r"^Task:[ \t]*", "", m.group(1).strip())
+
+
+def clip(text: str, width: int = 110) -> str:
+    return text if len(text) <= width else text[: width - 1] + "…"
+
+
 def section_tasks(repo: str | None, full: bool) -> None:
-    rows: list[tuple[str, str, str]] = []  # (repo, file, status)
+    rows: list[tuple[str, str, str, str]] = []  # (repo, file, status, title)
     try:
         buckets = sorted(p for p in TASKS_ROOT.glob("*") if p.is_dir())
     except OSError:
@@ -289,11 +305,12 @@ def section_tasks(repo: str | None, full: bool) -> None:
         if repo and repo not in names:
             continue
         for path in sorted(bucket.glob("task-*.md")):
-            rows.append((names[-1], path.name, task_status(path)))
+            rows.append((names[-1], path.name, task_status(path), task_title(path)))
     active = [r for r in rows if r[2].startswith(ACTIVE_STATUSES)]
     by_repo = Counter(r[0] for r in rows)
     head("タスクファイル", f"{len(rows)} 件 / 実行中 {len(active)} 件（repo: {', '.join(f'{k} {v}' for k, v in sorted(by_repo.items())) or 'なし'}）")
-    listed([f"{st:<14} {name}  [{r}]" for r, name, st in (rows if full else active)], full)
+    # 番号だけでは内容が分からないので、見出しを添える（無ければファイル名）。
+    listed([f"{st:<14} {clip(title) or name}  [{r}]" for r, name, st, title in (rows if full else active)], full)
 
 
 # --- 5. worktree -------------------------------------------------------------

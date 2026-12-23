@@ -21,7 +21,7 @@ echo '{broken' > "$C/herdr-agents/bad.json"
 printf 'key=repo-a-live\nrunner=pi\ncwd=/x/elsewhere\nttl=45m\nupdated_epoch=%s\n' "$now" > "$D/locks/repo-a-live.lock"
 printf 'key=repo-a-old\nrunner=pi\ncwd=/x/elsewhere\nttl=45m\nupdated_epoch=%s\n' "$((now - 99999))" > "$D/locks/repo-a-old.lock"
 : > "$D/locks/repo-a-old.lock.guard"
-printf '## Meta\n- status: implementing\n' > "$D/tasks/repo-a/task-X-1.md"
+printf '# Task: X-1 — 見出しの内容\n\n## Meta\n- status: implementing\n' > "$D/tasks/repo-a/task-X-1.md"
 printf '## Meta\n- status: done\n' > "$D/tasks/repo-b/task-X-2.md"
 : > "$C/inbox/boss-a/r1.md"; : > "$C/inbox/boss-a/r2.md"; : > "$C/inbox/boss-a/done/old.md"
 mkdir -p "$D/board/retired"
@@ -42,6 +42,7 @@ expect "herdr unreachable is 確認不可, not stopped" '■ Herdr +確認不可
 expect "sessions: broken record and unknown liveness" 'セッション記録 +2 件'
 expect "locks: guard not counted, expired detected" 'ロック +2 件（expired 1, live 1）'
 expect "tasks: counts all, lists active only" 'タスクファイル +2 件 / 実行中 1 件'
+expect "task line shows the H1 content, not only the file name" 'implementing +X-1 — 見出しの内容'
 expect "worktree in use by a record" 'worktree +1 件（in-use 1）'
 expect "inbox counts unread, ignores done/" '未読 2 件'
 expect "board lists what is in force" '■ board +1 件が効いている'
@@ -63,6 +64,7 @@ printf '## Meta\n- status:\n- branch: x\n## team-implement\n- status: implementi
 out=$(python3 -I "$SCRIPT" --repo repo-b --all --no-checks 2>&1)
 expect "empty status is 未記入, not the next line" '未記入'
 expect "status outside ## Meta is ignored" '実行中 0 件'
+expect "task without an H1 still shows the file name" 'task-X-3\.md'
 
 out=$(HARNESS_STATUS_HERDR_TIMEOUT= HARNESS_STATUS_CHECK_TIMEOUT=abc python3 -I "$SCRIPT" --no-checks 2>&1); code=$?
 (( code == 0 )) && echo "ok   bad timeout env does not abort" || { echo "FAIL bad timeout env exit $code"; fails=$((fails + 1)); }
