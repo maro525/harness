@@ -474,6 +474,12 @@ run_cleanup() {
           printf '  in use  %s\n' "$wt_path"
           continue
         fi
+        # The shared managers worktree holds every manager tab (herdr-agent.sh manager).
+        # It is infrastructure, not a leftover: never offer to remove it.
+        if [[ "$(git -C "$wt_path" rev-parse --abbrev-ref HEAD 2>/dev/null)" == "managers" ]]; then
+          printf '  keep    %-52s (shared managers worktree)\n' "$wt_path"
+          continue
+        fi
         wt_key=$(printf '%s--%s' "$(basename "$(dirname "$wt_path")")" "$(basename "$wt_path")" |
           LC_ALL=C sed 's/[^A-Za-z0-9._-]/-/g')
         wt_owner=""
