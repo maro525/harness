@@ -56,6 +56,7 @@ $ARGUMENTS
 - orchestrate はメインのセッションで動き、各 command は fork（バックグラウンド）で動く。command を起動したら**完了通知で返却を受け取るまで次の手順に進まない**
 - 各 command は TASK_FILE への書き込みと Linear への投稿をしない（startproject は Write / Edit を持たない）。OUTPUT フォーマットで返却するので、**書き込みと Linear 投稿は orchestrator が行う**。返却が OUTPUT フォーマットに従っていなければ、command に整形し直させてから書き込む
 - git は `$HOME/.claude/rules/tool-routing.md` の「Git Operations」に従う。deploy は 6a（`/deploy`: コード commit → push → PR / MR。作業ブランチに留まる）→ 6b（orchestrator が作業ブランチ上で `## deploy` と `status: in-review` を書く）→ 6c（分岐元に戻る）の 3 段。**TASK_FILE はリポジトリ外（`~/.local/share/harness/tasks/{repo}/`）にあり、コミットしない**
+- **フェーズの仕事は自分で打たない**: テスト・ビルド・lint・型検査・リポジトリの編集・commit / push / ブランチ作成 / PR 作成は command（フェーズ）の仕事。orchestrator が自分でやる git 書き込みは 6c の分岐元へ戻る操作だけ（`git status` / `diff` / `log` の読み取りは可）。自分で打つと同じ確認を orchestrator とフェーズが 2 回買う（2026-12-15 は 1 タスクの orchestrator がテスト・ビルド・lint を 172 手ぶん自分で打ち、そのタスクだけで $107 かかった）。**同じ確認を 2 回打ったら 3 回目は打たない** — 落ちたコマンド・出力・指す先のファイルを次のフェーズのプロンプトか TASK_FILE に書いて渡す（直らない原因はたいてい前提——DB の接続先・環境変数・テストの起動方法——で、それはプロンプトに書くもの）
 
 **原則として止まるのは以下の Gate のみ。** ただし各 command が途中でユーザーに確認を求めた場合（startproject の要件ヒアリングなど）は、それに従う。
 
