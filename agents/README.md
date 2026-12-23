@@ -26,7 +26,7 @@ agents/
     └── deploy/SKILL.md          # commit → push → PR/MR（gh / glab）、#### PR / MR + AI 行 + 紐づけ行。作業ブランチに留まる（TASK_FILE のコミットと分岐元への復帰は呼び出し元）
 ```
 
-配布先は `~/.agents/skills/{name}/`（`./sync-agents.sh`）。Cline だけは `~/.cline/skills/{name}` → `~/.agents/skills/{name}` の symlink で読ませる。WSL 側の Cursor は Windows プロファイルのコピーを見ないので、`~/.cursor/skills/{name}` にも同じ symlink を張る。
+配布先は `~/.agents/skills/{name}/`（`./sync-agents.sh`）。Cline だけは `~/.cline/skills/{name}` → `~/.agents/skills/{name}` の symlink で読ませる。WSL 側の Cursor は Windows プロファイルのコピーを見ないので、`~/.cursor/skills/{name}` にも同じ symlink を張る。`.serena/`（Serena がその場で作る作業ディレクトリ）は配布物ではないので同期しない。
 
 ## 共通規約
 
