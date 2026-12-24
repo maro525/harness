@@ -380,6 +380,25 @@ The task file is created and updated with ~/.claude/scripts/task-file.sh
 EOF
 }
 
+# codex の writable_roots に渡す git ディレクトリ（JSON 配列の中身）。
+# 通常の checkout は $REPO/.git だけ。worktree では $REPO/.git がファイルなので
+# bubblewrap が "Not a directory" で起動できない。commit に要る実体
+# （worktree 自身の gitdir と、objects / refs を持つ common dir）を渡す。
+git_writable_roots() { # repo -> JSON array items (e.g. "<main>/.git/worktrees/x","<main>/.git")
+  local repo=$1 dir out=""
+  local -a dirs=()
+  mapfile -t dirs < <(git -C "$repo" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)
+  ((${#dirs[@]})) || dirs=("$repo/.git")
+  local -A seen=()
+  for dir in "${dirs[@]}"; do
+    # only real directories (an old git echoes unknown flags; a file root breaks bubblewrap)
+    [[ -d "$dir" && -z "${seen[$dir]:-}" ]] || continue
+    seen[$dir]=1
+    out+="${out:+,}\"$dir\""
+  done
+  printf '%s' "$out"
+}
+
 build_cmd() { # spec prompt tmpdir -> fills global CMD
   local spec=$1 prompt=$2 tmp=$3
   local cli model level
@@ -413,7 +432,7 @@ build_cmd() { # spec prompt tmpdir -> fills global CMD
       ;;
     codex)
       CMD=(codex exec -s workspace-write
-        -c "sandbox_workspace_write.writable_roots=[\"$REPO/.git\"]"
+        -c "sandbox_workspace_write.writable_roots=[$(git_writable_roots "$REPO")]"
         -o "$tmp/last.md")
       [[ -n "$model" ]] && CMD+=(-m "$model")
       [[ -n "$level" ]] && CMD+=(-c "model_reasoning_effort=$level")
