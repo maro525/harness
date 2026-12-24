@@ -116,12 +116,12 @@ orchestrate のフェーズ指定モードは探索に頼らず、プロンプ�
 | `opencode` | `opencode run --agent build --dangerously-skip-permissions "{prompt}"` | `-m {provider/model}` |
 | `opencode2` | `opencode2 run --standalone --agent build --auto "{prompt}"` | `-m {provider/model}#{variant}` |
 | `claude` | `claude -p --model {model} --permission-mode auto "--allowedTools={tools}" "{prompt}"` | `--model {model}` |
-| `codex` | `codex exec -s workspace-write -c 'sandbox_workspace_write.writable_roots=["{repo}/.git"]' -o {last} "{prompt}"`。deploy は push のため `-c 'sandbox_workspace_write.network_access=true'` を加える | `-m {model}` |
+| `codex` | `codex exec -s workspace-write -c 'sandbox_workspace_write.writable_roots=[<roots>]' -o {last} "{prompt}"`。`<roots>` は `git -C {repo} rev-parse --path-format=absolute --git-dir --git-common-dir` の重複除去（通常の checkout は `"{repo}/.git"` の 1 つ、worktree は `--git-dir` と `--git-common-dir` の絶対パス 2 つ）。deploy は push のため `-c 'sandbox_workspace_write.network_access=true'` を加える | `-m {model}` |
 
 - モデル名は**変換せずそのまま**渡す（各 CLI で通る名前をユーザーが指定する）
 - **claude の `--allowedTools` は `=` 形式で渡す**（`--allowedTools=Read,Write,...`）。空白区切りだと後ろのプロンプトがツール名として吞み込まれ、`Input must be provided either through stdin or as a prompt argument` で落ちる
 - **claude は `--permission-mode auto` を付ける**（承認ダイアログで止まらないため。非対話で書き込みを拒否させない）。`--dangerously-skip-permissions` は使わない
-- **codex に `-s danger-full-access` は使わない。** `workspace-write` は writable root 配下の `.git` を読み取り専用にするため、`git checkout -b` / `git commit` が失敗する。`.git` を `writable_roots` に足せば足り、deploy の push は `network_access=true` で通る（キー名は codex の config reference `sandbox_workspace_write.writable_roots` / `.network_access`）。codex を更新したら `codex exec --help` と config reference でキー名が生きているか確認する
+- **codex に `-s danger-full-access` は使わない。** `workspace-write` は writable root 配下の `.git` を読み取り専用にするため、`git checkout -b` / `git commit` が失敗する。`writable_roots` に git の書き込み先を足せば足り、そのパスは `git -C {repo} rev-parse --path-format=absolute --git-dir --git-common-dir` で取る（重複を除き、実在するディレクトリだけを渡す。rev-parse が失敗したら `{repo}/.git` に退避）。通常の checkout は両方が `{repo}/.git` なので 1 つ、worktree は `--git-dir`（`<main>/.git/worktrees/<name>`、HEAD・index・per-worktree の ref）と `--git-common-dir`（`<main>/.git`、objects・refs・packed-refs）の 2 つで、commit には両方が要る。worktree の `.git` はファイルなので、`{repo}/.git` をそのまま渡すと bubblewrap が `Not a directory` (os error 20) で落ちる。deploy の push は `network_access=true` で通る（キー名は codex の config reference `sandbox_workspace_write.writable_roots` / `.network_access`）。codex を更新したら `codex exec --help` と config reference でキー名が生きているか確認する
 - codex の最終メッセージは `-o {last}`（`--output-last-message`）でファイルに取る。stdout は `--json` を付けなくてもイベントログが混ざるので、そこから拾わない
 - `which -a codex` で複数見つかる環境（WSL で Windows 側の `npm` の codex が先に来る等）では、PATH の先頭がどちらかを `codex --version` で確認してから使う
 - cline の `--json` は 1 行 1 JSON のストリーム（`text` はエスケープ済み）。最終メッセージは `"type":"run_result"` 行の `text`（下記「最終メッセージの取り出し」）
