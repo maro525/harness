@@ -290,12 +290,28 @@ def task_title(path: Path) -> str:
     return re.sub(r"^Task:[ \t]*", "", m.group(1).strip())
 
 
+def task_ai(path: Path) -> str:
+    """担当 AI。最後の `AI: codex/gpt-6-sol（…）` から、無ければ Meta の `runner:`。"""
+    try:
+        text = path.read_text()
+    except (OSError, ValueError):
+        return ""
+    found = re.findall(r"^AI:[ \t]*(.+)$", text, re.MULTILINE)
+    if found:
+        value = re.sub(r"[（(].*?[）)]\s*$", "", found[-1].strip())
+        if value:
+            return value
+    meta = re.search(r"^## Meta[ \t]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    m = re.search(r"^- runner:[ \t]*(.*)$", meta.group(1), re.MULTILINE) if meta else None
+    return m.group(1).strip() if m and m.group(1).strip() else ""
+
+
 def clip(text: str, width: int = 110) -> str:
     return text if len(text) <= width else text[: width - 1] + "…"
 
 
 def section_tasks(repo: str | None, full: bool) -> None:
-    rows: list[tuple[str, str, str, str]] = []  # (repo, file, status, title)
+    rows: list[tuple[str, str, str, str, str]] = []  # (repo, file, status, title, ai)
     try:
         buckets = sorted(p for p in TASKS_ROOT.glob("*") if p.is_dir())
     except OSError:
@@ -305,12 +321,13 @@ def section_tasks(repo: str | None, full: bool) -> None:
         if repo and repo not in names:
             continue
         for path in sorted(bucket.glob("task-*.md")):
-            rows.append((names[-1], path.name, task_status(path), task_title(path)))
+            rows.append((names[-1], path.name, task_status(path), task_title(path), task_ai(path)))
     active = [r for r in rows if r[2].startswith(ACTIVE_STATUSES)]
     by_repo = Counter(r[0] for r in rows)
     head("タスクファイル", f"{len(rows)} 件 / 実行中 {len(active)} 件（repo: {', '.join(f'{k} {v}' for k, v in sorted(by_repo.items())) or 'なし'}）")
-    # 番号だけでは内容が分からないので、見出しを添える（無ければファイル名）。
-    listed([f"{st:<14} {clip(title) or name}  [{r}]" for r, name, st, title in (rows if full else active)], full)
+    # 番号だけでは内容が分からないので、見出しと担当 AI を添える（無ければファイル名、AI が不明なら CLI すら書かない）。
+    listed([f"{st:<14} {clip(title) or name}  [{r}]" +
+            (f"  ai={ai}" if ai else "") for r, name, st, title, ai in (rows if full else active)], full)
 
 
 # --- 5. worktree -------------------------------------------------------------
