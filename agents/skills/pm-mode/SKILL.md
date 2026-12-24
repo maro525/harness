@@ -148,14 +148,15 @@ manager が止まって見えたら、まず `ask <manager>` を 1 回だけ投�
 
 ### 表に書くこと
 
-| タスク | いま | 担当 | 次 | 待ち |
+| タスク | いま | 担当 AI | 次 | 待ち |
 |---|---|---|---|---|
-| NANCO-3890 類似アイテム検索 | 実装・テスト済み / 未コミット | codex | 実モデルでの確認 | 人 |
-| NANCO-3894 ロット作成 | 実装中 | manager → orchestrate | 実装とレビュー | なし |
-| AI チャット Storybook | 表示確認済み / 未コミット | codex | コミットして PR | なし |
-| 3757・3764 ローカル検証 | 合格 | manager | なし | なし |
+| NANCO-3890 類似アイテム検索 | 実装・テスト済み / 未コミット | codex/gpt-6-sol | 実モデルでの確認 | 人 |
+| NANCO-3894 ロット作成 | 実装中 | manager-nanco-next (claude/opus) → orchestrate (codex/gpt-6.2-sol) | 実装とレビュー | なし |
+| AI チャット Storybook | 表示確認済み / 未コミット | claude/sonnet | コミットして PR | なし |
+| 3757・3764 ローカル検証 | 合格 | manager (claude/opus) | なし | なし |
 
 - 1 行 1 タスク。**動いていないタスクも載せ**、状態が同じならそう書く（変化なし）
+- 「担当 AI」の欄は **CLI/モデル** で書く（例: `codex/gpt-6-sol`、`claude/opus`、`manager (claude/opus) → orchestrate (codex/gpt-6.2-sol)`）。CLI だけでは足りない（同じ codex でも安いモデルと高いモデルで判断が違う）。出どころは、`harness-status.py` のタスク行末の `ai=` → TASK_FILE の最後の `AI: …`（各フェーズが書く）→ `## Meta` の `runner:`（CLI だけ）の順。モデルがどこにも無ければ `codex（モデル不明）` のように書く。**空欄で済ませない**
 - 「タスク」の欄は**番号＋内容**で書く（例: `NANCO-3931 aboutページへの反映`）。内容は `harness-status.py` のタスク行の見出しから取り、そこに無ければ TASK_FILE の `# Task: …`、Linear に題があるならその題。**番号と status だけの行を並べない**（人が内容を知らないと取捨も判断もできない）。内容がどこにも無ければ「内容未確認」と書く
 - 表から落としてよいのは `## Meta` の `status:` が終端（`done` / `deployed` / `merged` / `abandoned`）のものだけ。落とす回に「完了」として 1 行書き、次の回から外す
 - 状態は記録で確かめる。確かめられないものは「未確認」と書く（推測で埋めない）

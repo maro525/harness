@@ -21,7 +21,8 @@ echo '{broken' > "$C/herdr-agents/bad.json"
 printf 'key=repo-a-live\nrunner=pi\ncwd=/x/elsewhere\nttl=45m\nupdated_epoch=%s\n' "$now" > "$D/locks/repo-a-live.lock"
 printf 'key=repo-a-old\nrunner=pi\ncwd=/x/elsewhere\nttl=45m\nupdated_epoch=%s\n' "$((now - 99999))" > "$D/locks/repo-a-old.lock"
 : > "$D/locks/repo-a-old.lock.guard"
-printf '# Task: X-1 — 見出しの内容\n\n## Meta\n- status: implementing\n' > "$D/tasks/repo-a/task-X-1.md"
+printf '# Task: X-1 — 見出しの内容\n\n## Meta\n- status: implementing\n- runner: codex\n' > "$D/tasks/repo-a/task-X-1.md"
+printf '# Task: X-4 — AI 行を持つ\n\n## Meta\n- status: reviewing\n- runner: codex\n\n## team-implement\nAI: claude/sonnet（2026-12-23 14:21）\n' > "$D/tasks/repo-a/task-X-4.md"
 printf '## Meta\n- status: done\n' > "$D/tasks/repo-b/task-X-2.md"
 : > "$C/inbox/boss-a/r1.md"; : > "$C/inbox/boss-a/r2.md"; : > "$C/inbox/boss-a/done/old.md"
 mkdir -p "$D/board/retired"
@@ -41,8 +42,10 @@ expect() { # name pattern
 expect "herdr unreachable is 確認不可, not stopped" '■ Herdr +確認不可'
 expect "sessions: broken record and unknown liveness" 'セッション記録 +2 件'
 expect "locks: guard not counted, expired detected" 'ロック +2 件（expired 1, live 1）'
-expect "tasks: counts all, lists active only" 'タスクファイル +2 件 / 実行中 1 件'
+expect "tasks: counts all, lists active only" 'タスクファイル +3 件 / 実行中 2 件'
 expect "task line shows the H1 content, not only the file name" 'implementing +X-1 — 見出しの内容'
+expect "task line carries the runner when there is no AI: line" 'X-1 — 見出しの内容 +\[repo-a\] +ai=codex'
+expect "the last AI: line wins and its date is dropped" 'X-4 — AI 行を持つ +\[repo-a\] +ai=claude/sonnet'
 expect "worktree in use by a record" 'worktree +1 件（in-use 1）'
 expect "inbox counts unread, ignores done/" '未読 2 件'
 expect "board lists what is in force" '■ board +1 件が効いている'
