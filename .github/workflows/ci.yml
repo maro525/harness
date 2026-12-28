@@ -15,7 +15,7 @@ jobs:
           python-version: "3.11"
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
       - name: Install pytest
         run: python3 -m pip install pytest
       - name: Syntax check shell scripts
