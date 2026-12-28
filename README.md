@@ -8,6 +8,34 @@ Each phase's record lives **outside the repository** in a markdown task file
 (`~/.local/share/harness/tasks/{repo}/task-*.md`, the *TASK_FILE*). Worktrees
 are shared per repository, so your checkout and pull requests stay clean.
 
+## Overview
+
+```
+                                human
+                                 │
+                                 ▼
+┌────────────────── Herdr · sessions / tabs / worktrees ──────────────────┐
+│                          PM (pm-<repo>)                                 │
+│                                 │ ask                                   │
+│                     manager (manager-<repo>) ─▶ child manager (opt.)    │
+│                                 │ delegate                              │
+│        ┌─────────────────┬──────┴─────────┬──────────────┐              │
+│        ▼                 ▼                ▼              ▼              │
+│  orchestrate-A     orchestrate-B     architect-*     consult-*          │
+│        │                 │                                              │
+│        └────────┬────────┘                                              │
+│                 ▼   parallel: 1 worktree + 1 tab per task               │
+│  startproject ─G1─▶ team-implement ─▶ team-review ─▶ deploy ─G2─▶ PR/MR │
+│                            ▲               │                            │
+│                            └───────────────┘  FAIL                      │
+│  optional: Linear · board · kanban                                      │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+Runners: Claude Code · OpenCode · pi · Codex · Cline · Cursor
+
+[`docs/architecture.md`](docs/architecture.md)
+
 ## What you get
 
 - **Core workflow**: orchestrator, four phase definitions, phase contract, and a
