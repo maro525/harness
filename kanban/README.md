@@ -8,7 +8,7 @@ A read-only kanban board over the `TASK_FILE` markdown documents that
 Point it at a folder, get a board.
 
 ```bash
-python3 -m taskboard ~/.local/share/harness/tasks/nanco-next --open
+python3 -m taskboard ~/.local/share/harness/tasks/myapp --open
 python3 -m taskboard -r ~/.local/share/harness/tasks          # every repository
 ```
 
@@ -52,10 +52,10 @@ takes the furthest-along one, and it tells you when they disagree.
 
 ```bash
 # one repository
-python3 -m taskboard ~/.local/share/harness/tasks/nanco-next
+python3 -m taskboard ~/.local/share/harness/tasks/myapp
 
 # several repositories
-python3 -m taskboard ~/.local/share/harness/tasks/nanco-next ~/.local/share/harness/tasks/artience-web
+python3 -m taskboard ~/.local/share/harness/tasks/myapp ~/.local/share/harness/tasks/otherapp
 
 # every repository (searches for folders holding task-*.md)
 python3 -m taskboard --recursive ~/.local/share/harness/tasks
@@ -100,11 +100,11 @@ PR is open and awaiting merge, so they map to **deploy** (where `/orchestrate`
 leaves a finished task); the review phase itself is `reviewing`.
 
 **Evidence** — which process sections hold real content (template comments,
-`N/A`, `未着手` and similar placeholders do not count, and neither do bare
+`N/A`, `未着手` (legacy "not started") and similar placeholders do not count, and neither do bare
 headings: a `## startproject` holding only `### Brief / Design / Plan` and
 comments is empty): `## startproject`, `## team-implement`, `## team-review`,
-`## deploy`. Only the `##` heading decides the section; the `### {m}回目` /
-`### 案 {k}` sub-headings and the `AI:` / `採用:` lines inside them do not
+`## deploy`. Only the `##` heading decides the section; the `### round {m}` / legacy `### {m}回目`, `### option {k}` / legacy `### 案 {k}`
+sub-headings and the `AI:` / `採用:` (adopted) lines inside them do not
 move a card. Files written before the current layout are still read: the old
 section names (`## Brief`, `## Implementation Notes`, `## Review`) count for
 the same phases, and so do their Decision Log entry prefixes
@@ -112,10 +112,10 @@ the same phases, and so do their Decision Log entry prefixes
 Those prefixes are matched only at the start of a list item; a `[deploy]`
 mentioned in prose is not evidence that deploy ran.
 
-One cap on evidence: when the latest `### {m}回目` under `## team-review`
+One cap on evidence: when the latest review round (`### round {m}` / legacy `### {m}回目`) under `## team-review`
 carries a FAIL verdict (`**VERDICT: FAIL**`, `#### 判定: FAIL` and the other
 spellings in use), the task was sent back at Gate 2, so the review content
-counts as evidence of **implementing**, not review. A later `### {m+1}回目`
+counts as evidence of **implementing**, not review. A later round (`### round {m+1}` / legacy `### {m+1}回目`)
 with a PASS lifts the cap again; a filled `## deploy` always wins over it. The
 verdict is the last one written under the highest round number, so a second
 AI's PASS on the same round overrides an earlier FAIL. Verdicts and round
@@ -133,16 +133,16 @@ file.
 ## Pending questions
 
 `/orchestrate` relays its questions to the Linear issue and records each one in
-`.claude/logs/ask-{LINEAR_ID}-{phase}-{YYYYMMDD-HHMM}.md` (see "質問の中継
-（Linear）" in `claude/commands/orchestrate.md`). The board reads those logs so
+`.claude/logs/ask-{LINEAR_ID}-{phase}-{YYYYMMDD-HHMM}.md` (see the Linear question-relay section in `claude/commands/orchestrate.md` and `docs/optional/linear.md`). The board reads those logs so
 a task that is blocked on a person is obvious at a glance.
 
 - **Where it looks.** For the legacy `.claude/docs/decisions` layout, only the
   sibling `.claude/logs` folder, non-recursively. A task folder outside that
   layout (including `~/.local/share/harness/tasks/{repo}/`) gets no questions:
   there is no well-defined logs folder to trust.
-- **What counts.** The last `#### 待機状態` block in the file is the current
-  one (later rounds are appended under `## 往復 {r}`). Only `state: waiting` is
+- **What counts.** The last `#### 待機状態` (waiting-state) block in the file is the current
+  one (later rounds are appended under `## 往復 {r}`). These literal tokens
+  are the current log format. Only `state: waiting` is
   shown; `resolved`, `expired` and `terminal` are not. If one task has several
   waiting logs, the newest `posted_at` wins, then the newest file.
 - **On the card.** A blue highlight and a `waiting` badge, plus the question
@@ -175,7 +175,7 @@ logs (JSONL) are never read.
 | Source | Gives |
 |---|---|
 | `herdr agent list` (every 3 s, 2 s timeout) | Which sessions are alive, and their status (`idle` / `working` / `done`) |
-| `~/.cache/harness/herdr-agents/*.json`, `herdr-consult/*.json`（旧 consult.sh の記録） | Who started whom (`boss`, `owner`), kind, model, repo, `created` |
+| `~/.cache/harness/herdr-agents/*.json`, `herdr-consult/*.json` (legacy consult.sh records) | Who started whom (`boss`, `owner`), kind, model, repo, `created` |
 | `~/.cache/harness/inbox/<boss>/` (and `done/`, newest 50) | Reports and questions; header plus a 300-character preview |
 | `$HARNESS_LOCKS_DIR` or `~/.local/share/harness/locks/*.lock` | Held task locks (`updated_epoch + ttl` judges expiry, in the browser) |
 | `~/.cache/harness/herdr-worktrees/*.json` | Worktrees handed to agents (path, branch) |

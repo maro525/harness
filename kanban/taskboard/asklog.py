@@ -2,9 +2,9 @@
 
 `/orchestrate` posts questions to the Linear issue and records each one in
 `.claude/logs/ask-{LINEAR_ID}-{phase}-{YYYYMMDD-HHMM}.md`: the question text,
-then a `#### 待機状態` block of `- key: value` lines. Later rounds are appended
-to the same file under `## 往復 {r}` and get a fresh block, so the *last* block
-in the file is the current one. When an answer arrives the block flips to
+then a `#### WAITING STATE` block of `- key: value` lines. Later rounds are appended
+to the same file under `## exchange {r}` and get a fresh block, so the *last* block
+in the file is the current one. Legacy Japanese headings (`#### 待機状態`, `## 往復 {r}`) are still read. When an answer arrives the block flips to
 `state: resolved`.
 
 Only `state: waiting` matters to the board. Like the TASK_FILE parser this
@@ -40,9 +40,9 @@ ASK_NAME_RE = re.compile(
     r"-(?P<stamp>\d{8}-\d{4})\.md\Z"
 )
 
-WAIT_HEADING = "待機状態"
+WAIT_HEADINGS: frozenset[str] = frozenset({"waiting state", "待機状態"})
 #: `####` sections that are bookkeeping, not question text.
-NON_QUESTION_HEADINGS: frozenset[str] = frozenset({WAIT_HEADING, "回答", "state"})
+NON_QUESTION_HEADINGS: frozenset[str] = frozenset({"waiting state", "待機状態", "answer", "回答", "state"})
 
 #: Ask logs are a few KB. Anything larger is not one and is skipped whole
 #: (parsing a truncated prefix could pick up a stale block).
@@ -64,12 +64,12 @@ _FIELD_RE = re.compile(r"^\s*[-*]\s+([A-Za-z_][A-Za-z0-9_]*)\s*:(.*)$")
 #: Python's int-from-string digit limit (a huge number in an untrusted log
 #: would otherwise raise ValueError out of the parser). Matched against the
 #: already-trimmed heading title, so nothing may follow the number.
-_ROUND_RE = re.compile(r"^往復\s*([0-9]{1,4})$")
+_ROUND_RE = re.compile(r"^(?:exchange|往復)\s*([0-9]{1,4})$", re.IGNORECASE)
 WAIT_HEADING_LEVEL = 4
 #: Opening/closing code fence: three or more backticks or tildes.
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 #: Summary items. The captured text is trimmed in `_collect`.
-_SUMMARY_QUESTION_RE = re.compile(r"^\s*[-*]\s*質問\s*[:：](.*)$")
+_SUMMARY_QUESTION_RE = re.compile(r"^\s*[-*]\s*(?:question|質問)\s*[:：](.*)$", re.IGNORECASE)
 _SUMMARY_Q_RE = re.compile(r"^\s*(?:\*\*)?Q[0-9]+\s*[.．](?:\*\*)?(.*)$")
 HTML_COMMENT_OPEN = "<!--"
 HTML_COMMENT_CLOSE = "-->"
@@ -114,7 +114,7 @@ def parse_ask_text(
         for line in _strip_html_comments(normalized).split("\n")
     ]
     fenced = _fenced_lines(lines)
-    block_at = _last_heading_index(lines, fenced, WAIT_HEADING, WAIT_HEADING_LEVEL)
+    block_at = _last_heading_index(lines, fenced, WAIT_HEADINGS, WAIT_HEADING_LEVEL)
     if block_at is None:
         return None
     fields = _read_fields(lines, fenced, block_at + 1)
@@ -181,7 +181,7 @@ def _strip_inline_comment(value: str) -> str:
 def _fenced_lines(lines: list[str]) -> list[bool]:
     """Per line: True if it is a code fence line or inside a fenced block.
 
-    Quoted Linear content may contain a fenced sample of a `#### 待機状態`
+    Quoted Linear content may contain a fenced sample of a `#### WAITING STATE`
     block; those lines must not count as structure. As in CommonMark, a fence
     closes on the same character repeated at least as many times with nothing
     but spaces after it; an unclosed fence runs to EOF.
@@ -206,13 +206,15 @@ def _fenced_lines(lines: list[str]) -> list[bool]:
     return fenced
 
 
-def _last_heading_index(lines: list[str], fenced: list[bool], title: str, level: int) -> int | None:
+def _last_heading_index(
+    lines: list[str], fenced: list[bool], titles: frozenset[str], level: int
+) -> int | None:
     found: int | None = None
     for index, line in enumerate(lines):
         if fenced[index]:
             continue
         heading = _heading(line)
-        if heading == (level, title):
+        if heading is not None and heading[0] == level and heading[1].lower() in titles:
             found = index
     return found
 
@@ -255,7 +257,7 @@ def _current_round(lines: list[str], fenced: list[bool], block_at: int) -> tuple
 
 
 def _question_lines(lines: list[str]) -> list[str]:
-    """Lines of the round minus bookkeeping sections (待機状態, 回答, STATE)."""
+    """Lines of the round minus bookkeeping sections (WAITING STATE, answer, STATE)."""
     kept: list[str] = []
     skipping = False
     skip_level = 0
@@ -277,7 +279,7 @@ def _question_lines(lines: list[str]) -> list[str]:
 
 
 def _summarize(lines: list[str]) -> str | None:
-    """Up to three question lines: `- 質問:` items, else `Q1.` lines, else prose."""
+    """Up to three question lines: `- question:` items, else `Q1.` lines, else prose."""
     body = _question_lines(lines)
     items = _collect(body, _SUMMARY_QUESTION_RE) or _collect(body, _SUMMARY_Q_RE)
     if not items:

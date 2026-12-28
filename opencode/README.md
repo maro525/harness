@@ -1,20 +1,21 @@
 # OpenCode Config (Port of Claude Code Workflow)
 
-Claude Code 版の `orchestrate + 4 subcommands` フローを OpenCode CLI 用に移植したもの。
+A port of the Claude Code `orchestrate + 4 subcommands` flow for the OpenCode
+CLI.
 
 ## Layout
 
 ```
 opencode/
-├── AGENTS.md            # OpenCode 用グローバル指示（pi は pi/AGENTS.md と独立）
-├── opencode.jsonc       # 主設定（model / permission / MCP）
-├── agents/              # 各フェーズの subagent 定義（実体）
+├── AGENTS.md            # global instructions for OpenCode
+├── opencode.jsonc       # main config (model / permission / MCP)
+├── agents/              # phase subagent definitions
 │   ├── startproject.md
 │   ├── team-implement.md
 │   ├── team-review.md
 │   └── deploy.md
-└── commands/            # スラッシュコマンド（薄いラッパー）
-    ├── orchestrate.md   # メインオーケストレーター（@agent で駆動）
+└── commands/            # slash command wrappers
+    ├── orchestrate.md   # main orchestrator (driven via @agent)
     ├── startproject.md  # → agents/startproject.md
     ├── team-implement.md
     ├── team-review.md
@@ -23,7 +24,7 @@ opencode/
 
 ## Deployment
 
-### Global（全プロジェクト共通）
+### Global (all projects)
 
 ```bash
 mkdir -p ~/.config/opencode/{agents,commands}
@@ -33,9 +34,11 @@ cp agents/*.md         ~/.config/opencode/agents/
 cp commands/*.md       ~/.config/opencode/commands/
 ```
 
+Or use `./sync-opencode.sh -n` to copy only the files harness owns.
+
 ### Per-project
 
-リポジトリ直下に `.opencode/` として配置:
+Place under `.opencode/` at the repository root:
 
 ```bash
 mkdir -p .opencode/{agents,commands}
@@ -45,47 +48,52 @@ cp -r opencode/commands/*.md  .opencode/commands/
 
 ## Portability Notes
 
-Claude Code 版と完全に一致しない点:
+Where the OpenCode port differs from Claude Code:
 
-| 機能 | Claude Code | OpenCode 版 |
-|------|-------------|-------------|
-| スキル連鎖 | `Skill` tool で別 skill 呼出 | `skill` tool はあるが、フェーズの連鎖は引き続き `@agent-name` mention / `task` |
-| `context: fork` / `allowed-tools` | ネイティブ | `mode: subagent` + `subtask: true` / `permission` で近似 |
-| UserPromptSubmit hook (`agent-router.py`) と「Skill Routing hook への応答」 | あり | **なし**（自動スキル提案は不可） |
-| `AskUserQuestion` / `TodoWrite` ツール | あり | `question` / `todowrite`（`question` が subagent 内からユーザーに届くかは実機未検証） |
-| `WebFetch`（記事 URL 1 本） | あり | `webfetch` tool。読めなければ `firecrawl_scrape` |
-| `Agent` tool（サブエージェント起動） | あり。バックグラウンド起動と**完了通知**で待つ | `task` tool / `@agent` mention。**同期**なので完了通知・`timeout` は不要 |
-| Linear MCP | `mcp__linear-server__*` | 同 MCP をそのまま利用可能 |
-| TASK_FILE / Linear の書き手 | 各 command は OUTPUT を返し、orchestrator が書く | 各フェーズ agent が自分の節と Linear コメントを書く。`status` / `tier` / `#### 追加依頼 {n}` は orchestrator |
-| ブラウザ確認 | ツール指定なし | ツール指定なし |
-| `/simplify` など design skills | あり | 未移植（必要なら個別移植） |
-| OpenCode セカンドオピニオン（team-review）・設計相談（startproject） | `external-review`（`herdr-agent.sh ensure` で別ファミリのモデルを 1 つ立て、`ask --answer-file` で受ける。連鎖は使わない。`~/.claude/rules/tool-routing.md`「external-review（独立レビュー）」）。失敗時は「セカンドオピニオン不可」/「設計相談不可」） | `task` subagent（別コンテキスト）で代替。不可時は「Second Opinion 不可」/「設計相談不可」。`opencode run` の gotcha・完了通知・timeout・モデル連鎖は該当なし |
-| 追加修正モード（既存 PR への追加変更） | `/orchestrate` STEP 3F、`/deploy` の Ad-hoc ガード | 同じ構成で移植済み（`commands/orchestrate.md` / `agents/deploy.md` / `AGENTS.md` GIT RULES） |
-| PR / MR と issue の紐づけ（`--issue`・`## 関連`・タイトルの ID・ブランチ名） | `/orchestrate` が Meta に `issue:` を書き、`/deploy` が本文に書く。Linear への `links` 添付は orchestrate STEP 6b | 同じ規則（`commands/orchestrate.md` の「`--issue`」・`agents/deploy.md`「紐づけの規則」）。`links` 添付は deploy agent の 4-1b |
-| 共通ルール（tier 基準・Git ルール） | `~/.claude/rules/*.md` | `AGENTS.md` に集約 |
-| 質問の中継（Linear） | API キー不要。Linear MCP の `save_comment` で目印付きで投稿し、background Bash の `sleep` タイマーの完了通知で起きて `list_comments` でスレッド返信を確かめる。Linear 返信とターミナル入力の先着（`TaskStop` でタイマーを止める） | `~/.claude/scripts/linear-ask.sh`（`sync-claude.sh` で配布。Linear API キーが要る）で `--post-only` 投稿→URL 提示のあと、**フォアグラウンド**で `--timeout 540` ずつ再アームして待つ。ターミナル先着なし。実機未検証 |
-
-## 外部モデルの使い分け（Claude 版）
-
-Claude 版のリサーチは **gemini（`external-ask.sh --to agy`。gemini は Antigravity CLI、`agy`）が先**、インターネット情報が要るときだけ firecrawl で出典を取る。設計相談・セカンドオピニオンは `external-review` で別ファミリのモデルを 1 つ名指しして聞き、連鎖は使わない（失敗しても別モデルに切り替えない）。詳細は `../claude/rules/tool-routing.md`「External Research」/「external-review（独立レビュー）」。
-
-### v1 と v2 の CLI 差分
-
-| 項目 | v1（`opencode`） | v2（`opencode2`） |
+| Feature | Claude Code | OpenCode version |
 |---|---|---|
-| 承認 | `--dangerously-skip-permissions` | `--auto` |
-| モデル | `-m provider/model` | `-m provider/model#variant` |
-| サーバ | 暗黙にローカル起動 | 背景サービスが既定。`--standalone` で専用サーバ、`--server <url>` で接続 |
-| ログ | `--log-level ERROR`（大文字） | `--log-level error`（小文字、`all`/`none` など） |
-| ログ出力 | `~/.local/share/opencode/log/` に 1 セッション 1 ファイル | 同ディレクトリの `opencode.log` 1 本に追記 |
-| サブコマンド | 限定的 | `models` / `auth`(list, login, export, import, switch) / `service` / `session` / `serve` / `debug`(agents, config, paths, heap-dump) / `plugin` / `mcp` |
-| 設定キー | `permission: "allow"` / `mcp` 直下 | `permissions[]` / `mcp.servers` に正規化（v1 形式も読める） |
+| Skill chaining | Calls another skill via `Skill` tool | Has a `skill` tool, but phase chaining still uses `@agent-name` mention / `task` |
+| `context: fork` / `allowed-tools` | Native | Approximated with `mode: subagent` + `subtask: true` / `permission` |
+| UserPromptSubmit hook (`agent-router.py`) | Yes | **No** (automatic skill suggestion is unavailable) |
+| `AskUserQuestion` / `TodoWrite` | Yes | `question` / `todowrite` (whether `question` reaches the user from a subagent is unverified) |
+| `WebFetch` | Yes | `webfetch`; fall back to `firecrawl_scrape` |
+| `Agent` tool | Yes; waits on completion notifications | `task` / `@agent` mention; synchronous, so no notifications/timeout |
+| Linear MCP | `mcp__linear-server__*` | Same MCP server |
+| TASK_FILE / Linear writer | Commands return OUTPUT; orchestrator writes | Each phase agent writes its section and Linear comments; `status` / `tier` / `#### follow-up {n}` are orchestrator-only |
+| Browser checks | Unspecified | Unspecified |
+| Design skills (`/simplify`, etc.) | Yes | Not ported |
+| Second opinion (team-review) / design consultation (startproject) | `external-review` (one session from another model family via `herdr-agent.sh ensure`, `ask --answer-file`; no chain) | `task` subagent (separate context); report unavailable when it fails |
+| Follow-up mode (changes to existing PR) | `/orchestrate` STEP 3F, `/deploy` ad-hoc guard | Same structure ported (`commands/orchestrate.md`, `agents/deploy.md`, `AGENTS.md` GIT RULES) |
+| PR / MR issue linking (`--issue`, related section, title ID, branch) | `/orchestrate` writes `issue:` in Meta; `/deploy` writes the body; Linear `links` in STEP 6b | Same rules; `links` attachment in deploy agent 4-1b |
+| Shared rules (tier thresholds, Git rules) | `~/.claude/rules/*.md` | Consolidated in `AGENTS.md` |
+| Question relay (Linear) | No API key; posts via Linear MCP `save_comment` with a marker and polls with a background `sleep` timer | `~/.local/share/harness/bin/linear-ask.sh` (needs a Linear API key) posts with `--post-only`, then waits in the foreground re-arming `--timeout 540` |
 
-config / data / DB / log のパスは v1 と v2 で共通（`opencode2 debug paths` で確認）。この環境の v1 は `run` が全モデルで `session_message.seq` で失敗するので、**v2（`opencode2`）を使う**。
+## External model usage
 
-### ollama-cloud の provider 登録
+Research uses **gemini (`external-ask.sh --to agy`; gemini runs through the
+Antigravity CLI `agy`) first**, falling back to `firecrawl` for sources.
+Design consultations and second opinions use `external-review` with one named
+model from another family (no automatic chain). Details:
+`../claude/rules/tool-routing.md`.
 
-`~/.config/opencode/opencode.jsonc`（このファイルは dotfiles の持ち物なので、ここのリポジトリには置かない）:
+### v1 vs v2 CLI differences
+
+| Item | v1 (`opencode`) | v2 (`opencode2`) |
+|---|---|---|
+| Approval | `--dangerously-skip-permissions` | `--auto` |
+| Model | `-m provider/model` | `-m provider/model#variant` |
+| Server | Implicit local server | Background service by default; `--standalone` for dedicated server, `--server <url>` to connect |
+| Log level | `--log-level ERROR` | `--log-level error` (lowercase; `all`/`none`, etc.) |
+| Log output | One file per session in `~/.local/share/opencode/log/` | Appends to `opencode.log` in the same directory |
+| Subcommands | Limited | `models` / `auth` / `service` / `session` / `serve` / `debug` / `plugin` / `mcp` |
+| Config keys | `permission: "allow"` / `mcp` directly | Normalized to `permissions[]` / `mcp.servers` (v1 still read) |
+
+Config / data / DB / log paths are shared between v1 and v2 (`opencode2 debug
+paths`). Use **v2 (`opencode2`)** when available.
+
+### ollama-cloud provider registration
+
+In `~/.config/opencode/opencode.jsonc`:
 
 ```jsonc
 {
@@ -105,40 +113,45 @@ config / data / DB / log のパスは v1 と v2 で共通（`opencode2 debug pat
 }
 ```
 
-- キーは `~/.bashrc.local` で `export OLLAMA_API_KEY=...`（OpenCode の設定ファイルに直書きしない）
-- 疎通: `opencode run --agent plan -m ollama-cloud/deepseek-v4.1-flash "Reply with exactly: PONG" < /dev/null`
-- 未登録のままスクリプトを回すと、ollama-cloud は `pi -p --no-session --model ollama-cloud/deepseek-v4.1-flash` で実行される（pi 側は登録済み）
+- Export the key from your shell profile (`export OLLAMA_API_KEY=...`); do not
+  write it into the OpenCode config.
+- Connectivity check:
+  `opencode run --agent plan -m ollama-cloud/deepseek-v4.1-flash "Reply with exactly: PONG" < /dev/null`
 
 ## Limitations
 
-1. **自動ルーティングなし**: Claude Code の `agent-router.py` 相当が OpenCode にないため、ユーザーは明示的に `/orchestrate` を呼ぶ必要がある。
-2. **スキル間呼出しの制約**: OpenCode のコマンドは他のコマンドを直接呼べない。orchestrate はサブエージェント `@` mention で連鎖させる設計。
-3. **`context: fork` の完全一致不可**: `subtask: true` で近似するが、親子間のトークン共有挙動は若干異なる。
-4. **Claude 固有で対応物がなく移植していないもの**:
-   - 「完了通知で待つ」ルール、`pgrep` 禁止、`timeout -k 1m 20m` と exit 124 / 137、`opencode run` の gotcha 表（OpenCode 内では `task` が同期のため該当なし）
-   - `agent: Plan` で CLAUDE.md が読まれない注意（OpenCode は `AGENTS.md` が全 agent に読み込まれる）
-   - `model: opus` / `best` / `haiku` の指定（agent frontmatter で固定済み）
-   - `context: fork` と `allowed-tools`（`subtask: true` と `permission` で近似済み）
-5. **`question` の到達性は未検証**: subagent 内から `question` tool でユーザーに質問が届くかは実機で確認していない。届かない場合は通常の対話（返却で質問して再起動）で代替する。
+1. **No automatic routing**: OpenCode has no equivalent of Claude's
+   `agent-router.py`; the user must invoke `/orchestrate` explicitly.
+2. **No command-to-command calls**: orchestrate drives phases through
+   subagent `@` mentions.
+3. **`context: fork` cannot be matched exactly**: `subtask: true` approximates
+   it.
+4. **Claude-only features not ported**: completion-notification waiting, the
+   `pgrep` prohibition, `timeout -k 1m 20m` and exit 124 / 137, the `opencode
+   run` gotcha list (not applicable since `task` is synchronous), `agent: Plan`,
+   `model: opus / best / haiku` (fixed in agent frontmatter), `context: fork`
+   and `allowed-tools`.
+5. **`question` reachability is unverified**: whether a subagent can ask the
+   user via `question` has not been verified; fall back to returning questions
+   for re-run.
 
 ## Testing
 
 ```bash
-# OpenCode を起動
 opencode
 
-# TUI 内で試す
-/orchestrate PROJ-573 をやりたいです
-/orchestrate PROJ-573 をやりたいです --issue=closes:#12,#34
-/startproject 新機能を追加したい
-/team-review レビューして
+# Inside the TUI
+/orchestrate PROJ-573 implement the feature
+/orchestrate PROJ-573 implement the feature --issue=closes:#12,#34
+/startproject add a new feature
+/team-review review this
 
-# 追加修正モード（既存 PR / MR への追加変更）
-/orchestrate レビュー指摘の型エラーを直す --task-file=~/.local/share/harness/tasks/{repo}/task-PROJ-573-coupon.md
-/orchestrate PROJ-573 クーポンの有効期限チェックも追加する
+# Follow-up mode (changes to an existing PR / MR)
+/orchestrate fix the type errors from review --task-file=~/.local/share/harness/tasks/{repo}/task-PROJ-573-coupon.md
+/orchestrate PROJ-573 also add coupon expiry checks
 ```
 
-## 参考
+## References
 
-- 元 Claude Code 版: `../claude/commands/`
-- OpenCode 公式: https://opencode.ai/docs/
+- Original Claude Code version: `../claude/commands/`
+- OpenCode docs: https://opencode.ai/docs/

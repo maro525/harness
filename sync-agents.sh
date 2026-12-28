@@ -56,16 +56,14 @@ for name in "${AGENT_SKILLS[@]}"; do
     echo "Warning: $SOURCE/$name is not yet in HOME." >&2
     echo "         Run with -n (repo → HOME), or interactively and choose (p)." >&2
   fi
-  # .serena/ は Serena（MCP）がその場で作る作業ディレクトリで、配布物ではない。
-  # 除外しないと ~/.agents/skills/<name>/.serena の project.yml を毎回上書きしてしまう。
+  # .serena/ is a local working directory created by Serena (MCP), not distributed content.
+  # Exclude it so project.yml under ~/.agents/skills/<name>/.serena is not overwritten.
   sync_common::sync_directory "$SOURCE/$name" "$DEST/$name" "*" ".serena" || true
 done
 
-# --- 1b. スキルが相対で参照する docs/ を配る -------------------------------
-# orchestrate の SKILL.md は「契約は `docs/phase-contract.md`」と相対で書いている。
-# ~/.agents/skills/orchestrate/ に docs/ が無いと、子（codex / claude）がタスクの
-# リポジトリから辿れずに失敗する（実例: 2026-11-20 06:22 と 07:16 に exit 1）。
-# リポジトリの docs/ が正本なので、同期のたびにコピーする（リポジトリには重複を置かない）。
+# --- 1b. distribute docs/ referenced relatively by skills ---------------------
+# orchestrate SKILL.md references `docs/phase-contract.md` relatively; copy it to
+# ~/.agents/skills/orchestrate/docs/ on each sync.
 echo ""
 echo "Skill docs:"
 if [[ -f "$SCRIPT_DIR/docs/phase-contract.md" ]]; then
@@ -73,7 +71,7 @@ if [[ -f "$SCRIPT_DIR/docs/phase-contract.md" ]]; then
   cp "$SCRIPT_DIR/docs/phase-contract.md" "$SOURCE/orchestrate/docs/phase-contract.md"
   echo "  copy  docs/phase-contract.md -> $SOURCE/orchestrate/docs/"
 else
-  echo "  skip  docs/phase-contract.md（$SCRIPT_DIR/docs に無い）"
+  echo "  skip  docs/phase-contract.md (not in $SCRIPT_DIR/docs)"
 fi
 
 # --- 2. Cline symlinks (skip anything that already exists) -------------------
@@ -125,10 +123,9 @@ for name in "${CLAUDE_SKILLS[@]}"; do
 done
 
 # --- 3b. Cursor (WSL) symlinks ------------------------------------------------
-# Cursor は WSL からでも ~/.cursor/skills を読む。sync-cursor.sh は Windows 側の
-# プロファイルに**コピー**するので、WSL の Cursor からは見えない。ここでは
-# Cline と同じく symlink を張る（~/.agents を正本にするので常に最新）。
-# 既存の実ディレクトリは消さない（手で置いたものを壊さない）。
+# Cursor in WSL reads ~/.cursor/skills. sync-cursor.sh copies to the Windows profile,
+# which WSL Cursor cannot see, so create symlinks here (always current).
+# Never delete existing real directories.
 echo ""
 echo "Cursor (WSL) symlinks ($CURSOR_SKILLS):"
 for name in "${AGENT_SKILLS[@]}"; do

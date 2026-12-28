@@ -3,7 +3,7 @@
 #
 # Each task gets its own git worktree and Herdr tab, so the runs cannot fight
 # over the same branch. Three conditions come from
-# agents/skills/orchestrate/SKILL.md「並列で回す」:
+# agents/skills/orchestrate/SKILL.md "Running in parallel":
 #
 #   1. one task per run — the task lock is keyed on repo + LINEAR_ID, so two runs
 #      for the same issue would block each other anyway
@@ -32,7 +32,7 @@
 #   --base REF      base for the branches (default: origin/HEAD, else origin/main)
 #   --prefix STR    branch prefix (default: feature/)
 #   --kind KIND     agent kind for the session: claude (default) | codex | pi | cline
-#                   (the phase CLI and model come from ~/.claude/phase-map.conf;
+#                   (the phase CLI and model come from ~/.config/harness/phase-map.conf;
 #                    --kind picks the session, not the phase models)
 #   --model MODEL   claude: --model (default: sonnet)
 #   --runner NAME   runner recorded in the lock and Linear (default: <kind>)
@@ -73,7 +73,7 @@ Options:
   --base REF      base for the branches (default: origin/HEAD, else origin/main)
   --prefix STR    branch prefix (default: feature/)
   --kind KIND     agent kind: claude (default) | codex | pi | cline
-                  (the phase CLI and model come from ~/.claude/phase-map.conf;
+                  (the phase CLI and model come from ~/.config/harness/phase-map.conf;
                    --kind picks the session, not the phase models)
   --model MODEL   claude: --model (default: sonnet)
   --runner NAME   runner recorded in the lock and Linear (default: <kind>)
@@ -180,7 +180,7 @@ entry_for() { # kind args
       printf 'Read ~/.claude/commands/orchestrate.md and follow it exactly as your instructions for this run.\nARGUMENTS: "%s"' "$2"
       ;;
     pi|codex) printf '/orchestrate "%s"' "$2" ;;
-    cline) printf 'orchestrate スキル（~/.agents/skills/orchestrate/SKILL.md）で、このタスクを最後まで回してください。' ;;
+    cline) printf 'Use the orchestrate skill (~/.agents/skills/orchestrate/SKILL.md) to run this task end to end.' ;;
   esac
 }
 

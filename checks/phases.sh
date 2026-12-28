@@ -7,24 +7,24 @@
 #   2. every definition takes --task-file
 #   3. the self-writing systems (opencode agents, agents skills) support --label
 #      and therefore write the AI line
-#   4. orchestrator 専権: no phase definition contains a `status:` assignment
+#   4. orchestrator-only: no phase definition contains a `status:` assignment
 #      (the three orchestrators do own it)
 #   5. the three orchestrators know all 4 phases and both extra modes (3F / 3P)
 #   6. phase-run.sh exists, is executable, and knows every runner
 #   7. the sync scripts list the files they distribute
 #   8. docs/phase-contract.md still states the contract (RESULT / QUESTIONS /
-#      --task-file / status は orchestrator 専権)
+#      --task-file / status are orchestrator-only)
 #   9. TASK_FILEs live outside the repository: task-file.sh exists and is
 #      distributed, phase-run.sh takes --repo=, no definition re-introduces
 #      --finalize, and the orchestrators resolve paths through task-file.sh
-#  10. claude/phase-map.conf resolves for every tier and names known runners
+#  10. phase-map.conf.example resolves for every tier and names known runners
 #      (specs are read from phase-run.sh --show-map, never re-parsed here)
-#  11. tier M 以上の Ponytail 観点が team-review の 3 系統そろっている
-#  12. work kind（orchestrate / architect / consult）は 1 つの語彙で、
-#      manager / naming / herdr-agent.sh / harness-daily.py が同じ 3 語を使う
+#  11. all 3 team-review definitions include the tier M+ Ponytail perspective
+#  12. work kind (orchestrate / architect / consult) uses one vocabulary across
+#      manager / naming / herdr-agent.sh / harness-daily.py
 #
 # Usage: checks/phases.sh
-# Exit: 0 = ok / 1 = 不整合
+# Exit: 0 = ok / 1 = inconsistency
 
 set -uo pipefail
 
@@ -53,20 +53,20 @@ for phase in "${PHASES[@]}"; do
 
   for rel in "$claude" "$opencode" "$skill"; do
     if [[ ! -f $(readonly_path "$rel") ]]; then
-      ng "定義が無い: $rel"
+      ng "missing definition: $rel"
       continue
     fi
     grep -q -- '--task-file' "$(readonly_path "$rel")" ||
-      ng "--task-file の記述が無い: $rel"
+      ng "--task-file not mentioned: $rel"
   done
 
   # The self-writing systems must be able to record who ran them.
   for rel in "$opencode" "$skill"; do
     [[ -f $(readonly_path "$rel") ]] || continue
     grep -q -- '--label' "$(readonly_path "$rel")" ||
-      ng "--label の記述が無い: $rel"
+      ng "--label not mentioned: $rel"
     grep -qE '(^|[^A-Za-z])AI:' "$(readonly_path "$rel")" ||
-      ng "AI: の記述が無い: $rel"
+      ng "AI: not mentioned: $rel"
   done
 done
 
@@ -77,7 +77,7 @@ for phase in "${PHASES[@]}"; do
     while IFS= read -r value; do
       [[ -z "$value" ]] && continue
       if [[ "$value" != "planning" ]]; then
-        ng "フェーズ定義が status: $value を書いている（orchestrator 専権）: $rel"
+        ng "phase definition writes status: $value (orchestrator-only): $rel"
       fi
     done < <(awk -F'status:' '/^[[:space:]]*(-[[:space:]]*)?status:/ { v=$2; gsub(/^[ \t]+|[ \t]+$/, "", v); print v }' "$(readonly_path "$rel")")
   done
@@ -87,44 +87,48 @@ done
 for rel in claude/commands/orchestrate.md opencode/commands/orchestrate.md agents/skills/orchestrate/SKILL.md; do
   path=$(readonly_path "$rel")
   if [[ ! -f $path ]]; then
-    ng "orchestrator が無い: $rel"
+    ng "no orchestrator: $rel"
     continue
   fi
   for phase in "${PHASES[@]}"; do
-    grep -q -- "$phase" "$path" || ng "$rel に $phase の記述が無い"
+    grep -q -- "$phase" "$path" || ng "$rel does not mention $phase"
   done
   for mode in 3F 3P; do
-    grep -q -- "STEP $mode" "$path" || ng "$rel に STEP $mode（$mode モード）が無い"
+    grep -q -- "STEP $mode" "$path" || ng "$rel does not mention STEP ${mode} (${mode} mode)"
   done
 done
 
 # --- 6: dispatcher -----------------------------------------------------------
-dispatcher="claude/scripts/phase-run.sh"
+dispatcher="scripts/phase-run.sh"
 if [[ ! -f $(readonly_path "$dispatcher") ]]; then
-  ng "ディスパッチャが無い: $dispatcher"
+  ng "missing dispatcher: $dispatcher"
 else
-  [[ -x $(readonly_path "$dispatcher") ]] || ng "$dispatcher に実行ビットが無い"
+  [[ -x $(readonly_path "$dispatcher") ]] || ng "$dispatcher is not executable"
   for runner in claude opencode2 opencode pi codex cline grok; do
     grep -q "^    $runner)" "$(readonly_path "$dispatcher")" ||
-      ng "$dispatcher に runner '$runner' が無い"
+      ng "$dispatcher has no runner '$runner'"
   done
 fi
 
 # --- 7: sync scripts ---------------------------------------------------------
-declare -A sync_lists=(
-  [sync-claude.sh]="commands/orchestrate.md commands/team-review.md rules/tool-routing.md scripts/phase-run.sh scripts/task-file.sh scripts/herdr-agent.sh scripts/firecrawl.sh skills/manager/SKILL.md phase-map.conf"
-  [sync-opencode.sh]="commands/orchestrate.md agents/team-review.md"
-)
-for script in "${!sync_lists[@]}"; do
+check_sync_list() {
+  local script="$1"; shift
+  local path entry
   path=$(readonly_path "$script")
   if [[ ! -f $path ]]; then
-    ng "同期スクリプトが無い: $script"
-    continue
+    ng "missing sync script: $script"
+    return 0
   fi
-  for entry in ${sync_lists[$script]}; do
-    grep -q -- "$entry" "$path" || ng "$script の配布対象に $entry が無い"
+  for entry in "$@"; do
+    grep -q -- "$entry" "$path" || ng "$script does not distribute $entry"
   done
-done
+}
+check_sync_list sync-claude.sh \
+  commands/orchestrate.md commands/team-review.md rules/tool-routing.md \
+  skills/manager/SKILL.md
+grep -q -- 'scripts/' "$(readonly_path sync-claude.sh)" ||
+  ng "sync-claude.sh does not distribute shared scripts/"
+check_sync_list sync-opencode.sh commands/orchestrate.md agents/team-review.md
 
 # The skill and prompt lists are derived from the filesystem, so a skill nobody
 # distributes fails here (2026-11: harness-status, pm-mode).
@@ -134,7 +138,7 @@ for dir in "$HARNESS"/agents/skills/*/; do
   [[ -f "$dir/SKILL.md" ]] || continue
   case " $agent_array " in
     *" $name "*) ;;
-    *) ng "sync-agents.sh の AGENT_SKILLS に $name が無い" ;;
+    *) ng "sync-agents.sh AGENT_SKILLS lacks $name" ;;
   esac
 done
 
@@ -143,7 +147,7 @@ for prompt in "$HARNESS"/pi/prompts/*.md; do
   name=$(basename "$prompt")
   case " $prompt_array " in
     *" $name "*) ;;
-    *) ng "sync-pi.sh の PI_PROMPTS に $name が無い" ;;
+    *) ng "sync-pi.sh PI_PROMPTS lacks $name" ;;
   esac
 done
 
@@ -153,84 +157,83 @@ ext_array=$(awk '/^PI_EXTENSIONS=\(/ { f = 1; next } f && /^\)/ { exit } f { gsu
   "$(readonly_path sync-pi.sh)" 2>/dev/null)
 while IFS= read -r ext; do
   [[ -n $ext ]] || continue
-  [[ -f $(readonly_path "pi/$ext") ]] || ng "sync-pi.sh が配布する pi/$ext が無い"
+  [[ -f $(readonly_path "pi/$ext") ]] || ng "pi/$ext distributed by sync-pi.sh is missing"
 done <<<"$ext_array"
 
 # --- 7b: pi prompt wrapper ---------------------------------------------------
 pi_prompt="pi/prompts/orchestrate.md"
 if [[ ! -f $(readonly_path "$pi_prompt") ]]; then
-  ng "pi の orchestrate プロンプトが無い: $pi_prompt"
+  ng "missing pi orchestrate prompt: $pi_prompt"
 else
   for token in '~/.agents/skills/orchestrate/SKILL.md' '--task-file' '--phase' '--tier'; do
     grep -qF -- "$token" "$(readonly_path "$pi_prompt")" ||
-      ng "$pi_prompt に '$token' の記述が無い"
+      ng "$pi_prompt does not mention '$token'"
   done
 fi
 
 pm_prompt="pi/prompts/pm-mode.md"
 grep -qF -- '~/.agents/skills/pm-mode/SKILL.md' "$(readonly_path "$pm_prompt")" 2>/dev/null ||
-  ng "$pm_prompt が ~/.agents/skills/pm-mode/SKILL.md を指していない"
+  ng "$pm_prompt does not point to ~/.agents/skills/pm-mode/SKILL.md"
 
 manager_entry="claude/skills/manager/SKILL.md"
 grep -qF -- '~/.agents/skills/manager/SKILL.md' "$(readonly_path "$manager_entry")" 2>/dev/null ||
-  ng "$manager_entry が汎用版 ~/.agents/skills/manager/SKILL.md を指していない"
+  ng "$manager_entry does not point to ~/.agents/skills/manager/SKILL.md"
 
 # --- 8: contract -------------------------------------------------------------
 contract="docs/phase-contract.md"
 if [[ ! -f $(readonly_path "$contract") ]]; then
-  ng "契約が無い: $contract"
+  ng "missing contract: $contract"
 else
-  for token in '--task-file' '### RESULT' '### SECTION' '### QUESTIONS' 'orchestrator 専権'; do
+  for token in '--task-file' '### RESULT' '### SECTION' '### QUESTIONS' 'orchestrator-only'; do
     grep -qF -- "$token" "$(readonly_path "$contract")" ||
-      ng "$contract に '$token' の記述が無い"
+      ng "$contract does not mention '$token'"
   done
 fi
 
 # --- 9: TASK_FILE out of the repository --------------------------------------
-task_file_script="claude/scripts/task-file.sh"
+task_file_script="scripts/task-file.sh"
 if [[ ! -f $(readonly_path "$task_file_script") ]]; then
-  ng "TASK_FILE の解決スクリプトが無い: $task_file_script"
+  ng "missing TASK_FILE resolver: $task_file_script"
 else
-  [[ -x $(readonly_path "$task_file_script") ]] || ng "$task_file_script に実行ビットが無い"
+  [[ -x $(readonly_path "$task_file_script") ]] || ng "$task_file_script is not executable"
 fi
 
 if [[ -f $(readonly_path "$dispatcher") ]]; then
   grep -q -- '--repo=' "$(readonly_path "$dispatcher")" ||
-    ng "$dispatcher が --repo= を受け付けていない（TASK_FILE から repo を推定してしまう）"
+    ng "$dispatcher does not accept --repo= (would infer repo from TASK_FILE)"
 fi
 
 for rel in claude/commands/deploy.md opencode/agents/deploy.md agents/skills/deploy/SKILL.md; do
   [[ -f $(readonly_path "$rel") ]] || continue
   if grep -q -- '--finalize' "$(readonly_path "$rel")"; then
-    ng "$rel に --finalize が残っている（TASK_FILE はリポジトリ外なのでコミットしない）"
+    ng "$rel still has --finalize (TASK_FILE lives outside the repo; never commit it)"
   fi
 done
 
 for rel in claude/commands/orchestrate.md opencode/commands/orchestrate.md agents/skills/orchestrate/SKILL.md; do
   [[ -f $(readonly_path "$rel") ]] || continue
   grep -q -- 'task-file.sh' "$(readonly_path "$rel")" ||
-    ng "$rel が task-file.sh を使っていない"
+    ng "$rel does not use task-file.sh"
   if grep -q 'docs/decisions/task-{' "$(readonly_path "$rel")"; then
-    ng "$rel に旧パス（.claude/docs/decisions/task-…）が残っている"
+    ng "$rel still contains the legacy path (.claude/docs/decisions/task-...)"
   fi
 done
 
 # --- 10: phase-map -----------------------------------------------------------
-# フェーズの既定の runner は claude/phase-map.conf が決める。tier / kind ごとに
-# 解決できて、出てくる spec が実在の runner であること（--show-map の出力を
-# 唯一の材料にするので、解釈は phase-run.sh 側だけにある）。
-phase_map="claude/phase-map.conf"
+# phase-map.conf.example decides default runners. Each tier/kind must resolve and
+# every spec must name a known runner (interpretation lives only in phase-run.sh).
+phase_map="phase-map.conf.example"
 if [[ -f $(readonly_path "$phase_map") ]] && [[ -f $(readonly_path "$dispatcher") ]]; then
   known_runners=" claude opencode2 opencode pi codex cline "
   for tier in XS S M L XL; do
     if ! map_out=$("$(readonly_path "$dispatcher")" --show-map --tier="$tier" --kind=feature \
       --map-file="$(readonly_path "$phase_map")" 2>&1); then
-      ng "phase-map の解決に失敗（tier=$tier）: $map_out"
+      ng "phase-map resolution failed (tier=${tier}): $map_out"
       continue
     fi
     for want in 'phase=team-implement' 'phase=team-review'; do
       grep -q -- "$want" <<<"$map_out" ||
-        ng "phase-map の --show-map に $want が無い（tier=$tier）"
+        ng "phase-map --show-map lacks $want (tier=${tier})"
     done
     while IFS= read -r spec; do
       [[ -n $spec ]] || continue
@@ -239,7 +242,7 @@ if [[ -f $(readonly_path "$phase_map") ]] && [[ -f $(readonly_path "$dispatcher"
         [[ "$cli" == *@* ]] && cli=${cli%@*}
         case "$known_runners" in
           *" $cli "*) ;;
-          *) ng "phase-map に未知の runner: $one（tier=$tier）" ;;
+          *) ng "phase-map has unknown runner: ${one} (tier=${tier})" ;;
         esac
       done
     done < <(sed -n 's/.*spec=//p' <<<"$map_out")
@@ -249,39 +252,39 @@ fi
 # --- poteto first batch ------------------------------------------------------
 for rel in claude/commands/team-review.md opencode/agents/team-review.md agents/skills/team-review/SKILL.md; do
   path=$(readonly_path "$rel")
-  [[ -f $path ]] || { ng "定義が無い: $rel"; continue; }
-  grep -q -- 'BLOCKED' "$path" || ng "$rel に BLOCKED が無い"
-  grep -q -- '独立' "$path" || ng "$rel に 独立 が無い"
+  [[ -f $path ]] || { ng "missing definition: $rel"; continue; }
+  grep -q -- 'BLOCKED' "$path" || ng "$rel does not mention BLOCKED"
+  grep -qi -- 'independent' "$path" || ng "$rel does not mention independent"
 done
 
-# tier M 以上の Ponytail 観点（外部スキル。無い環境の扱いも含めて 3 系統そろえる）
+# tier M+ Ponytail perspective (present in all 3 systems, including missing-skill handling)
 for rel in claude/commands/team-review.md opencode/agents/team-review.md agents/skills/team-review/SKILL.md; do
   path=$(readonly_path "$rel")
   [[ -f $path ]] || continue
-  grep -qF -- 'Ponytail' "$path" || ng "$rel に Ponytail（tier M 以上の観点）が無い"
-  grep -qF -- 'ponytail-review' "$path" || ng "$rel が ponytail-review スキルを指していない"
+  grep -qF -- 'Ponytail' "$path" || ng "$rel lacks the Ponytail perspective (tier M+)"
+  grep -qF -- 'ponytail-review' "$path" || ng "$rel does not reference the ponytail-review skill"
 done
 
 for rel in claude/commands/orchestrate.md opencode/commands/orchestrate.md agents/skills/orchestrate/SKILL.md; do
   path=$(readonly_path "$rel")
-  [[ -f $path ]] || { ng "orchestrator が無い: $rel"; continue; }
-  grep -q -- 'BLOCKED' "$path" || ng "$rel に BLOCKED が無い"
+  [[ -f $path ]] || { ng "no orchestrator: $rel"; continue; }
+  grep -q -- 'BLOCKED' "$path" || ng "$rel does not mention BLOCKED"
 done
 
 for rel in claude/commands/deploy.md opencode/agents/deploy.md agents/skills/deploy/SKILL.md; do
   path=$(readonly_path "$rel")
-  [[ -f $path ]] || { ng "定義が無い: $rel"; continue; }
-  grep -q -- 'BLOCKED' "$path" || ng "$rel に BLOCKED が無い"
+  [[ -f $path ]] || { ng "missing definition: $rel"; continue; }
+  grep -q -- 'BLOCKED' "$path" || ng "$rel does not mention BLOCKED"
 done
 
 for token in 'BLOCKED' '@level' 'skip:' 'Attention'; do
   grep -qF -- "$token" "$(readonly_path "$contract")" ||
-    ng "$contract に '$token' の記述が無い"
+    ng "$contract does not mention '$token'"
 done
 
 for token in '--thinking' '--effort' 'model_reasoning_effort' 'ignores @'; do
   grep -qF -- "$token" "$(readonly_path "$dispatcher")" ||
-    ng "$dispatcher に '$token' の記述が無い"
+    ng "$dispatcher does not mention '$token'"
 done
 
 # P0 wiring: keep the normal-mode independent-review routes.
@@ -289,44 +292,44 @@ check_tokens() {
   local rel=$1
   shift
   for token in "$@"; do
-    grep -qF -- "$token" "$(readonly_path "$rel")" || ng "$rel に '$token' の記述が無い"
+    grep -qF -- "$token" "$(readonly_path "$rel")" || ng "$rel does not mention '$token'"
   done
 }
-check_tokens claude/commands/orchestrate.md 'AI: claude/' '--label=claude/' '--show-map' '起動方法とモデル'
+check_tokens claude/commands/orchestrate.md 'AI: claude/' '--label=claude/' '--show-map' 'Launch and models'
 check_tokens claude/commands/team-review.md 'REVIEWER' 'INDEPENDENT'
 check_tokens opencode/commands/orchestrate.md 'phase-run.sh --phase=team-review' '--fallback=pi:ollama-cloud/kimi-k3'
-check_tokens agents/skills/team-review/SKILL.md 'モデル部分' '実装者の `AI:` に `/` が無い' '`--label` に `/` が無い'
-check_tokens docs/phase-contract.md '実装者の `AI:` に `/` が無い' '`LABEL=` を正として'
-check_tokens claude/commands/team-review.md '実装者の `AI:` に `/` が無い'
-check_tokens opencode/agents/team-review.md '`--label` に `/` が無い' '実装者の `AI:` に `/` が無い'
+check_tokens agents/skills/team-review/SKILL.md 'model part' 'Implementer `AI:` without `/`' '`--label` without `/`'
+check_tokens docs/phase-contract.md 'Implementer `AI:` without `/`' 'LABEL=` from `phase-run.sh`'
+check_tokens claude/commands/team-review.md 'Implementer `AI:` without `/`'
+check_tokens opencode/agents/team-review.md '`--label` without `/`' 'Implementer `AI:` without `/`'
 check_tokens agents/skills/orchestrate/SKILL.md '`LABEL=`'
 
-# --- 12: work kind の語彙は 1 つ ---------------------------------------------
-# manager が決めた種別が名前の接頭辞・記録・依頼文の節・harness-daily の分類に
-# 同じ語で流れる。どれか 1 つが別の語になったら気づけるようにする。
+# --- 12: one work-kind vocabulary --------------------------------------------
+# The manager-selected kind flows through name prefix, records, request sections,
+# and harness-daily classification with the same words.
 WORK_KINDS=(orchestrate architect consult)
 for rel in agents/skills/manager/SKILL.md docs/naming.md; do
   path=$(readonly_path "$rel")
-  [[ -f $path ]] || { ng "定義が無い: $rel"; continue; }
-  grep -qF -- '--work' "$path" || ng "$rel に --work の記述が無い"
+  [[ -f $path ]] || { ng "missing definition: $rel"; continue; }
+  grep -qF -- '--work' "$path" || ng "$rel does not mention --work"
   for kind in "${WORK_KINDS[@]}"; do
-    grep -qF -- "$kind" "$path" || ng "$rel に work kind '$kind' が無い"
+    grep -qF -- "$kind" "$path" || ng "$rel lacks work kind '$kind'"
   done
 done
-for rel in claude/scripts/herdr-agent.sh claude/scripts/harness-daily.py; do
+for rel in scripts/herdr-agent.sh scripts/harness-daily.py; do
   path=$(readonly_path "$rel")
-  [[ -f $path ]] || { ng "定義が無い: $rel"; continue; }
+  [[ -f $path ]] || { ng "missing definition: $rel"; continue; }
   for kind in "${WORK_KINDS[@]}"; do
-    grep -qF -- "$kind" "$path" || ng "$rel に work kind '$kind' が無い"
+    grep -qF -- "$kind" "$path" || ng "$rel lacks work kind '$kind'"
   done
 done
-grep -qF -- '--work' "$(readonly_path claude/scripts/herdr-agent.sh)" ||
-  ng "herdr-agent.sh に --work が無い（種別の入力口は 1 つ）"
+grep -qF -- '--work' "$(readonly_path scripts/herdr-agent.sh)" ||
+  ng "herdr-agent.sh lacks --work (one kind input)"
 
 if [[ $fail -eq 0 ]]; then
-  ok "phase parity (${PHASES[*]}) / 3 系統 / orchestrator 3 本 / phase-run.sh"
+  ok "phase parity (${PHASES[*]}) / 3 systems / 3 orchestrators / phase-run.sh"
   exit 0
 fi
 
-echo "phases: 不整合あり。docs/phase-contract.md と 3 系統の定義を揃える。" >&2
+echo "phases: inconsistencies found. Align docs/phase-contract.md and the 3 definitions." >&2
 exit 1

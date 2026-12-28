@@ -1,22 +1,15 @@
 #!/bin/bash
-# firecrawl.sh のテスト。偽の curl を PATH に置き、一時ディレクトリだけで動かす。
+# Tests for firecrawl.sh with a fake curl on PATH and temp dirs only.
 #
-# 確かめること:
-#   1. 200 なら markdown を出して exit 0
-#   2. 2 回目はキャッシュから（curl を呼ばない）
-#   3. --refresh は取り直す
-#   4. 429 は本文の "retry after Ns" だけ待って再試行する
-#   5. 402 は再試行せずに exit 4
-#   6. キーが無ければ exit 5
-#   7. 間隔（--min-interval）をあけて呼ぶ
-#   8. batch は成功ぶんだけファイルを書き、失敗があれば exit 1
+# Verifies: 200 markdown, cache hit, --refresh, 429 retry-after wait,
+# 402 no retry (exit 4), missing key (exit 5), spacing, batch writes/exit 1.
 #
 # Usage: tests/firecrawl.sh   Exit: 0 = all pass
 
 set -uo pipefail
 
 HARNESS=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPT="$HARNESS/claude/scripts/firecrawl.sh"
+SCRIPT="$HARNESS/scripts/firecrawl.sh"
 TMP=$(mktemp -d "/tmp/$(basename "$HARNESS").XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 fails=0
@@ -27,10 +20,10 @@ export FAKE="$TMP/fake"
 mkdir -p "$XDG_CACHE_HOME" "$FAKE/bin" "$FAKE/calls"
 : > "$FAKE/count"
 
-# --- 偽 curl: URL ごとに決まった応答を返す ------------------------------------
+# --- fake curl: fixed responses per URL -------------------------------------
 cat > "$FAKE/bin/curl" <<'FAKE_CURL'
 #!/bin/bash
-# -o OUT / -D HDR / -d DATA だけ見る。
+# Only inspect -o OUT / -D HDR / -d DATA.
 set -uo pipefail
 out=/dev/null hdr=/dev/null data=""
 while [[ $# -gt 0 ]]; do
@@ -94,25 +87,25 @@ expect() { # name pattern text
 
 calls() { cat "$FAKE/count" 2>/dev/null || echo 0; }
 
-# 1. 200 は markdown を出して exit 0
+# 1. 200 prints markdown and exits 0
 out=$(run "$TMP/e1" scrape https://ok.test/a); code=$?
 ((code == 0)) && echo "ok   scrape exits 0" || { echo "FAIL exit $code"; fails=$((fails + 1)); }
 expect "scrape prints the markdown" '# page https://ok.test/a' "$out"
 expect "scrape reports a miss" 'CACHE=miss' "$(cat "$TMP/e1")"
 
-# 2. 2 回目はキャッシュ（curl を呼ばない）
+# 2. second call is cached (does not call curl)
 before=$(calls)
 out=$(run "$TMP/e2" scrape https://ok.test/a); code=$?
 after=$(calls)
 expect "second call is a cache hit" 'CACHE=hit' "$(cat "$TMP/e2")"
 ((after == before)) && echo "ok   cache hit made no API call" || { echo "FAIL API called again ($before -> $after)"; fails=$((fails + 1)); }
 
-# 3. --refresh は取り直す
+# 3. --refresh re-fetches
 out=$(run "$TMP/e3" scrape https://ok.test/a --refresh --min-interval 0)
 after=$(calls)
 ((after > before)) && echo "ok   --refresh fetches again" || { echo "FAIL no fetch on --refresh"; fails=$((fails + 1)); }
 
-# 4. 429 は retry-after だけ待って再試行する（1 秒 + 間隔 0）
+# 4. 429 waits retry-after and retries (1s + interval 0)
 start=$(date +%s)
 out=$(run "$TMP/e4" scrape https://slow.test/b --min-interval 0); code=$?
 elapsed=$(($(date +%s) - start))
@@ -121,7 +114,7 @@ expect "429 is retried" 'NG=429' "$(cat "$TMP/e4")"
 expect "the body of the retry is used" '# slow ok' "$out"
 ((elapsed >= 1)) && echo "ok   it waited (${elapsed}s)" || { echo "FAIL did not wait (${elapsed}s)"; fails=$((fails + 1)); }
 
-# 5. 402 は再試行しない
+# 5. 402 is not retried
 before=$(calls)
 out=$(run "$TMP/e5" scrape https://bad.test/c --min-interval 0); code=$?
 after=$(calls)
@@ -129,11 +122,11 @@ after=$(calls)
 ((after - before == 1)) && echo "ok   402 is not retried" || { echo "FAIL retried 402 ($((after - before)) calls)"; fails=$((fails + 1)); }
 expect "402 says why" 'payment required' "$(cat "$TMP/e5")"
 
-# 6. キーが無ければ exit 5
+# 6. missing key exits 5
 out=$(FIRECRAWL_API_KEY= "$SCRIPT" scrape https://ok.test/a 2>&1); code=$?
 ((code == 5)) && echo "ok   no key exits 5" || { echo "FAIL exit $code"; fails=$((fails + 1)); }
 
-# 7. 間隔をあける（2 本で 1 秒以上）
+# 7. enforce spacing (2 fetches take >= 1s)
 printf 'https://a.test/1\nhttps://a.test/2\n' > "$TMP/urls.txt"
 start=$(date +%s)
 out=$(run "$TMP/e7" batch "$TMP/urls.txt" --out "$TMP/out" --min-interval 1); code=$?
@@ -143,7 +136,7 @@ elapsed=$(($(date +%s) - start))
 n=$(ls "$TMP/out" | wc -l)
 ((n == 2)) && echo "ok   batch wrote 2 files" || { echo "FAIL wrote $n files"; fails=$((fails + 1)); }
 
-# 8. batch は失敗を混ぜても続け、exit 1
+# 8. batch continues past failures and exits 1
 printf 'https://ok.test/b1\nhttps://bad.test/b2\n' > "$TMP/urls2.txt"
 out=$(run "$TMP/e8" batch "$TMP/urls2.txt" --out "$TMP/out2" --min-interval 0); code=$?
 ((code == 1)) && echo "ok   batch with a failure exits 1" || { echo "FAIL exit $code"; fails=$((fails + 1)); }

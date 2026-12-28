@@ -114,16 +114,33 @@ done
 # The agent name Herdr has for a pane, empty when it has none or Herdr cannot be
 # asked (the report must still work without a server). lookup_pane fills the
 # cache in the calling shell; pane_agent_name reads it.
-declare -A PANE_NAMES=()
+PANE_KEYS=()
+PANE_VALS=()
+pane_index() {
+  local key=$1 i
+  for ((i = 0; i < ${#PANE_KEYS[@]}; i++)); do
+    if [[ "${PANE_KEYS[$i]}" == "$key" ]]; then
+      printf '%s' "$i"
+      return 0
+    fi
+  done
+}
+pane_value() { # pane id -> cached agent name (empty when absent)
+  local idx
+  idx=$(pane_index "$1")
+  [[ -n "$idx" ]] && printf '%s' "${PANE_VALS[$idx]}"
+  return 0
+}
 lookup_pane() {
-  [[ -n "$1" && -z "${PANE_NAMES[$1]+set}" ]] || return 0
-  PANE_NAMES[$1]=$(herdr agent get "$1" 2>/dev/null |
-    jq -r '.result.agent.name // empty' 2>/dev/null || true)
+  [[ -n "$1" && -z "$(pane_index "$1")" ]] || return 0
+  PANE_KEYS+=("$1")
+  PANE_VALS+=("$(herdr agent get "$1" 2>/dev/null |
+    jq -r '.result.agent.name // empty' 2>/dev/null || true)")
 }
 pane_agent_name() {
   [[ -n "$1" ]] || return 0
   lookup_pane "$1"
-  printf '%s' "${PANE_NAMES[$1]}"
+  pane_value "$1"
 }
 
 # The owner stamped on records at start time, as a name that outlives the pane:
@@ -178,7 +195,7 @@ owns() {
   [[ "$1" == "$OWNER" ]] && { OWN_MATCH=owner; return 0; }
   if [[ "$OWNER" == agent:* && "$1" == pane:* ]]; then
     lookup_pane "${1#pane:}"
-    [[ "${PANE_NAMES[${1#pane:}]}" == "$OWNER_BARE" ]] && { OWN_MATCH="pane-name"; return 0; }
+    [[ "$(pane_value "${1#pane:}")" == "$OWNER_BARE" ]] && { OWN_MATCH="pane-name"; return 0; }
   fi
   [[ -n "$2" && "$2" == "$OWNER_BARE" ]] && { OWN_MATCH=boss; return 0; }
   return 1

@@ -65,7 +65,7 @@ _PLACEHOLDER = re.compile(
 #: placeholder rather than real content.
 _MIN_MEANINGFUL_CHARS = 4
 
-#: A whole line that is a markdown heading (`### Brief`, `#### 判定`). The
+#: A whole line that is a markdown heading (`### Brief`, `#### VERDICT`). The
 #: template ships `## startproject` with its `### Brief / Design / Plan`
 #: sub-headings already in place, so headings alone are not content.
 _HEADING_LINE = re.compile(r"^[ \t]*#{1,6}[ \t].*$", re.MULTILINE)
@@ -90,7 +90,7 @@ def _round_of(match: re.Match[str]) -> int:
     return int(match.group("legacy") or match.group("round"))
 
 #: A verdict line in any of the shapes found in real files: `**VERDICT: FAIL**`,
-#: `### 判定: FAIL`, `判定: **PASS**`, `#### VERDICT：FAIL`, `Verdict: PASS`.
+#: Legacy Japanese verdict spellings are still accepted.
 _VERDICT = re.compile(
     r"^[ \t]*(?:#{1,6}[ \t]+)?[*_`]*(?:判定|verdict)[*_`]*[ \t]*[:：][ \t]*[*_`]*(PASS|FAIL)\b",
     re.MULTILINE | re.IGNORECASE,

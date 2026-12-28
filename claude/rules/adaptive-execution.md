@@ -6,12 +6,19 @@
 
 **Each phase run stays within the runner's default context window. Do not pin a larger window (e.g. the `[1m]` suffix).**
 
-The model's default window is the budget; no phase widens it. When a phase would need to read more than the window comfortably holds — a rough guide is more than ~20 files or ~100k tokens of source — split it:
+The model's default window is the budget; no phase widens it. When a phase
+would need to read more than the window comfortably holds — a rough guide is
+more than ~20 files or ~100k tokens of source — split it:
 
-- Delegate independent modules to subagents (each gets its own context) and integrate the results, instead of reading everything into one session.
-- team-implement already splits modules at L/XL; apply the same split to startproject (research / design per module) and team-review (review per module, then integrate).
+- Delegate independent modules to subagents (each gets its own context) and
+  integrate the results, instead of reading everything into one session.
+- team-implement already splits modules at L/XL; apply the same split to
+  startproject (research / design per module) and team-review (review per
+  module, then integrate).
 
-Reading discipline (locate with `grep -n`, read only the needed range; never `cat` / `sed` a whole file into context) and cwd discipline are in `tool-routing.md`.
+Reading discipline (locate with `grep -n`, read only the needed range; never
+`cat` / `sed` a whole file into context) and cwd discipline are in
+`tool-routing.md`.
 
 ## Task Size Classification
 
@@ -27,7 +34,8 @@ Reading discipline (locate with `grep -n`, read only the needed range; never `ca
 
 ### Classification Logic
 
-`tier = max(file_tier, complexity_tier, risk_tier)` — evaluate the three dimensions independently; the highest wins.
+`tier = max(file_tier, complexity_tier, risk_tier)` — evaluate the three
+dimensions independently; the highest wins.
 
 ### Hard Triggers (Auto-L)
 
@@ -51,21 +59,38 @@ Reading discipline (locate with `grep -n`, read only the needed range; never `ca
 
 ## Workflow per Tier
 
-Per-phase team structure is defined in each command (`startproject` / `team-implement` / `team-review`). XS is implemented directly unless `/orchestrate` is called explicitly; called explicitly, it runs with the XS row.
+Per-phase team structure is defined in each command (`startproject` /
+`team-implement` / `team-review`). XS is implemented directly unless
+`/orchestrate` is called explicitly; called explicitly, it runs with the XS row.
 
-Models and runners come from the phase map. `claude/phase-map.conf` is the only source of truth for them, so no table here repeats it; `phase-run.sh --show-map --tier={tier} --kind={kind}` prints the resolved assignment.
+Models and runners come from the phase map. `~/.config/harness/phase-map.conf` (seeded from
+`phase-map.conf.example`) is the only source of truth for them, so no table here repeats it;
+`phase-run.sh --show-map --tier={tier} --kind={kind}` prints the resolved
+assignment.
 
-- Decide whether `startproject` runs from that resolution. `source=none` means the orchestrator writes Brief / Design / Plan itself; a named `source` means `startproject` runs. XS has no `startproject` row on purpose, so it resolves to `none`.
-- Every tier, XS included, runs with its own row in the map. S used to skip `startproject`; the map now carries an `S.startproject` row, so S launches it.
+- Decide whether `startproject` runs from that resolution. `source=none` means
+  the orchestrator writes Brief / Design / Plan itself; a named `source` means
+  `startproject` runs. XS has no `startproject` row on purpose, so it resolves
+  to `none`.
+- Every tier, XS included, runs with its own row in the map. S used to skip
+  `startproject`; the map now carries an `S.startproject` row, so S launches it.
 
-Both tables below use their own invocation: research asks gemini first (`~/.claude/scripts/external-ask.sh --to agy -`; gemini runs on the Antigravity CLI, `agy`) and takes sourced facts only when the question needs internet information, while the design consultation and second opinion use the `external-review` skill (`herdr-agent.sh ensure` + `ask --answer-file`, one named target and no chain; read-only for a review). Always run them directly with background Bash (no subagent).
+Both tables below use their own invocation: research asks gemini first
+(`~/.local/share/harness/bin/external-ask.sh --to agy -`; gemini runs on the Antigravity
+CLI, `agy`) and takes sourced facts only when the question needs internet
+information, while the design consultation and second opinion use the
+`external-review` skill (`herdr-agent.sh ensure` + `ask --answer-file`, one
+named target and no chain; read-only for a review). Always run them directly
+with background Bash (no subagent).
 
 ### External Research (gemini first)
 
-gemini answers first with implementation know-how. Sourced facts (firecrawl / WebFetch, or pi's web fetch) are pulled only when the question needs internet information.
+gemini answers first with implementation know-how. Sourced facts
+(firecrawl / WebFetch, or pi's web fetch) are pulled only when the question
+needs internet information.
 
 | Tier | Usage |
-|------|-------------|
+|------|-------|
 | **XS** | Never |
 | **S** | Never |
 | **M** | Only if task involves unknown libraries or external APIs |
@@ -84,7 +109,9 @@ gemini answers first with implementation know-how. Sourced facts (firecrawl / We
 
 ## Escalation
 
-Tasks escalate upward during execution (never downward). The ceilings are one file for XS, 3 for S, 10 for M, 20 for L, and no limit for XL; crossing one is an escalation.
+Tasks escalate upward during execution (never downward). The ceilings are one
+file for XS, 3 for S, 10 for M, 20 for L, and no limit for XL; crossing one is
+an escalation.
 
 ### Checkpoints
 
@@ -101,7 +128,9 @@ Tasks escalate upward during execution (never downward). The ceilings are one fi
 
 ### Escalation Behavior
 
-Within `/orchestrate`, team-implement stops and returns `ESCALATION`; orchestrate updates the tier and re-runs startproject with it. Code changed so far stays on the work branch and is continued, not redone.
+Within `/orchestrate`, team-implement stops and returns `ESCALATION`; orchestrate
+updates the tier and re-runs startproject with it. Code changed so far stays on
+the work branch and is continued, not redone.
 
 ## Presentation
 
@@ -115,4 +144,4 @@ State the tier and reasoning to the user when classifying:
 - External research: Not needed
 ```
 
-User can override the classification.
+The user can override the classification.

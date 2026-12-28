@@ -20,7 +20,7 @@ export type HistoryHooks = {
 /** What a blocked call tells the model, so it can route around the gap. */
 export const NO_UI_REASON =
   "not on the allow list, and this session has no UI to ask: add a pattern in " +
-  "permissions/policy.json and run `node permissions/gen.mjs --write`, or run it yourself";
+  "the permissions policy and regenerate match.ts, or run it yourself";
 
 export type ToolCallVerdict = { block: true; reason: string } | undefined;
 

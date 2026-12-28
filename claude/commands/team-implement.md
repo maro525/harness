@@ -10,90 +10,110 @@ allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent, Skill, AskUserQuestio
 
 # team-implement
 
-## 今回の引数
+## Arguments for this run
 
 $ARGUMENTS
 
-（引数の置き場所はここだけ。本文の「引数」はこの値を指す。Agent ツール経由で起動された場合は、プロンプトの `ARGUMENTS:` 行が引数）
+(Arguments appear only here. "Arguments" in the body refers to this value.
+When launched through the Agent tool, the prompt's `ARGUMENTS:` line is the
+argument.)
 
-実装フェーズを担当。コード（実装・テスト）の読み書きと作業ブランチの作成は自分で行う（コミットはしない）。
+Owns the implementation phase. Reading/writing code (implementation and tests)
+and creating the work branch are yours (do not commit).
 
-**TASK_FILE への書き込みと Linear への投稿は行わない。** 結果は OUTPUT フォーマットで呼び出し元（`/orchestrate` STEP 4）に返し、TASK_FILE の更新・Linear コメント投稿・ステータス変更は呼び出し元が行う。TASK_FILE は Read のみ。
+**Do not write the TASK_FILE or post to Linear.** Return results in the OUTPUT
+format to the caller (`/orchestrate` STEP 4); TASK_FILE updates, Linear comments,
+and status changes are done by the caller. TASK_FILE is Read only.
 
 ## Input
 
 ```
-引数の形式: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
+Argument format: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID}"
 ```
 
-| 引数 | 説明 |
+| Argument | Description |
 |---|---|
-| `--tier` | orchestrator が判定済み |
-| `--task-file` | orchestrator が作成済みのタスクファイルパス |
-| `--linear-id` | orchestrator が確認済みの Linear タスク ID |
+| `--tier` | Already classified by the orchestrator |
+| `--task-file` | Task file path created by the orchestrator |
+| `--linear-id` | Linear task ID confirmed by the orchestrator |
 
-## 事前準備
+## Preparation
 
-実装開始前に必ず TASK_FILE の以下を読む。
+Before implementing, always read from the TASK_FILE:
 
-1. `## startproject` > `### Brief` — 概要・スコープ・成功基準
-2. `## startproject` > `### Design` — 設計方針とその理由
-3. `## startproject` > `### Plan` — 実装タスクリスト
-4. `## team-review`（差し戻し時のみ存在）— 最新回の critical / major 指摘。**これの修正を最優先する**
+1. `## startproject` > `### Brief` — overview, scope, success criteria
+2. `## startproject` > `### Design` — approach and why
+3. `## startproject` > `### Plan` — implementation task list
+4. `## team-review` (rework only) — latest critical / major findings.
+   **Fixing these has top priority**
 
 ## IMPLEMENTATION
 
-feature ブランチで作業し（`## Meta` に `branch:` があれば差し戻しなのでそのブランチを使う）、テストを先に書く（TDD）。新しく切るブランチの名前は `feature/{LINEAR_ID を小文字}-{短い名前}`（例: `feature/nsketch-1983-deploy-issue-linking`。短い名前は英小文字とハイフン。LINEAR_ID が `NOLINEAR` なら `feature/{短い名前}`）。Linear はブランチ名の ID でも PR を issue に紐づける。既存の `branch:` は名前が規則と違っても変えない。
+Work on a feature branch (if `branch:` exists in `## Meta`, this is a rework:
+use that branch) and write tests first (TDD). New branch name:
+`feature/{lowercase LINEAR_ID}-{short-name}` (e.g.
+`feature/proj-1983-deploy-issue-linking`; short name is lowercase letters and
+hyphens. Use `feature/{short-name}` when LINEAR_ID is `NOLINEAR`). Linear links
+PRs via the branch-name ID too. Never rename an existing `branch:` even if it
+breaks the rule.
 
-| tier | 体制 |
+| tier | Structure |
 |---|---|
-| XS | 自分で実装する |
-| S | 自分で実装する |
-| M | 自分で実装する（サブエージェントに任せない） |
-| L | モジュール単位で分割してサブエージェントに割り当てる（実装・テストまで担当モジュール内で完結）。依存の調整と統合は自分が行う |
-| XL | L と同じ。移行を伴うなら Design の位相（フェーズ境界）ごとに区切って実装し、位相の最後でテストを通す |
+| XS | Implement yourself |
+| S | Implement yourself |
+| M | Implement yourself (do not delegate to subagents) |
+| L | Split by module and assign subagents (implementation and tests stay inside the module). You coordinate dependencies and integrate |
+| XL | Same as L. With a migration, implement per Design phase boundary and pass tests at each boundary |
 
-orchestrate が map の spec を `claude:…` で返した tier では、Agent ツール経由（`claude:haiku` / `claude:sonnet` / `claude:opus`）で起動されるため、中で Agent ツールを使わない（Agent の中でさらに Agent が使えるかは未確認。`pi:` / `codex:` の spec では `phase-run.sh` が `claude -p` などで起動する）。orchestrate.md「起動方法とモデル」）。
+When orchestrate returns a `claude:...` spec from the map, the phase is launched
+via the Agent tool (`claude:haiku` / `claude:sonnet` / `claude:opus`), so do not
+use the Agent tool inside it (nested Agent use is unverified; `pi:` / `codex:`
+specs are launched by `phase-run.sh` via `claude -p` etc.; see
+`orchestrate.md`, "Launch and models").
 
-### エスカレーション
+### Escalation
 
-`$HOME/.claude/rules/adaptive-execution.md` の Escalation に従って tier を再評価する。引き上げが必要なら**実装を中断**し、OUTPUT の `ESCALATION` に新しい tier と理由を書いて返す。それまでの変更は作業ブランチに残す。tier の更新と計画のやり直しは orchestrate が行う。
+Re-evaluate tier per `$HOME/.claude/rules/adaptive-execution.md` Escalation. If
+an increase is needed, **stop implementing** and return the new tier and reason
+in OUTPUT `ESCALATION`. Leave changes so far on the work branch. Orchestrate
+updates the tier and re-plans.
 
-### 完了条件
+### Completion
 
-Plan のタスクがすべて完了し、テストがすべて通過したら OUTPUT を返す。変更はコミットしない（レビュー通過後に deploy がコミットする）。
+When all Plan tasks are done and all tests pass, return OUTPUT. Do not commit
+changes (deploy commits after review passes).
 
 ## OUTPUT
 
-以下のフォーマットを最終レスポンスとしてそのまま返す。
+Return the following format verbatim as the final response.
 
 ```markdown
 ### IMPLEMENTATION_NOTES
 
 #### implementation summary
-- 実装したモジュール・ファイル一覧
-- 主要な実装判断とその理由
+- Modules / files implemented
+- Key decisions and reasons
 
-#### 変更ファイル
-- path/to/file.ts — 変更内容の概要
+#### Changed files
+- path/to/file.ts — summary of change
 - ...
 
-#### テスト
-- テストファイルの場所
-- カバレッジの概要
+#### Tests
+- Test file locations
+- Coverage overview
 
-#### 残課題・注意点
-- レビュアーへの申し送り事項
+#### Open items / notes
+- Notes for reviewers
 
 ### LINEAR_COMMENT
-（Linear に投稿する実装完了コメント本文）
+(implementation-complete comment body for Linear)
 
 ### BRANCH
-feature/{linear_id を小文字}-{feature-name}（NOLINEAR なら feature/{feature-name}。差し戻し時は `## Meta` の `branch:` をそのまま返す）
+feature/{lowercase linear_id}-{feature-name} (feature/{feature-name} for NOLINEAR; on rework return branch: from `## Meta` unchanged)
 
 ### BASE
-（作業ブランチを切ったときにいたブランチ。差し戻し時は `## Meta` の `base:` をそのまま返す）
+(the branch you were on when creating the work branch; on rework return base: from `## Meta` unchanged)
 
 ### ESCALATION
-（中断した場合のみ）{新しい tier}: {理由}
+(only when interrupted) {new tier}: {reason}
 ```

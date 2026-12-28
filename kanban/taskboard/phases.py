@@ -103,7 +103,7 @@ def normalize_status(status_raw: str | None) -> Phase | None:
 
     # The leading token is the claim; anything after an opening bracket or dash
     # is commentary, and the commentary frequently *negates* a later phase --
-    # `implemented（deploy 未実行）`, `in review (PR open, NOT merged)`,
+    # Legacy Japanese status spellings such as `implemented（deploy 未実行）`, `in review (PR open, NOT merged)`,
     # `pr-open (merge / modal deploy pending approval)`. Searching the whole
     # string would let `deploy` win in all of those. These rules cannot read
     # negation, so they only get to see the commentary when the head says

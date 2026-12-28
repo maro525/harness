@@ -1,20 +1,19 @@
-#!/usr/bin/env python3
-"""harness-status — harness の現況を端末で一望する（読み取り専用）。
+"""harness-status — read-only overview of the current harness state.
 
-見るもの（どれも読むだけ。bucket を作る task-file.sh や記録を変える herdr-cleanup.sh は呼ばない）:
-  1. Herdr         サーバーの生存と agent 一覧（`herdr status server` / `herdr agent list`）
-  2. セッション記録  ~/.cache/harness/herdr-agents/*.json（旧 consult.sh の herdr-consult/ もあれば見る）と Herdr の実体の突き合わせ
-  3. ロック         ~/.local/share/harness/locks/*.lock（lease の更新時刻と TTL。*.lock.guard は数えない）
-  4. タスクファイル  ~/.local/share/harness/tasks/<repo>/task-*.md の `## Meta` の status と見出し（内容）
-  5. worktree      ~/.herdr/worktrees/<repo>/<branch>（記録のある・無い）
-  6. inbox         ~/.cache/harness/inbox/<boss>/*.md の未読数（既読化しない）
-  7. board         ~/.local/share/harness/board/*.md の効いている共通指示（retire 済み・期限切れは除く）
-  8. checks        checks/{crossrefs,phases,worktrees}.sh の結果
+Reads only (never creates buckets or mutates records):
+  1. Herdr         server liveness and agent list (`herdr status server` / `herdr agent list`)
+  2. Session recs  ~/.cache/harness/herdr-agents/*.json (+ legacy herdr-consult/) vs live Herdr
+  3. Locks         ~/.local/share/harness/locks/*.lock (updated_epoch + TTL; *.lock.guard excluded)
+  4. Task files    ~/.local/share/harness/tasks/<repo>/task-*.md `## Meta` status and H1
+  5. Worktrees     ~/.herdr/worktrees/<repo>/<branch> (recorded or not)
+  6. Inbox         ~/.cache/harness/inbox/<boss>/*.md unread counts (never marks read)
+  7. Board         ~/.local/share/harness/board/*.md active shared instructions
+  8. Checks        checks/{crossrefs,phases,worktrees}.sh results
 
-使い方:
-  harness-status.py                 全 repo の件数と要対応項目
-  harness-status.py --repo harness  repo で絞る（inbox は boss 単位なので絞らない）
-  harness-status.py --all           要対応でない項目も個別に出す
+Usage:
+  harness-status.py                 counts for all repos + action items
+  harness-status.py --repo harness  filter by repo (inbox is per boss, not filtered)
+  harness-status.py --all           list items that need no action too
 """
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ WORKTREE_ROOT = Path(os.environ.get("HERDR_WORKTREE_ROOT") or HOME / ".herdr/wor
 HERDR_BIN = os.environ.get("HARNESS_STATUS_HERDR", "herdr")
 TASK_FILE_SH = os.environ.get("HARNESS_STATUS_TASKFILE") or str(Path(__file__).resolve().parent / "task-file.sh")
 def env_seconds(name: str, default: int) -> int:
-    """正の整数の環境変数。空・数値以外・0 以下は既定値に戻す（起動を止めない）。"""
+    """Positive-integer environment variable; empty/non-numeric/<=0 falls back to the default."""
     try:
         value = int(os.environ.get(name, ""))
     except ValueError:
@@ -53,11 +52,11 @@ DEFAULT_LOCK_TTL = 2700
 ACTIVE_STATUSES = ("planning", "implementing", "reviewing", "deploying", "waiting-gate")
 CHECK_NAMES = ("crossrefs", "phases", "worktrees")
 SHOWN_LIMIT = 10
-UNKNOWN = "確認不可"
+UNKNOWN = "unavailable"
 
 
 def run(cmd: list[str], timeout: int) -> tuple[int | None, str]:
-    """(exit, 出力)。起動できない・時間切れは exit=None で理由を返す。"""
+    """(exit, output). launch failure/timeout -> exit=None with the reason."""
     try:
         proc = subprocess.run(
             cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL
@@ -72,7 +71,7 @@ def run(cmd: list[str], timeout: int) -> tuple[int | None, str]:
 
 
 def tasks_root() -> Path:
-    """保存先は task-file.sh に聞く（HARNESS_TASKS_DIR / XDG_DATA_HOME の解決順を再実装しない）。読むだけで何も作らない。"""
+    """Ask task-file.sh for the tasks root (do not re-implement env resolution). Read-only."""
     code, out = run(["bash", TASK_FILE_SH, "root"], HERDR_TIMEOUT)
     if code == 0 and out.strip().startswith("/"):
         return Path(out.strip().splitlines()[0])
@@ -80,13 +79,13 @@ def tasks_root() -> Path:
 
 
 TASKS_ROOT = tasks_root()
-LOCKS_ROOT = Path(os.environ.get("HARNESS_LOCKS_DIR") or TASKS_ROOT.parent / "locks")  # task-file.sh と同じ
+LOCKS_ROOT = Path(os.environ.get("HARNESS_LOCKS_DIR") or TASKS_ROOT.parent / "locks")  # same rule as task-file.sh
 
 _KEY_CACHE: dict[str, str] = {}
 
 
 def repo_key(path: str) -> str:
-    """repo の bucket 名。task-file.sh に使い捨ての保存先（/tmp）で `new` させ、出た bucket 名を採る。実際の保存先には何も書かない。"""
+    """Return the repo bucket name by running task-file.sh in a throwaway /tmp root."""
     if not path or not Path(path).is_dir():
         return ""
     if path not in _KEY_CACHE:
@@ -107,7 +106,7 @@ def repo_key(path: str) -> str:
 
 
 def repo_of_path(path: str) -> str:
-    """作業場所の repo 名。worktree 置き場の下は <repo>、それ以外は task-file.sh の規則。分からなければ空（所属不明）。"""
+    """Repository name of a working directory (worktree root or task-file.sh rule); empty if unknown."""
     if not path:
         return ""
     try:
@@ -117,7 +116,7 @@ def repo_of_path(path: str) -> str:
 
 
 def bucket_names(bucket: Path) -> list[str]:
-    """bucket の名前。同名 repo の衝突で `<repo>-<cksum>` になったものは、接尾辞を除いた repo 名も返す。"""
+    """Bucket names; for hash-suffixed `<repo>-<cksum>` also return the plain repo name."""
     names = [bucket.name]
     m = re.fullmatch(r"(.+)-\d+", bucket.name)
     if m and (bucket / ".origin").is_file():
@@ -133,19 +132,19 @@ def known_repos() -> list[str]:
 
 
 def repo_of_lock_key(key: str, repos: list[str]) -> str:
-    """ロックの key は `<repo>-…`。既知の bucket 名で最長一致させる（cwd は別 repo を指しうるので使わない）。"""
+    """Lock keys start with `<repo>-`; match the longest known bucket name (cwd can point elsewhere)."""
     return next((r for r in repos if key.startswith(r + "-")), "")
 
 
 def record_path(rec: dict) -> str:
-    """セッション記録の作業場所。herdr-agent.sh は repo、旧 consult.sh は cwd に書く。"""
+    """Working directory stored in a session record (herdr-agent uses repo, legacy consult uses cwd)."""
     return str(rec.get("repo") or rec.get("cwd") or "")
 
 
 def load_json(path: Path) -> dict | None:
     try:
         data = json.loads(path.read_text())
-    except (OSError, ValueError):  # UnicodeDecodeError は ValueError。ファイル単位で握る
+    except (OSError, ValueError):  # UnicodeDecodeError is a ValueError; handle per file
         return None
     return data if isinstance(data, dict) else None
 
@@ -154,7 +153,7 @@ CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def clean(text: str) -> str:
-    """保存済みの識別子や診断文に混じる制御文字（端末の表示を改変できる）を潰す。"""
+    """Strip control characters from stored identifiers/diagnostics (terminal safety)."""
     return CONTROL_CHARS.sub("?", text)
 
 
@@ -167,27 +166,27 @@ def listed(lines: list[str], full: bool) -> None:
     for line in shown:
         print(f"  {clean(line)}")
     if len(lines) > len(shown):
-        print(f"  … 他 {len(lines) - len(shown)} 件（--all で全件）")
+        print(f"  ... {len(lines) - len(shown)} more (use --all for all)")
 
 
 # --- 1. Herdr ---------------------------------------------------------------
 
 
 def herdr_agents() -> tuple[str, dict[str, dict] | None]:
-    """(サーバーの1行, name -> agent)。接続できなければ agents は None（停止とは断定しない）。"""
+    """(server line, name -> agent). agents=None when unreachable (not proof of stoppage)."""
     code, out = run([HERDR_BIN, "status", "server"], HERDR_TIMEOUT)
     if code is None:
-        return f"{UNKNOWN}（{out}）", None
+        return f"{UNKNOWN} ({out})", None
     state = next((ln.split(":", 1)[1].strip() for ln in out.splitlines() if ln.startswith("status:")), "")
     if code != 0 or state != "running":
-        return f"{UNKNOWN}（status={state or 'なし'} exit={code}）", None
+        return f"{UNKNOWN} (status={state or 'none'} exit={code})", None
     code, out = run([HERDR_BIN, "agent", "list"], HERDR_TIMEOUT)
     try:
         agents = json.loads(out)["result"]["agents"]
     except (ValueError, KeyError, TypeError):
         agents = None
     if code != 0 or not isinstance(agents, list):
-        return f"running（agent 一覧は{UNKNOWN}: exit={code}）", None
+        return f"running (agent list {UNKNOWN}: exit={code})", None
     return "running", {a["name"]: a for a in agents if isinstance(a, dict) and a.get("name")}
 
 
@@ -197,7 +196,7 @@ def section_herdr(agents: dict[str, dict] | None, server: str, repo: str | None,
         return
     shown = {n: a for n, a in agents.items() if not repo or repo_of_path(str(a.get("cwd") or "")) == repo}
     counts = Counter(str(a.get("agent_status", "?")) for a in shown.values())
-    head("Herdr", f"{server} / 名前付き agent {len(shown)} 件（{', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'なし'}）")
+    head("Herdr", f"{server} / named agents {len(shown)} ({', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'none'})")
     lines = [
         f"{a.get('agent_status', '?'):<8} {n}  {a.get('cwd', '')}"
         for n, a in shown.items()
@@ -206,7 +205,7 @@ def section_herdr(agents: dict[str, dict] | None, server: str, repo: str | None,
     listed(lines, full)
 
 
-# --- 2. セッション記録 --------------------------------------------------------
+# --- 2. Session records ------------------------------------------------------
 
 
 def section_sessions(agents: dict[str, dict] | None, repo: str | None, full: bool) -> None:
@@ -215,7 +214,7 @@ def section_sessions(agents: dict[str, dict] | None, repo: str | None, full: boo
         for path in sorted((CACHE / kind).glob("*.json")):
             rec = load_json(path)
             if rec is None:
-                rows.append((kind, path.stem, "不正な記録", ""))
+                rows.append((kind, path.stem, "invalid record", ""))
                 continue
             name = str(rec.get("agent") or path.stem)
             where = record_path(rec)
@@ -225,11 +224,11 @@ def section_sessions(agents: dict[str, dict] | None, repo: str | None, full: boo
     if repo:
         rows = [r for r in rows if r[3] == repo]
     counts = Counter(r[2] for r in rows)
-    head("セッション記録", f"{len(rows)} 件（{', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'なし'}）")
+    head("Session records", f"{len(rows)} items ({', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'none'})")
     listed([f"{state:<8} {name}  [{kind}] {r}" for kind, name, state, r in rows if state != "live" or full], full)
 
 
-# --- 3. ロック ---------------------------------------------------------------
+# --- 3. Locks -----------------------------------------------------------------
 
 
 def parse_ttl(raw: str) -> int:
@@ -243,43 +242,43 @@ def section_locks(repo: str | None, full: bool) -> None:
     now = time.time()
     repos = known_repos()
     rows: list[tuple[str, str]] = []  # (state, text)
-    for path in sorted(LOCKS_ROOT.glob("*.lock")):  # *.lock.guard は拡張子が違うので拾わない
+    for path in sorted(LOCKS_ROOT.glob("*.lock")):  # *.lock.guard has a different extension and is skipped
         try:
             fields = dict(ln.split("=", 1) for ln in path.read_text().splitlines() if "=" in ln)
         except (OSError, ValueError):
-            if not repo or repo_of_lock_key(path.stem, repos) == repo:  # 読めなくてもファイル名で所属を決める
-                rows.append(("不正", path.name))
+            if not repo or repo_of_lock_key(path.stem, repos) == repo:  # attribute by filename even when unreadable
+                rows.append(("invalid", path.name))
             continue
         if repo and repo_of_lock_key(fields.get("key", path.stem), repos) != repo:
             continue
         try:
             age = int(now - int(fields["updated_epoch"]))
         except (KeyError, ValueError):
-            rows.append(("不正", f"{path.name}（updated_epoch が読めない）"))
+            rows.append(("invalid", f"{path.name} (unreadable updated_epoch)"))
             continue
         ttl = parse_ttl(fields.get("ttl", ""))
         state = "expired" if age > ttl else "live"
         rows.append((state, f"{fields.get('key', path.stem)}  {age}s / ttl {ttl}s  holder {fields.get('runner', '?')}"))
     counts = Counter(s for s, _ in rows)
-    head("ロック", f"{len(rows)} 件（{', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'なし'}）")
+    head("Locks", f"{len(rows)} items ({', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'none'})")
     listed([f"{s:<8} {t}" for s, t in rows if s != "live" or full], full)
 
 
-# --- 4. タスクファイル --------------------------------------------------------
+# --- 4. Task files ------------------------------------------------------------
 
 
 def task_status(path: Path) -> str:
     try:
         text = path.read_text()
     except (OSError, ValueError):
-        return "不正"
+        return "invalid"
     meta = re.search(r"^## Meta[ \t]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
     m = re.search(r"^- status:[ \t]*(.*)$", meta.group(1), re.MULTILINE) if meta else None
-    return m.group(1).strip() if m and m.group(1).strip() else "未記入"
+    return m.group(1).strip() if m and m.group(1).strip() else "missing"
 
 
 def task_title(path: Path) -> str:
-    """見出し（`# Task: NANCO-3931 — aboutページへの反映`）から内容だけを取る。無ければ空。"""
+    """Extract the content from the H1 (`# Task: PROJ-1 - summary`), or empty."""
     try:
         text = path.read_text()
     except (OSError, ValueError):
@@ -291,7 +290,7 @@ def task_title(path: Path) -> str:
 
 
 def task_ai(path: Path) -> str:
-    """担当 AI。最後の `AI: codex/gpt-6-sol（…）` から、無ければ Meta の `runner:`。"""
+    """Return the owning AI from the last `AI: ...` line, falling back to Meta `runner:`."""
     try:
         text = path.read_text()
     except (OSError, ValueError):
@@ -324,8 +323,8 @@ def section_tasks(repo: str | None, full: bool) -> None:
             rows.append((names[-1], path.name, task_status(path), task_title(path), task_ai(path)))
     active = [r for r in rows if r[2].startswith(ACTIVE_STATUSES)]
     by_repo = Counter(r[0] for r in rows)
-    head("タスクファイル", f"{len(rows)} 件 / 実行中 {len(active)} 件（repo: {', '.join(f'{k} {v}' for k, v in sorted(by_repo.items())) or 'なし'}）")
-    # 番号だけでは内容が分からないので、見出しと担当 AI を添える（無ければファイル名、AI が不明なら CLI すら書かない）。
+    head("Task files", f"{len(rows)} items / active {len(active)} (repo: {', '.join(f'{k} {v}' for k, v in sorted(by_repo.items())) or 'none'})")
+    # Show the H1 title and owning AI (fallback filename; omit ai= when unknown).
     listed([f"{st:<14} {clip(title) or name}  [{r}]" +
             (f"  ai={ai}" if ai else "") for r, name, st, title, ai in (rows if full else active)], full)
 
@@ -345,17 +344,17 @@ def section_worktrees(repo: str | None, full: bool) -> None:
         if not wt.is_dir() or (repo and wt.parent.name != repo):
             continue
         path = str(wt).rstrip("/")
-        if any(wt == u or wt in u.parents for u in in_use):  # worktree 配下のサブディレクトリで動く記録も使用中
+        if any(wt == u or wt in u.parents for u in in_use):  # records running in a subdirectory of the worktree also count as in-use
             rows.append(("in-use", path))
             continue
         code, out = run(["git", "--no-optional-locks", "-C", path, "status", "--short"], HERDR_TIMEOUT)
         if code is None or code != 0:
-            rows.append(("不明", f"{path}（git status: {UNKNOWN}）"))
+            rows.append(("unknown", f"{path} (git status: {UNKNOWN})"))
         else:
             dirty = len([ln for ln in out.splitlines() if ln.strip()])
             rows.append(("orphan", f"{path}（{'dirty ' + str(dirty) if dirty else 'clean'}）"))
     counts = Counter(s for s, _ in rows)
-    head("worktree", f"{len(rows)} 件（{', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'なし'}）")
+    head("Worktrees", f"{len(rows)} items ({', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'none'})")
     listed([f"{s:<8} {t}" for s, t in rows if s != "in-use" or full], full)
 
 
@@ -365,11 +364,11 @@ def section_worktrees(repo: str | None, full: bool) -> None:
 def section_inbox(full: bool) -> None:
     rows: list[tuple[str, int]] = []
     for boss in sorted(p for p in (CACHE / "inbox").glob("*") if p.is_dir()):
-        unread = len([p for p in boss.glob("*.md") if p.is_file()])  # done/ は既読なので数えない
+        unread = len([p for p in boss.glob("*.md") if p.is_file()])  # done/ is read and not counted
         rows.append((boss.name, unread))
     total = sum(n for _, n in rows)
-    head("inbox", f"未読 {total} 件（boss {len(rows)} 人。既読化はしない）")
-    listed([f"{n:>3} 件  {b}" for b, n in rows if n or full], full)
+    head("Inbox", f"unread {total} items (bosses {len(rows)}; read-only)")
+    listed([f"{n:>3} unread  {b}" for b, n in rows if n or full], full)
 
 
 # --- 7. board ---------------------------------------------------------------
@@ -388,10 +387,10 @@ def section_board(full: bool) -> None:
             continue
         first = next((line.strip() for line in body.splitlines() if line.strip()), "")
         rows.append((fields.get("id", path.name[:4]), fields.get("from", "-"), first))
-    note = f"{len(rows)} 件が効いている"
+    note = f"{len(rows)} active"
     if expired:
-        note += f"（期限切れ {expired} 件）"
-    head("board", note)
+        note += f" (expired {expired})"
+    head("Board", note)
     listed([f"#{i}  {f:<14} {text[:100]}" for i, f, text in rows], full)
 
 
@@ -399,14 +398,24 @@ def section_board(full: bool) -> None:
 
 
 def checks_dir() -> Path | None:
-    # 配布先（~/.claude/scripts）では parent×3 が ~/checks になるので、3 本そろった所だけを採る
-    candidates = [
-        os.environ.get("HARNESS_CHECKS_DIR"),
-        str(HOME / "src/harness/checks"),
-    ]
+    candidates = [os.environ.get("HARNESS_CHECKS_DIR")]
     here = Path(__file__).resolve().parent
-    if here.name == "scripts" and here.parent.name == "claude":  # repo 内の claude/scripts から動くときだけ。配布先 ~/.claude/scripts では ~/checks を選ばない
-        candidates.insert(1, str(here.parent.parent / "checks"))
+    # Running from the repository checkout: <repo>/scripts/harness-status.py
+    if here.name == "scripts":
+        candidates.append(str(here.parent.parent / "checks"))
+    # Installed copy: consult the repo pointer written by sync-claude.sh, or $HARNESS.
+    repo = os.environ.get("HARNESS")
+    if not repo:
+        pointer = Path(
+            os.environ.get("HARNESS_HOME")
+            or (Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "harness")
+        ) / "repo"
+        try:
+            repo = pointer.read_text().strip()
+        except OSError:
+            repo = None
+    if repo:
+        candidates.append(str(Path(repo) / "checks"))
     return next(
         (Path(c) for c in candidates if c and all((Path(c) / f"{n}.sh").is_file() for n in CHECK_NAMES)),
         None,
@@ -420,42 +429,42 @@ def check_result(script: Path) -> tuple[str, str]:
     last = next((ln.strip() for ln in reversed(out.splitlines()) if ln.strip()), "")
     if code != 0:
         first_ng = next((ln.strip() for ln in out.splitlines() if ln.startswith("NG")), last)
-        return "失敗", first_ng
-    if re.search(r"skip|検査対象なし", out, re.IGNORECASE):
+        return "failed", first_ng
+    if re.search(r"skip|nothing to check", out, re.IGNORECASE):
         return "skip", last
-    return "成功", last
+    return "passed", last
 
 
 def section_checks(full: bool) -> None:
     root = checks_dir()
     if root is None:
-        head("checks", f"{UNKNOWN}（checks/ が見つからない。HARNESS_CHECKS_DIR で指定）")
+        head("Checks", f"{UNKNOWN} (checks/ not found; set HARNESS_CHECKS_DIR)")
         return
     results = []
     for name in CHECK_NAMES:
         script = root / f"{name}.sh"
-        state, note = check_result(script) if script.is_file() else (UNKNOWN, "script なし")
+        state, note = check_result(script) if script.is_file() else (UNKNOWN, "no script")
         results.append((name, state, note))
     counts = Counter(s for _, s, _ in results)
-    head("checks", ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    head("Checks", ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     for name, state, note in results:
-        print(f"  {state:<8} {name}" + (f"  {clean(note)[:100]}" if note and (state != "成功" or full) else ""))
+        print(f"  {state:<8} {name}" + (f"  {clean(note)[:100]}" if note and (state != "passed" or full) else ""))
 
 
 # --- main --------------------------------------------------------------------
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="harness の現況を一望する（読み取り専用）")
-    parser.add_argument("--repo", help="repo 名で絞る（inbox は boss 単位なので絞らない）")
-    parser.add_argument("--all", action="store_true", help="要対応でない項目も個別に出す")
-    parser.add_argument("--no-checks", action="store_true", help="checks を走らせない")
+    parser = argparse.ArgumentParser(description="Read-only overview of the current harness state")
+    parser.add_argument("--repo", help="filter by repo name (inbox is per boss and not filtered)")
+    parser.add_argument("--all", action="store_true", help="list items that need no action too")
+    parser.add_argument("--no-checks", action="store_true", help="skip checks")
     args = parser.parse_args(argv)
 
     print(f"harness-status  {datetime.now(JST):%Y-%m-%d %H:%M} JST" + (f"  repo={args.repo}" if args.repo else ""))
     try:
         server, agents = herdr_agents()
-    except Exception as exc:  # Herdr 応答の想定外でも他の区分は出す
+    except Exception as exc:  # Unexpected Herdr response must not hide other sections
         server, agents = f"{UNKNOWN}（{type(exc).__name__}: {exc}）", None
     sections = [
         lambda: section_herdr(agents, server, args.repo, args.all),
@@ -471,8 +480,8 @@ def main(argv: list[str]) -> int:
     for section in sections:
         try:
             section()
-        except Exception as exc:  # 1 区分の失敗で他の区分を止めない
-            print(f"\n■ （区分を表示できなかった: {type(exc).__name__}: {exc}）")
+        except Exception as exc:  # One failing section must not hide the others
+            print(f"\n# (section failed: {type(exc).__name__}: {exc})")
     return 0
 
 

@@ -1,9 +1,8 @@
 #!/bin/bash
 # Sync the harness files under ~/.config/opencode with this repository.
 #
-# ~/.config/opencode is shared with the dotfiles repo (maro525/_dotfiles), so
-# this script names every file it owns. The dotfiles side excludes the same
-# names in its sync-opencode.sh — keep the two lists in step.
+# ~/.config/opencode may also hold your own configuration, so this script names
+# every file it owns and never walks the whole directory.
 
 set -euo pipefail
 
@@ -12,6 +11,7 @@ SOURCE="$HOME/.config/opencode"
 DEST="$SCRIPT_DIR/opencode"
 
 HARNESS_FILES=(
+  AGENTS.md
   commands/orchestrate.md
   commands/startproject.md
   commands/team-implement.md
@@ -37,12 +37,10 @@ for rel in "${HARNESS_FILES[@]}"; do
   sync_common::sync_file "$SOURCE/$rel" "$DEST/$rel" "$rel" || true
 done
 
-# Cross-repo 参照チェック（checks/crossrefs.sh の「契約」を参照）。
-# dotfiles の opencode/AGENTS.md の節名や harness のファイル名を変えたときに、
-# 相手側の参照が壊れていないかを確認する。失敗しても同期は成功扱い（警告のみ）。
-if [[ -f "$SCRIPT_DIR/checks/crossrefs.sh" ]]; then
+# Optional cross-repo check (only runs when DOTFILES is set; warn only).
+if [[ -n "${DOTFILES:-}" && -f "$SCRIPT_DIR/checks/crossrefs.sh" ]]; then
   bash "$SCRIPT_DIR/checks/crossrefs.sh" ||
-    echo "Warning: cross-repo 参照チェックに失敗（上記 NG を確認）" >&2
+    echo "Warning: cross-repo reference check failed (see NG above)" >&2
 fi
 
 echo ""

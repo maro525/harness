@@ -2,7 +2,7 @@
 # shellcheck disable=SC2016  # GraphQL $variables are literal, not shell expansions
 # Relay a question to a Linear issue as a comment and wait for a reply.
 #
-# Used by /orchestrate (see "質問の中継（Linear）" in commands/orchestrate.md).
+# Used by /orchestrate (see "Question relay (Linear)" in commands/orchestrate.md).
 #
 #   linear-ask.sh --check
 #   linear-ask.sh --issue ID --body-file PATH [--comment-id UUID]

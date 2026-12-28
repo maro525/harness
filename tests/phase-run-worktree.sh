@@ -1,17 +1,15 @@
 #!/bin/bash
-# phase-run.sh の codex writable_roots のテスト（--dry-run で組み立てたコマンドだけを見る）。
+# Tests for codex writable_roots in phase-run.sh (checks --dry-run commands only).
 #
-# 確かめること:
-#   1. 通常の checkout は <repo>/.git だけ（従来どおり）
-#   2. worktree は worktree 自身の gitdir と common dir（.git がファイルでも落ちない形）
-#   3. どの root も存在するディレクトリ（bubblewrap の "Not a directory" を防ぐ）
+# Verifies: normal checkout uses only <repo>/.git; worktree uses its own gitdir and
+# the common dir (when .git is a file); every root is an existing directory.
 #
 # Usage: tests/phase-run-worktree.sh   Exit: 0 = all pass
 
 set -uo pipefail
 
 HARNESS=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPT="$HARNESS/claude/scripts/phase-run.sh"
+SCRIPT="$HARNESS/scripts/phase-run.sh"
 TMP=$(mktemp -d "/tmp/$(basename "$HARNESS").XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 fails=0
@@ -26,7 +24,7 @@ check() { # name want got
   if [[ "$3" == "$2" ]]; then ok "$1"; else ng "$1（want=$2 got=$3）"; fi
 }
 
-# dry-run のコマンド行から writable_roots の値（JSON 配列の中身）を取り出す。
+# Extract writable_roots (JSON array body) from the --dry-run command line.
 roots_of() { # repo-dir
   (cd "$1" && HARNESS="$HARNESS" bash "$SCRIPT" --phase=team-review \
     --task-file="$TMP/task.md" --runner=codex:test-model --dry-run 2>&1) |

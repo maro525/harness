@@ -1,0 +1,52 @@
+# phase-map — CLI + model per phase (saves passing --phase-map every time)
+#
+# Resolution order: --runner (explicit) > --phase-map > {kind}.{tier}.{phase} > {kind}.{phase} > {tier}.{phase} > {phase} > first fallback
+# Independence: team-implement and team-review must use different model parts (after the first `:`). Same model exits 2.
+#
+# Format: one `key = spec` per line. spec is {cli}[:{model}][@level] (same as --runner).
+#   cli   = claude | opencode2 | opencode | pi | codex | cline | grok
+#           grok can call MCP tools inside a session, so route MCP-requiring phases to it
+#   kind  = feature | bug-fix | refactor | perf | docs (decided by orchestrate STEP 0)
+#   tier  = XS | S | M | L | XL (see claude/rules/adaptive-execution.md)
+#   phase = startproject | team-implement | team-review | deploy
+# `#` starts a comment. Inspect a resolution with:
+#   phase-run.sh --show-map --tier=M --kind=feature
+
+# Per-tier defaults (orchestrate decides tier/kind in STEP 0; phase-run.sh looks up here)
+# XS intentionally has no startproject row (orchestrate plans 1-file changes itself;
+# resolution is source=none and orchestrate writes Brief / Design / Plan).
+# Implementer and reviewer models must differ in every tier, including XS.
+XS.team-implement = pi:ollama-cloud/deepseek-v4.1-flash
+XS.team-review    = claude:sonnet
+XS.deploy         = claude:haiku
+
+S.startproject    = claude:opus
+S.team-implement  = pi:ollama-cloud/deepseek-v4.1-flash
+S.team-review     = claude:opus
+S.deploy          = claude:haiku
+
+# Example: M uses ollama-cloud/deepseek-v4-pro:0813 (adjust to your available models).
+M.startproject    = claude:opus
+M.team-implement  = pi:ollama-cloud/deepseek-v4-pro:0813
+M.team-review     = codex:gpt-6-sol
+M.deploy          = claude:haiku
+
+L.startproject    = claude:opus
+L.team-implement  = claude:opus
+L.team-review     = codex:gpt-6-sol
+L.deploy          = claude:haiku
+
+XL.startproject   = claude:best
+XL.team-implement = claude:opus
+XL.team-review    = codex:gpt-6-sol@high
+XL.deploy         = claude:haiku
+
+# Per-kind overrides (add only what you need; deleting returns to the tier default)
+# bug-fix.team-review = claude:opus
+# perf.L.team-implement = claude:opus
+# Do not pin MCP work (Linear / Notion / browser) here; orchestrate passes
+# `--runner grok:<model>` explicitly (tier defaults stay non-MCP CLIs).
+# M.team-implement = grok:grok-4.7
+
+# Chain used when the chosen runner fails; keep it independent of the implementer
+fallback = claude:sonnet,pi:ollama-cloud/deepseek-v4.1-flash

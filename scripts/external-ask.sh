@@ -44,15 +44,15 @@ usage() {
   cat <<'EOF'
 usage: external-ask.sh --to agy|pi|codex [-m MODEL] [-t TIMEOUT] [-o FILE] <prompt-file> | -
 
-  --to TARGET     agy（gemini はこちら）| pi | codex
-  -m, --model M   モデル。agy は省略可（agy models の id。省略すると agy の既定）、pi は必須、codex も省略可
-  -t, --timeout T 期限（既定 20m。20m / 600s / 600）
-  -o, --out FILE  回答の置き場所（既定: $TMPDIR/external-ask-<target>-<日時>.md）
-  --tools         pi にツールを渡す（agy は常にツールあり）
+  --to TARGET     agy (gemini) | pi | codex
+  -m, --model M   model. agy optional (id from `agy models`; default agy model), pi required, codex optional
+  -t, --timeout T deadline (default 20m; 20m / 600s / 600)
+  -o, --out FILE  answer path (default: $TMPDIR/external-ask-<target>-<timestamp>.md)
+  --tools         give pi tools (agy always has tools)
   -h, --help
 
-  stdout に本文、stderr に ANSWER_FILE と AI_MODEL=<target>/<model>。
-  1 回で終わり。失敗しても別モデルに切り替えない。
+  Body on stdout; ANSWER_FILE and AI_MODEL=<target>/<model> on stderr.
+  One shot only; never switch models on failure.
 EOF
 }
 
@@ -147,11 +147,11 @@ case "$TARGET" in
 esac
 
 if ((rc != 0)); then
-  [[ -s "$raw" ]] && { echo "$PROG: $TARGET exited with $rc（$raw を見る）" >&2; tail -n 5 "$raw" >&2; }
+  [[ -s "$raw" ]] && { echo "$PROG: $TARGET exited with $rc (see $raw)" >&2; tail -n 5 "$raw" >&2; }
   die "$TARGET did not answer" 1
 fi
 if [[ ! -s "$OUT" ]]; then
-  echo "$PROG: $TARGET returned nothing（$raw を見る）" >&2
+  echo "$PROG: $TARGET returned nothing (see $raw)" >&2
   exit 1
 fi
 [[ -n "$(tail -c 1 "$OUT")" ]] && echo >>"$OUT"

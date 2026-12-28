@@ -1,11 +1,12 @@
 ---
-description: PM 専任モード — 自分では手を動かさず、判断と実行は Herdr 経由で他の AI に渡す
-argument-hint: "\"<依頼>\""
+description: PM-only mode — do no hands-on work yourself; hand decisions and execution to other AIs through Herdr
+argument-hint: "\"<request>\""
 ---
 Read `~/.agents/skills/pm-mode/SKILL.md` and follow it.
 
-The skill is the source of truth: 役割（PM がやる / やらない）、振り分け（delegate /
-external-review / orchestrate-parallel / ask）、依頼文と報告の規約、止まる場所。
+The skill is the source of truth: the role (what the PM does / does not do),
+dispatch (delegate / external-review / orchestrate-parallel / ask), request and
+report conventions, and stopping points.
 If the skill is missing, stop and say to run `sync-agents.sh -n` in the harness
 checkout first — do not reconstruct the workflow from this prompt.
 

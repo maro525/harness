@@ -155,7 +155,6 @@ export const ALLOW_PATTERNS = [
   "herdr **",
   // Version / info
   "* --version",
-  "~/.claude/scripts/**",
   "./sync-*.sh **",
   "./checks/**",
   "git -C ** status **",
@@ -167,7 +166,10 @@ export const ALLOW_PATTERNS = [
   "git -C ** commit **",
   // harness (pi orchestrator): phase dispatch, then the repo's own sync and
   // check scripts, so a fresh clone can be verified without a TTY.
+  "~/.claude/scripts/**",
+  "~/.local/share/harness/bin/**",
   "./.claude/scripts/**",
+  "./.local/share/harness/bin/**",
   // Everyday read-only verbs the sessions kept reaching the ask level for.
   "git remote **",
   "git grep **",

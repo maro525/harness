@@ -6,88 +6,115 @@ metadata:
   writes: "none in the repository (prompt and answer live in $TMPDIR)"
 ---
 
-# external-review（別ファミリの独立レビュー）
+# external-review (independent review from another family)
 
-実装者とは別のモデルに、diff と設計を読ませて独立した判定をもらう。Herdr のセッションを 1 つ立てるだけで、consult.sh は使わない。相談（設計・方針の壁打ち）はこのスキルの仕事ではない。それは manager に `ask` で聞く。
+Have a model from a different family read the diff and design and give an
+independent verdict. Creates one Herdr session; does not use `consult.sh`.
+Consultations (design/policy brainstorming) are not this skill's job — ask a
+manager with `ask`.
 
-## 前提
+## Prerequisites
 
-- `~/.claude/scripts/herdr-agent.sh`（`./sync-claude.sh` で配布）、`herdr`、`jq`
-- レビュー対象のリポジトリと、base になる ref（`origin/main` など）
-- 実装者の `AI:`（`{cli}/{model}` の形）。TASK_FILE の `## team-implement` から読む
+- `~/.local/share/harness/bin/herdr-agent.sh` (installed by `./sync-claude.sh`), `herdr`,
+  `jq`
+- The repository under review and a base ref (`origin/main`, etc.)
+- The implementer's `AI:` (`{cli}/{model}`), read from `## team-implement` in
+  the TASK_FILE
 
-## いつ使うか
+## When to use
 
-- team-review が PASS を出すのに必要な「実装者と別ファミリの独立レビュー」
-- 設計や方針に反対意見が欲しいとき
-- 実装者の `AI:` にモデル部分が無い（`claude/best` など）ときの唯一の独立判定
+- The independent review from another family required for team-review PASS
+- When you want an opposing opinion on a design or policy
+- The only independent verdict when the implementer's `AI:` has no model part
+  (e.g. `claude/best`)
 
-## 手順
+## Procedure
 
-1. 実装者と同じファミリを選ばない。`claude/*` の実装には codex か pi、`codex/*` の実装には claude か pi。**CLI 名の違いだけでは独立とみなさない**（`claude/opus` と `claude/sonnet` は別ファミリではない）。モデル ID も自分で名指しする
-2. 名前を決める。`<kind>-review-<id>`（例 `codex-review-nsketch-1983`）。Herdr の 32 文字制限に収める（`docs/naming.md`）
-3. セッションを立てる。レビューは読み取り専用で立てる
+1. Do not pick the implementer's family. For `claude/*` implementations use
+   codex or pi; for `codex/*` use claude or pi. **A different CLI name alone is
+   not independence** (`claude/opus` and `claude/sonnet` are the same family).
+   Name the model ID explicitly.
+2. Choose the session name: `<kind>-review-<id>` (e.g. `codex-review-proj-1983`),
+   within Herdr's 32-character limit (`docs/naming.md`).
+3. Start the session read-only.
 
 ```bash
 # codex
-~/.claude/scripts/herdr-agent.sh ensure codex-review-1983 --kind codex \
-  --repo ~/src/nanco-next -- -s read-only -a never -m gpt-6-sol
+~/.local/share/harness/bin/herdr-agent.sh ensure codex-review-1983 --kind codex \
+  --repo <repo> -- -s read-only -a never -m gpt-6-sol
 # claude
-~/.claude/scripts/herdr-agent.sh ensure claude-review-1983 --kind claude \
-  --repo ~/src/nanco-next -- --permission-mode auto --model opus
-# pi（ollama-cloud のモデルを読みたいとき）
-~/.claude/scripts/herdr-agent.sh ensure pi-review-1983 --kind pi \
-  --repo ~/src/nanco-next -- -m ollama-cloud/kimi-k3.1-pro
-# agy（gemini。--model は agy models の id）
-~/.claude/scripts/herdr-agent.sh ensure agy-review-1983 --kind agy \
-  --repo ~/src/nanco-next -- --model gemini-4-neon-high
+~/.local/share/harness/bin/herdr-agent.sh ensure claude-review-1983 --kind claude \
+  --repo <repo> -- --permission-mode auto --model opus
+# pi (e.g. an ollama-cloud model)
+~/.local/share/harness/bin/herdr-agent.sh ensure pi-review-1983 --kind pi \
+  --repo <repo> -- -m ollama-cloud/kimi-k3.1-pro
+# agy (gemini; --model is an id from agy models)
+~/.local/share/harness/bin/herdr-agent.sh ensure agy-review-1983 --kind agy \
+  --repo <repo> -- --model gemini-4-neon-high
 ```
 
-`ensure` の stderr の `MODEL=` がこのセッションのモデル名になる。`AI_MODEL=<kind>/<model>` として控える。
+`ensure` stderr `MODEL=` is this session's model name; record it as
+`AI_MODEL=<kind>/<model>`.
 
-4. 依頼をファイルに書く。次を必ず入れる。
+4. Write the request to a file. Always include:
 
-- 対象（`git -C <repo> diff --stat <base>...HEAD` と、読むべきファイルの絶対パス）
-- 設計の要約（TASK_FILE の `## startproject` の Design を貼る）
-- 判定してほしい観点（正しさ、抜けている分岐、既存の前提を壊していないか、テストの十分さ）
-- 出力の形（先頭に `VERDICT: PASS | FAIL | BLOCKED`、次に理由、そのあと指摘を箇条書き）
-- **リポジトリを編集しないこと**（読むだけ）
+- Scope (`git -C <repo> diff --stat <base>...HEAD` and absolute paths of files
+  to read)
+- Design summary (paste the Design from `## startproject` in the TASK_FILE)
+- Perspectives to judge (correctness, missing branches, broken assumptions,
+  test sufficiency)
+- Output shape (start with `VERDICT: PASS | FAIL | BLOCKED`, then reasons, then
+  bullet findings)
+- **Do not edit the repository** (read only)
 
-5. 渡して待つ。回答はファイルに落とさせる。
+5. Send and wait. Have the answer written to a file.
 
 ```bash
-~/.claude/scripts/herdr-agent.sh ask codex-review-1983 /tmp/review-1983.md \
+~/.local/share/harness/bin/herdr-agent.sh ask codex-review-1983 /tmp/review-1983.md \
   --answer-file /tmp/review-1983.answer.md --timeout 20m
 ```
 
-`ask` はセッションが落ち着くまで待ち、stdout に回答を返す（`--answer-file` があればその中身）。タイムアウトは `--timeout` で延ばす。
+`ask` waits until the session settles and prints the answer on stdout (or the
+content of `--answer-file`). Extend timeouts with `--timeout`.
 
-6. リポジトリが汚れていないことを確かめる。レビューの前後で `git -C <repo> status --porcelain` を比べる。変わっていたらレビューは失敗として扱い、その変更を捨てる。読み取り専用で立てていれば起きないが、claude は `--permission-mode auto` なので必ず確認する。
+6. Verify the repository is clean: compare `git -C <repo> status --porcelain`
+   before and after. If it changed, treat the review as failed and discard the
+   changes. Read-only sessions should not cause this, but claude uses
+   `--permission-mode auto`, so always check.
 
-7. 記録する。team-review の結果に次の 3 行を残す。
+7. Record. Leave these three lines in the team-review result:
 
 ```
 REVIEWER: {kind}/{model}
-INDEPENDENT: yes（実装者 {AI} と別ファミリ）
+INDEPENDENT: yes (different family from implementer {AI})
 AI: {kind}/{model}
 ```
 
-8. 片付ける。使い終わったら `~/.claude/scripts/herdr-agent.sh close codex-review-1983`。同じ論点で続けて聞くなら残す（文脈が続く）。
+8. Clean up with `~/.local/share/harness/bin/herdr-agent.sh close codex-review-1983`
+   when done. Keep it open if continuing the same topic (context persists).
 
-## 失敗したとき
+## On failure
 
-- `ensure` が失敗した（未認証、CLI が無い）→ `セカンドオピニオン不可: {理由}`
-- `ask` がタイムアウト、または空の回答 → `セカンドオピニオン不可: {理由}`
-- 失敗したときに**別のモデルへ切り替えない**。切り替えると「独立レビューが取れた」と嘘になる。team-review は BLOCKED にする
+- `ensure` failed (unauthenticated, CLI missing) →
+  `Second opinion unavailable: {reason}`
+- `ask` timed out or returned empty →
+  `Second opinion unavailable: {reason}`
+- **Never switch to another model on failure.** Switching would pretend an
+  independent review succeeded. team-review becomes BLOCKED.
 
-## 判定の読み方
+## Reading the verdict
 
-- `VERDICT: FAIL` は指摘を 1 つずつ実装者に返す。もっともらしくても、根拠の無い指摘は採らない
-- レビュアーの意見は事実ではない。主張（「テストが通る」など）は、報告にあるコマンドと結果で確かめる
-- レビュアー自身に追加のエージェントを立てさせない。依頼文に「他のエージェントを起動しない」と書く
+- `VERDICT: FAIL`: return findings to the implementer one by one. Do not adopt
+  plausible-sounding findings without evidence.
+- Reviewer opinions are not facts. Verify claims ("tests pass", etc.) against
+  commands and results in the report.
+- Do not let the reviewer start further agents; tell it "do not start other
+  agents" in the request.
 
-## 使わないもの
+## Do not use
 
-- `consult.sh` / `claude-consult.sh` / `codex-consult.sh`（廃止済み。このスキルが置き換え）
-- `delegate`（子にレビューを頼むと、その子が報告を返す形になり、独立した判定の記録が残らない。同期で答えを読むのは `ask` の仕事）
-- 実装者と同じファミリのモデル
+- `consult.sh` / `claude-consult.sh` / `codex-consult.sh` (retired; replaced by
+  this skill)
+- `delegate` (a child reviewing produces a report, not a synchronous
+  independent verdict record; reading an answer synchronously is `ask`'s job)
+- A model from the implementer's family

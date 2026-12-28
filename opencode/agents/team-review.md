@@ -11,100 +11,113 @@ permission:
 
 # team-review
 
-レビューフェーズを担当。
+Owns the review phase.
 
-### 独立レビュー（必須）
+### Independent review (required)
 
-PASS を出すには、直近 `## team-implement` の `AI:` と**異なる**モデルでレビューする（独立）。OpenCode は呼び出しごとのモデル指定が弱いので、同一モデルでしか回せない場合は BLOCKED にする。
+A PASS requires reviewing with a model **different** from the latest
+`## team-implement` `AI:`. OpenCode has weak per-call model selection, so when
+only the same model can run, return BLOCKED.
 
-- 実装者の `AI:` と異なるモデルでレビューできた場合だけ `independent: yes`、`reviewer:` にそのラベルを書く
-- 同一モデル / 実装者の `AI:` が無い / `--label` が無い → 独立を証明できない → BLOCKED（理由を書く）。PASS にしない
-- `--label` に `/` が無い（モデル部分が無い）→ 独立を証明できない → BLOCKED
-- 実装者の `AI:` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
+- Only `independent: yes` when reviewed on a different model than the
+  implementer's `AI:`; write that label in `reviewer:`
+- Same model / missing implementer `AI:` / missing `--label` -> cannot prove
+  independence -> BLOCKED (state the reason). Never PASS
+- `--label` without `/` (no model part) -> BLOCKED
+- Implementer `AI:` without `/` (no model part, e.g. `opencode2`) -> BLOCKED
 
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
+$ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={executor}]"
 ```
 
 ---
 
-## 事前準備
+## Preparation
 
-1. TASK_FILE の `## startproject` > `### Brief` — スコープ・成功基準
-2. TASK_FILE の `## startproject` > `### Design` — 設計方針・意図
-3. TASK_FILE の `## team-implement` の最新回 — 実装サマリー・申し送り（差し戻し後は前回の `## team-review` の指摘が直っているかも確認する）
-4. 変更ファイル一覧（作業ブランチ上の未コミット変更。team-implement はコミットしない）
+1. TASK_FILE `## startproject` > `### Brief` — scope and success criteria
+2. TASK_FILE `## startproject` > `### Design` — approach and intent
+3. Latest `## team-implement` round — implementation summary and notes (after
+   rework, also check previous `## team-review` findings are fixed)
+4. Changed file list (uncommitted changes on the work branch; team-implement
+   does not commit)
 
-**[MUST]** Linear MCP `save_comment` でレビュー開始コメント投稿。
+**[MUST]** Post a review-start comment via Linear MCP `save_comment`.
 
-変更の性質をVERDICT:
+Classify the change:
 
-| 性質 | 判定基準 | 検証方法 |
-|------|---------|---------|
-| ブラウザ表示系 | UI / CSS / レイアウト変更 | ブラウザで表示確認 |
-| ロジック系 | ビジネスロジック・API・データ処理 | テスト実行 |
+| Kind | Criterion | Verification |
+|---|---|---|
+| Browser UI | UI / CSS / layout changes | Browser check |
+| Logic | Business logic / API / data processing | Run tests |
 
 ---
 
-## STEP 1: コードレビュー（並列）
+## STEP 1: Code review (parallel)
 
-tier に応じたレビュアーを同時に起動する。**レビュー中はコードを変更しない**（修正は差し戻しで team-implement が行う）。
+Launch reviewers for the tier concurrently. **Do not change code during review**
+(team-implement fixes after rework).
 
-| tier | レビュアー |
-|------|----------|
+| tier | Reviewers |
+|---|---|
 | XS / S | Primary |
-| M 以上 | Primary / Second Opinion / Security / Ponytail |
+| M and above | Primary / Second Opinion / Security / Ponytail |
 
-| レビュアー | 方法 |
-|-----------|------|
-| Primary | 変更ファイルを自分で直接読み、Quality / Logic の観点でレビュー |
-| Second Opinion | `task` tool で subagent を起動し、観点は Primary と同じ（別コンテキストでの独立したセカンドオピニオン）。severity 付きの指摘リストを返させる。変更内容が長いのでプロンプトはファイルに落として渡す。起動がエラー・空返却で終わったら再試行・差し替えせずこのレビュアーは飛ばし、結果の「Second Opinion Reviewer」に「Second Opinion 不可: {理由}」と書く（`AGENTS.md` の「OpenCode 仕様メモ」。Claude 版のセカンドオピニオンは `external-review` スキルで別ファミリのモデルを 1 つ名指しする仕組みで、OpenCode 版は `task` の別コンテキストで代替する） |
-| Security | `$HOME/.claude/rules/security.md` のルールを変更コードに照合し、違反・懸念を severity 付きで列挙 |
-| Ponytail | `~/.agents/skills/ponytail-review/SKILL.md` の手順（正しさ → 安全 → 想定負荷 → テスト → 速度 → lean）で、差分だけでなく変更が触るコードまで読んで指摘する。区分は Must fix → critical（脆弱性・データ喪失）/ major、Should fix → major / minor、Nice to have → minor に写す。スキルが無ければ `npx skills add DietrichGebert/ponytail --skill ponytail-review -g` で導入し、それでも無ければ「ponytail レビュー未実施: {理由}」と書いてこのレビュアーを飛ばす |
-
----
-
-## STEP 2: 統合
-
-各レビュアーの結果を受け取り統合する。
-
-- 重複指摘は1件にまとめ severity を引き上げ
-- 矛盾する指摘はより厳しい方を採用
-- minor 指摘は申し送り事項へ
+| Reviewer | Method |
+|---|---|
+| Primary | Read changed files directly and review Quality / Logic |
+| Second Opinion | Launch a subagent via the `task` tool with the same perspectives as Primary (separate-context independent second opinion). Have it return findings with severity. Put the long prompt in a file. If launching errors or returns empty, do not retry or switch; skip this reviewer and write `Second opinion unavailable: {reason}` under "Second Opinion Reviewer" (see `AGENTS.md` "OpenCode specification notes"; Claude uses the external-review skill with one named other-family model, OpenCode substitutes a separate `task` context) |
+| Security | Check changed code against `$HOME/.claude/rules/security.md` and list violations/concerns with severity |
+| Ponytail | Follow `~/.agents/skills/ponytail-review/SKILL.md` (correctness -> safety -> expected load -> tests -> speed -> lean), reading touched code too. Map Must fix -> critical (vulnerability / data loss) / major, Should fix -> major / minor, Nice to have -> minor. If missing, install with `npx skills add DietrichGebert/ponytail --skill ponytail-review -g`; if still missing, write `Ponytail review not run: {reason}` and skip |
 
 ---
 
-## STEP 3: 動作検証
+## STEP 2: Integration
 
-変更の性質に応じて実行する。両方該当する場合は両方実施。
+Collect and integrate reviewer results.
 
-### ブラウザ表示系 → ブラウザで確認
-対象ページを開いて操作し、各状態のスクリーンショットを記録する。使うツールは問わない。
-
-### ロジック系 → テスト実行
-プロジェクトのテストを実行し、新規実装に対応するテストがあるかも確認する。
+- Merge duplicate findings and raise severity
+- For conflicting findings, adopt the stricter one
+- Summarize minor findings under handover notes
 
 ---
 
-## STEP 4: 判定
+## STEP 3: Verification
 
-| severity | 定義 | 判定 |
-|---------|-----|-----|
-| critical | セキュリティ脆弱性・データ破損・テスト失敗 | FAIL 確定 |
-| major    | バグ・大きな設計問題・表示崩れ | FAIL |
-| minor    | 改善提案・命名・リファクタ推奨 | PASS（申し送り） |
+Run according to change kind; run both if both apply.
 
-- **PASS** — 独立レビューが取れ、critical / major がゼロ
-- **FAIL** — critical または major が 1 件以上
-- **BLOCKED** — 独立レビューを証明できない（同一モデル / 実装者の `AI:` 無し / `--label` 無し / `--label` にモデル部分が無い）
+### Browser UI -> browser check
+Open and operate the target page and capture screenshots of each state. Any
+tool is fine.
+
+### Logic -> run tests
+Run the project's tests and check that new tests cover the change.
+
+---
+
+## STEP 4: Verdict
+
+| severity | Definition | Verdict |
+|---|---|---|
+| critical | Security vulnerability, data corruption, test failure | FAIL fixed |
+| major | Bug, major design problem, broken UI | FAIL |
+| minor | Improvement, naming, refactoring recommendation | PASS (handover) |
+
+- **PASS** — independent review obtained and zero critical / major findings
+- **FAIL** — one or more critical or major findings
+- **BLOCKED** — cannot prove independent review (same model / missing
+  implementer `AI:` / missing `--label` / `--label` without model part)
 
 ---
 
 ## OUTPUT
 
-TASK_FILE の `## team-review` に `### round {m}` として追記する（FAIL の場合も必ず書き込む。既存の回は上書きしない）。`{m}` は `## team-implement` の最新回と同じ番号（実装・レビューの回数。追加依頼の番号 `{n}` とは別）。`--label` があれば `### round {m}` のすぐ下（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く（無ければ書かない）。
+Append to `## team-review` in the TASK_FILE as `### round {m}` (always write
+even on FAIL; never overwrite existing rounds). `{m}` matches the latest
+`## team-implement` round (implementation/review round number; separate from
+follow-up `{n}`). With `--label`, write `AI: {label} ({YYYY-MM-DD HH:MM})`
+directly under `### round {m}` (no blank line; omit otherwise).
 
 ```markdown
 ## team-review
@@ -115,39 +128,38 @@ TASK_FILE の `## team-review` に `### round {m}` として追記する（FAIL 
 reviewer: {label | none}
 independent: yes | no
 
-#### コードレビュー統合結果
+#### Review summary
 
 ##### Primary Reviewer
-- [severity] 指摘内容
+- [severity] finding
 
 ##### Second Opinion Reviewer
-- [severity] 指摘内容
+- [severity] finding
 
 ##### Security Reviewer
-- [severity] 指摘内容（security.md ルール参照）
+- [severity] finding (see security.md rules)
 
 ##### Ponytail Reviewer
-- [severity] 指摘内容（ponytail の Must fix / Should fix / Nice to have を severity に写したもの。tier M 未満では「対象外」）
+- [severity] finding (Ponytail's Must fix / Should fix / Nice to have mapped to severity; `Not applicable` below tier M)
 
-##### 統合サマリー
-- 複数レビュアー共通の指摘（severity 引き上げ）
-- 個別の指摘
+##### Integrated summary
+- Findings shared by multiple reviewers (raised severity)
+- Individual findings
 
-#### 動作検証結果
+#### Verification results
 
-##### ブラウザ表示確認（該当時）
-- 確認したページ・状態
-- 問題点
+##### Browser check (when applicable)
+- Pages and states checked
+- Issues
 
-##### テスト実行結果（該当時）
-- 実行コマンド
-- 結果サマリー
-- 失敗したテスト
+##### Test results (when applicable)
+- Commands run
+- Result summary
+- Failed tests
 
-#### handover notes（minor）
-- deploy フェーズへの注意点
-- リファクタ推奨（次タスクで対応）
+#### handover notes (minor)
+- Notes for the deploy phase
+- Refactoring recommendations (for a later task)
 ```
 
-**[MUST]** Linear MCP `save_comment` で PASS/FAIL/BLOCKED + サマリー投稿。
-
+**[MUST]** Post PASS/FAIL/BLOCKED + summary via Linear MCP `save_comment`.

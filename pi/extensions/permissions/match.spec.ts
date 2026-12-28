@@ -139,7 +139,8 @@ test("a heredoc body is data, not a command", () => {
 });
 
 test("a ~/ allow entry matches the absolute form too", () => {
-  const absolute = `${homedir()}/.claude/scripts/phase-run.sh`;
+  const absolute = `${homedir()}/.local/share/harness/bin/phase-run.sh`;
+  allow("~/.local/share/harness/bin/phase-run.sh --phase=start");
   allow("~/.claude/scripts/phase-run.sh --phase=start");
   allow(`${absolute} --phase=start`);
 });
@@ -169,8 +170,8 @@ test("a leading NAME=value prefix does not hide a deny match", () => {
 // The entry set itself. This is the regression that matters: the file was
 // rewritten once outside the repository and silently lost the curl entry and the
 // bare `git reset` deny form, so the capability disappeared with no error.
-// The lists are generated from permissions/policy.json in the dotfiles repo, so
-// these assertions are what proves a regenerated file still carries them.
+// If the lists are generated from an external policy, these assertions prove
+// a regenerated file still carries the entries ordinary work depends on.
 test("the entries ordinary work depends on are still listed", () => {
   const requiredAllow = [
     "git add **",
@@ -188,7 +189,7 @@ test("the entries ordinary work depends on are still listed", () => {
     "node **",
     "npm run **",
     "pnpm test **",
-    "~/.claude/scripts/**",
+    "~/.local/share/harness/bin/**",
     "./sync-*.sh **",
     "./checks/**",
     "herdr **",

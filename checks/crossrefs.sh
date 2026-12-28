@@ -1,51 +1,42 @@
 #!/bin/bash
-# Cross-repo reference check — harness -> dotfiles (one direction only).
+# Optional cross-repo reference check — harness -> dotfiles (one direction only).
 #
-# 前提（参照方向）:
-#   harness は外部ワークフローとして後から足せるレイヤーで、dotfiles の存在を
-#   知ってよい。逆に dotfiles は harness を知らない（dotfiles 単体で完結する）。
-#   そのため相互参照の検査はすべてこのリポジトリ側に置き、dotfiles の
-#   sync スクリプトからは呼ばない。
+# Reference direction:
+#   harness is an optional workflow layer and may know about dotfiles; dotfiles
+#   does not know about harness. Cross-reference checks live in this repository.
 #
-#   検査対象は ~/.claude / ~/.config/opencode を共有している都合で harness が
-#   dotfiles 所有のファイルに依存している箇所だけ。dotfiles が見つからなければ
-#   「検査対象なし」として成功扱いで終了する（dotfiles は必須ではない）。
+# Only dependencies on dotfiles-owned files are checked (shared ~/.claude and
+# ~/.config/opencode). Without a dotfiles checkout (path or $DOTFILES), this
+# check skips and succeeds.
 #
-# 検査する契約:
-#   1. 節の実在 — `opencode/{commands,agents}/*.md` が `` `AGENTS.md` の「X」 ``
-#      の形で参照する節 X は、dotfiles の `opencode/AGENTS.md` に `## X` として実在する
-#   2. 下位項目の実在 — `` `AGENTS.md` の「X」の「Y」 `` の形で参照する項目 Y は、
-#      dotfiles の X 節の中に実在する（バッククォート / 強調は無視して比較）
-#   3. 共有ルールの必須項目 — X 節に harness が前提にしている語（下の REQUIRED）がある
-#   4. 参照ファイルの実在 — dotfiles の `opencode/AGENTS.md` が `` `agents/x.md` `` /
-#      `` `commands/x.md` `` の形で参照するファイルは、`opencode/` 配下に実在する
+# Contract checked:
+#   1. Section existence — sections referenced from opencode/{commands,agents}/*.md
+#      as `AGENTS.md` "X" must exist as `## X` in dotfiles opencode/AGENTS.md
+#   2. Nested item existence — items referenced inside X must exist in X
+#   3. Required shared-rule words — X must contain the words listed in REQUIRED
+#   4. Referenced files — files referenced by dotfiles opencode/AGENTS.md as
+#      `agents/x.md` / `commands/x.md` must exist under harness opencode/
 #
 # Usage: checks/crossrefs.sh [dotfiles-path]
-#   未指定なら $DOTFILES、$HOME/src/_dotfiles、<harness>/../_dotfiles の順に探す。
-# Exit: 0 = ok（dotfiles 無しで skip した場合も 0） / 1 = 不整合
+#   Skips unless a path or $DOTFILES is given (optional integration).
+# Exit: 0 = ok (including skip) / 1 = inconsistency
 
 set -euo pipefail
 
 HARNESS=$(cd "$(dirname "$0")/.." && pwd)
 
-# X 節に必ず存在してほしい語（harness 側の手順が前提にしている共有ルール）
+# Required words in section X (shared rules harness depends on)
 REQUIRED=(
-  "ADAPTIVE EXECUTION:エスカレーション"
-  "GIT RULES:保護ブランチ"
+  "ADAPTIVE EXECUTION:escalation|エスカレーション"
+  "GIT RULES:protected branch|保護ブランチ"
 )
 
+# Optional integration: only run when a dotfiles checkout is passed explicitly
+# (argument or DOTFILES). The public harness repository does not assume a
+# particular dotfiles layout.
 DOTFILES=${1:-${DOTFILES:-}}
-if [[ -z "$DOTFILES" ]]; then
-  for candidate in "$HOME/src/_dotfiles" "$HARNESS/../_dotfiles"; do
-    if [[ -f "$candidate/opencode/AGENTS.md" ]]; then
-      DOTFILES="$candidate"
-      break
-    fi
-  done
-fi
-
 if [[ -z "$DOTFILES" || ! -f "$DOTFILES/opencode/AGENTS.md" ]]; then
-  echo "crossrefs: skip（dotfiles が見つからない。引数か DOTFILES で指定すると検査する）"
+  echo "crossrefs: skip (pass a dotfiles checkout path or set DOTFILES to enable)"
   exit 0
 fi
 
@@ -57,36 +48,36 @@ ng() {
   fail=1
 }
 
-# バッククォートと強調を落として比較用の文字列にする。
+# Strip backticks and emphasis for comparison.
 strip_marks() {
   tr -d '`*' <<< "$1"
 }
 
-# 節 X の本文（次の `## ` まで）を返す。
+# Return the body of section X (up to the next `## `).
 section_body() {
   awk -v h="## $1" '$0 == h { f = 1; next } f && /^## / { f = 0 } f' "$AGENTS"
 }
 
-# --- 1. 節の実在 -------------------------------------------------------------
-refs=$(grep -rhoE 'AGENTS\.md` の「[^」]+」' "$HARNESS/opencode" || true)
+# --- 1. Section existence ----------------------------------------------------
+refs=$(grep -rhoE 'AGENTS\.md`[[:space:]]*("[^"]+"|の「[^」]+」)' "$HARNESS/opencode" || true)
 if [[ -z "$refs" ]]; then
-  ng "harness/opencode に \`AGENTS.md\` の「...」参照が見つからない（参照形式が変わった？）"
+  ng "no `AGENTS.md` references found in harness/opencode (format changed?)"
 else
   while IFS= read -r section; do
     [[ -z "$section" ]] && continue
     grep -qxF "## $section" "$AGENTS" ||
-      ng "節「## $section」が $AGENTS に無い（harness/opencode が参照している）"
-  done < <(printf '%s\n' "$refs" | sed -E 's/.*「(.+)」$/\1/' | sort -u)
+      ng "section \"## ${section}\" missing in $AGENTS (referenced by harness/opencode)"
+  done < <(printf '%s\n' "$refs" | sed -E 's/.*"([^"]+)".*/\1/; s/.*「(.+)」$/\1/' | sort -u)
 fi
 
-# --- 2. 下位項目の実在 -------------------------------------------------------
+# --- 2. Nested item existence ------------------------------------------------
 nested=$(grep -rhoE 'AGENTS\.md` の「[^」]+」の「[^」]+」' "$HARNESS/opencode" || true)
 if [[ -n "$nested" ]]; then
   while IFS=$'\t' read -r section item; do
     [[ -z "$section" || -z "$item" ]] && continue
     body=$(strip_marks "$(section_body "$section")")
     printf '%s\n' "$body" | grep -qF "$(strip_marks "$item")" ||
-      ng "節「## $section」の中に項目「$item」が無い（harness/opencode が参照している）"
+      ng "item \"${item}\" missing in section \"## ${section}\" (referenced by harness/opencode)"
   done < <(printf '%s\n' "$nested" | while IFS= read -r line; do
     outer=$(sed -E 's/.*AGENTS\.md` の「([^」]+)」.*/\1/' <<< "$line")
     inner=$(sed -E 's/.*AGENTS\.md` の「[^」]+」の「([^」]+)」.*/\1/' <<< "$line")
@@ -94,27 +85,33 @@ if [[ -n "$nested" ]]; then
   done | sort -u)
 fi
 
-# --- 3. 共有ルールの必須項目 -------------------------------------------------
+# --- 3. Required shared-rule items -------------------------------------------
 for entry in "${REQUIRED[@]}"; do
   section=${entry%%:*}
-  word=${entry#*:}
+  words=${entry#*:}
   if ! grep -qxF "## $section" "$AGENTS"; then
-    ng "節「## $section」が $AGENTS に無い（harness が共有ルールとして前提にしている）"
+    ng "section \"## ${section}\" missing in $AGENTS (shared-rule precondition)"
     continue
   fi
-  section_body "$section" | grep -qF "$(strip_marks "$word")" ||
-    ng "節「## $section」に「$word」が無い（harness の手順が前提にしている）"
+  body=$(strip_marks "$(section_body "$section")")
+  ok_word=0
+  IFS='|' read -ra alts <<<"$words"
+  for w in "${alts[@]}"; do
+    if printf '%s\n' "$body" | grep -qF "$(strip_marks "$w")"; then ok_word=1; break; fi
+  done
+  [[ $ok_word -eq 1 ]] ||
+    ng "word \"${words}\" missing in section \"## ${section}\" (precondition of harness steps)"
 done
 
-# --- 4. 参照ファイルの実在 ---------------------------------------------------
+# --- 4. Referenced file existence --------------------------------------------
 paths=$(grep -oE '`(agents|commands)/[A-Za-z0-9._-]+\.md`' "$AGENTS" || true)
 if [[ -z "$paths" ]]; then
-  ng "$AGENTS に \`agents/*.md\` / \`commands/*.md\` の参照が見つからない（参照形式が変わった？）"
+  ng "no `agents/*.md` / `commands/*.md` references in $AGENTS (format changed?)"
 else
   while IFS= read -r path; do
     [[ -z "$path" ]] && continue
     [[ -f "$HARNESS/opencode/$path" ]] ||
-      ng "$path が harness/opencode に無い（$AGENTS が参照している）"
+      ng "$path missing in harness/opencode (referenced by $AGENTS)"
   done < <(printf '%s\n' "$paths" | tr -d '`' | sort -u)
 fi
 
@@ -123,5 +120,5 @@ if [[ $fail -eq 0 ]]; then
   exit 0
 fi
 
-echo "crossrefs: 不整合あり。dotfiles 側 (opencode/AGENTS.md) か harness 側の参照を直す。" >&2
+echo "crossrefs: inconsistencies found. Fix the references on the dotfiles (opencode/AGENTS.md) or harness side." >&2
 exit 1

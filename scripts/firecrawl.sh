@@ -1,28 +1,26 @@
 #!/bin/bash
-# firecrawl.sh — URL を 1 本ずつ、無料枠の間隔を守って取る。
+# firecrawl.sh — fetch URLs one at a time, respecting the free-tier rate limit.
 #
-# なぜ要るか: firecrawl の無料枠は 15 req/min。連続で scrape すると 429 で落ち、
-# 本文の "retry after 30s" だけ待たないと成功しない。2026-11-25 は 1 日で 90 回の
-# scrape が 429 で失敗した（同じセッションが待たずに撃ち続けた）。
+# Why: firecrawl free tier is 15 req/min. Back-to-back scrapes hit 429 and require
+# waiting the body's "retry after". Pacing and 6h caching are enforced here.
 #
-# このスクリプトは、API キー（$FIRECRAWL_API_KEY）で REST を直接叩く。MCP の
-# ツールではなくこちらを使えば、間隔・429 の待ち・キャッシュが効く。
+# Uses REST directly with $FIRECRAWL_API_KEY; pacing, 429 waits, and cache live here.
 #
 # Usage:
 #   firecrawl.sh scrape <url> [--json] [--refresh] [--min-interval S] [--max-tries N]
 #   firecrawl.sh batch  <url-file> --out DIR [--refresh] ...
 #
 # Options:
-#   --json           API の JSON をそのまま出す（既定は markdown だけ）
-#   --refresh        キャッシュを無視して取り直す
-#   --min-interval S 呼び出しの最小間隔（既定 4 秒 = 15 req/min）
-#   --max-tries N    429 のときの試行回数（既定 3）
-#   --timeout S      curl の上限（既定 120 秒）
+#   --json           print raw API JSON (default: markdown only)
+#   --refresh        ignore the cache and re-fetch
+#   --min-interval S minimum interval between calls (default 4s = 15 req/min)
+#   --max-tries N    attempts on 429 (default 3)
+#   --timeout S      curl timeout (default 120s)
 #
-# stdout: markdown（--json なら JSON）。batch は書いたファイルの一覧
+# stdout: markdown (JSON with --json). batch prints the written files
 # stderr: CACHE=hit|miss / TRY=n / STATUS=200|429|... / WAIT=ns / NG=...
-# exit:   0 = ok, 1 = 一部失敗（batch）, 2 = usage, 3 = 429 で諦めた,
-#         4 = API エラー, 5 = API キーが無い, 6 = 中身が空
+# exit:   0 = ok, 1 = partial failure (batch), 2 = usage, 3 = gave up on 429,
+#         4 = API error, 5 = missing API key, 6 = empty body
 
 set -uo pipefail
 
@@ -165,7 +163,8 @@ cmd_scrape() {
   [[ -n "$url" ]] || die "scrape needs a URL" 2
   file=$(cache_file "$url")
   if ((REFRESH == 0)) && [[ -f "$file" ]]; then
-    age=$(($(date +%s) - $(stat -c %Y "$file" 2>/dev/null || echo 0)))
+    mtime=$(stat -c %Y "$file" 2>/dev/null || stat -f %m "$file" 2>/dev/null || echo 0)
+    age=$(($(date +%s) - mtime))
     if ((age <= CACHE_TTL)); then
       echo "CACHE=hit (${age}s old)" >&2
       cat "$file"
@@ -185,7 +184,7 @@ cmd_batch() {
   [[ -n "$OUT" ]] || die "batch needs --out DIR" 2
   mkdir -p "$OUT" || die "cannot create $OUT" 4
   while IFS= read -r line; do
-    # # で始まる行はコメント。URL は前後の空白だけ落とす（# 以降は URL の一部）。
+    # Lines starting with # are comments. URLs only trim surrounding whitespace (# may be part of a URL).
     [[ "$line" == \#* ]] && continue
     url=$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
     [[ -n "$url" ]] || continue
