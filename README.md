@@ -24,11 +24,10 @@ are shared per repository, so your checkout and pull requests stay clean.
 │  orchestrate-A     orchestrate-B     architect-*     consult-*          │
 │        │                 │                                              │
 │        └────────┬────────┘                                              │
-│                 ▼   parallel: 1 worktree + 1 tab per task               │
+│                 ▼                                                       │
 │  startproject ─G1─▶ team-implement ─▶ team-review ─▶ deploy ─G2─▶ PR/MR │
 │                            ▲               │                            │
 │                            └───────────────┘  FAIL                      │
-│  optional: Linear · board · kanban                                      │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
