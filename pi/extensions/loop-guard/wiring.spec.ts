@@ -117,7 +117,7 @@ test("a repeating 2-cycle trips through the same wiring", async () => {
     result = await call(i % 2 === 0 ? "rg needle" : "read needle");
   }
   const reason = (result as { reason: string }).reason;
-  assert.match(reason, /周期 2/, "the period is reported");
+  assert.match(reason, /period 2/, "the period is reported");
   assert.equal(trips().length, 2, "the cycle trip is logged");
 });
 

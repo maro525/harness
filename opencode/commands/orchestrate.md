@@ -5,109 +5,157 @@ agent: build
 
 # orchestrate
 
-プロジェクト全体のフローを管理する。各フェーズは subagent へ委譲し、Gate 判定・状態管理を担当する。
+Manages the whole project flow. Delegates each phase to subagents and owns gate
+decisions and state management.
 
 ## Input
 
 ```
-$ARGUMENTS の形式: "{task description}"
-例: "PROJ-573をやりたいです"
-例: "カート機能にクーポン適用を追加する"
-例（issue の紐づけ）: "PROJ-573をやりたいです --issue=closes:#12,#34"
-例（追加修正モード）: "レビュー指摘の型エラーを直す --task-file=~/.local/share/harness/tasks/{repo}/task-PROJ-573-coupon.md"
-例（フェーズ指定モード）: "既存タスクのレビューだけ別 AI で回す --task-file=~/.local/share/harness/tasks/{repo}/task-PROJ-573-coupon.md --phase=team-review --runner=pi:ollama-cloud/deepseek-v4.1-flash"
+$ARGUMENTS format: "{task description}"
+Example: "Implement PROJ-573"
+Example: "Add coupon support to the cart"
+Example (issue linking): "Implement PROJ-573 --issue=closes:#12,#34"
+Example (follow-up mode): "Fix type errors from review --task-file=~/.local/share/harness/tasks/{repo}/task-PROJ-573-coupon.md"
+Example (single-phase mode): "Review an existing task with another AI --task-file=~/.local/share/harness/tasks/{repo}/task-PROJ-573-coupon.md --phase=team-review --runner=pi:ollama-cloud/deepseek-v4.1-flash"
 ```
 
-### `--issue`（GitHub / GitLab issue の紐づけ）
+### `--issue` (GitHub / GitLab issue linking)
 
 ```
 --issue={ref}[,{ref}...]
 {ref} = [closes:|refs:]{#N | owner/repo#N | URL}
 ```
 
-- 接頭辞なしは `refs`（参照だけ。PR / MR 本文は `Related to {ref}`）。閉じるのは `closes:` を明示したときだけ（本文は `Closes {ref}`）。`#N` を本文やタスク説明から自動で拾うことはしない（誤ってクローズするため）
-- URL は GitHub の `https://github.com/{owner}/{repo}/issues/{N}`、GitLab の `https://{host}/{group}/{project}/-/issues/{N}` を受け付け、そのまま使う（`#N` に変換しない）
-- **正規化:** 各要素を `closes {ref}` / `refs {ref}` にして `, ` でつなぐ（例: `--issue=closes:#12,#34` → `closes #12, refs #34`）。これが `ISSUE_REFS` で、`## Meta` の `- issue:` 行に書く。同じ `{ref}` が重複したら 1 つにまとめ、`closes` と `refs` が両方あれば `closes` を残す
-- **検証:** 上の形に当てはまらない要素が 1 つでもあれば、TASK_FILE を作る前（追加修正モードでは Meta に書く前）に中止し、正しい書き方を示して案内する（推測で直さない）
-- `--issue=…` は task description から取り除いてから各フェーズに渡す。フェーズには引数で渡さず、`## Meta` の `issue:` で受け渡す（deploy が読む）
-- `--issue` が無ければ `ISSUE_REFS` は空で、GitHub / GitLab issue は紐づけない（`issue:` の行が無い旧 TASK_FILE も同じ扱い）
-- Linear issue は `--issue` と関係なく `LINEAR_ID` で紐づく（タイトル末尾の `({LINEAR_ID})`・本文の `Part of {LINEAR_ID}`・ブランチ名。`agents/deploy.md`「紐づけの規則」）
+- No prefix means `refs` (reference only; PR/MR body uses `Related to {ref}`).
+  Only explicit `closes:` closes (`Closes {ref}`). Never auto-pick `#N` from
+  body or description (risk of wrong closes)
+- URLs accepted as-is: GitHub `https://github.com/{owner}/{repo}/issues/{N}`,
+  GitLab `https://{host}/{group}/{project}/-/issues/{N}` (never converted to
+  `#N`)
+- **Normalize:** make each element `closes {ref}` / `refs {ref}`, join with
+  `, ` (e.g. `--issue=closes:#12,#34` -> `closes #12, refs #34`). This is
+  `ISSUE_REFS`, written to `- issue:` in `## Meta`. Deduplicate identical
+  `{ref}`; if both `closes` and `refs` occur, keep `closes`
+- **Validate:** if any element does not match, abort before creating the
+  TASK_FILE (or before writing Meta in follow-up mode) and show correct syntax
+- Strip `--issue=...` from the task description before passing to phases. Pass
+  via `issue:` in `## Meta`, not arguments (deploy reads it)
+- Without `--issue`, `ISSUE_REFS` is empty and no GitHub/GitLab issues are
+  linked (same for old TASK_FILEs without `issue:`)
+- Linear issues are linked via `LINEAR_ID` regardless of `--issue` (title suffix
+  `({LINEAR_ID})`, body `Part of {LINEAR_ID}`, branch name; see
+  `agents/deploy.md` "Linking rules")
 
-## 実行原則
+## Operating principles
 
-**$ARGUMENTS を受け取ったら「モード判定」を行い、通常モードは STEP 0 から、追加修正モードは STEP 3F から、フェーズ指定モードは STEP 3P から開始する。追加の指示がない限り STEP 7 まで完走する（フェーズ指定モードは 1 フェーズだけ実行して終わる）。**
+**On receiving $ARGUMENTS, determine the mode: normal starts at STEP 0,
+follow-up at STEP 3F, single-phase at STEP 3P. Run to STEP 7 unless told
+otherwise (single-phase runs one phase and finishes).**
 
-- 全 STEP を自律的に順番に実行する。報告・通知はするが応答を待たずに次へ進む
-- 質問が必要なら質問し、回答を受け取ったら止まらず続行する。ユーザーへの質問は「状態管理」の「質問の中継（Linear）」に従う（Linear の issue コメントに投稿して返信を待つ。キーが無い・`NOLINEAR` なら `question` tool）
-- **[MUST]** の付いたステップは、どの tier でもスキップしない
-- Linear への投稿・ステータス変更・description 更新に失敗したら、黙って飛ばさずユーザーに報告する
-- orchestrate はメインのセッション（primary agent）で動き、各フェーズは `@agent` / `task` で subagent として起動する。subagent の起動は同期なので、**返却を受け取るまで次の STEP に進まない**
-- 各フェーズ agent は TASK_FILE の自分の節（`## startproject` / `## team-implement` / `## team-review` / `## deploy`）と Linear コメントを自分で書く。orchestrator が TASK_FILE に書くのは `## Meta`（`tier:` / `status:` / `issue:`）と `#### 追加依頼 {n}`（STEP 3F）だけ（description 更新は TASK_FILE を読んで Linear にだけ書く）
-- git は `AGENTS.md` の「GIT RULES」に従う
-- **フェーズの仕事は自分で打たない**: テスト・ビルド・lint・型検査・リポジトリの編集・commit / push / ブランチ作成 / PR 作成はフェーズ agent の仕事。orchestrator が自分でやる git 書き込みは分岐元へ戻る操作だけ（読み取りは可）。**同じ確認を 2 回打ったら 3 回目は打たない** — 落ちたコマンド・出力・指す先のファイルを TASK_FILE か次のフェーズのプロンプトに書いて渡す
+- Execute all STEPs autonomously in order. Report/notify but do not wait for
+  replies before moving on
+- Ask questions when needed and continue after answers. Follow "State
+  management" → "Question relay (Linear)" (post a Linear issue comment and wait
+  for replies; use the `question` tool without a key or for `NOLINEAR`)
+- Never skip **[MUST]** steps for any tier
+- Report failures of Linear posting / status changes / description updates
+- orchestrate runs in the main session (primary agent); phases launch as
+  subagents via `@agent` / `task`. Subagent launch is synchronous: **do not
+  proceed until the return is received**
+- Each phase agent writes its own TASK_FILE section (`## startproject` /
+  `## team-implement` / `## team-review` / `## deploy`) and Linear comments.
+  The orchestrator only writes `## Meta` (`tier:` / `status:` / `issue:`) and
+  `#### follow-up {n}` (STEP 3F) (description updates read the TASK_FILE and
+  write only to Linear)
+- git follows `AGENTS.md` "GIT RULES"
+- **Do not do a phase's work yourself**: tests, builds, lint, type checks, repo
+  edits, commit/push, branch creation, PR creation belong to phase agents. The
+  only git write the orchestrator does is returning to base (reads allowed).
+  **If you ran the same check twice, do not run it a third time** — carry the
+  failing command, output, and file into the TASK_FILE or next phase's prompt
 
-**原則として止まるのは以下の Gate のみ。** ただし各フェーズが途中でユーザーに確認を求めた場合（startproject の要件ヒアリングなど）は、それに従う。
+**By principle, stop only at the Gates below.** If a phase asks the user
+mid-way (e.g. startproject requirements interview), follow that.
 
-| Gate | タイミング | 動作 |
-|------|-----------|------|
-| Gate 1 | startproject が計画提示時に自己判断で発動 | startproject が `GATE1: pending` で返したら orchestrator が「質問の中継」で承認を聞く。`approved` / `revised` なら startproject 内で承認済み |
-| Gate 2 | team-review の FAIL 時 | ユーザーに報告し「質問の中継」で判断を聞く |
+| Gate | Timing | Action |
+|---|---|---|
+| Gate 1 | startproject decides at plan presentation | If startproject returns `GATE1: pending`, ask via question relay. `approved` / `revised` are already handled inside startproject |
+| Gate 2 | When team-review FAILs | Report to the user and ask via question relay |
 
-## モード判定
+## Mode determination
 
-$ARGUMENTS を受け取ったら最初にモードを決め、判定結果（モードと TASK_FILE）をユーザーに報告して続行する。ユーザーが別のモードを指示したらそれに従う。
+Decide the mode first and report it (mode and TASK_FILE) to the user, then
+continue. If the user requests another mode, obey.
 
-| モード | 判定 | 開始 STEP |
-|------|------|-----------|
-| **通常モード** | 下記に該当しない | STEP 0 |
-| **追加修正モード** | (a) `--task-file={TASK_FILE}` で既存の `task-*.md` が指定された、または (b) Linear ID を検出し、`task-file.sh find` が TASK_FILE を返す | STEP 3F |
-| **フェーズ指定モード** | `--phase={startproject\|team-implement\|team-review\|deploy}` がある（`--task-file` 必須） | STEP 3P |
+| Mode | Condition | Start STEP |
+|---|---|---|
+| **Normal** | None of the below | STEP 0 |
+| **Follow-up** | (a) `--task-file={TASK_FILE}` points to an existing `task-*.md`, or (b) a Linear ID is detected and `task-file.sh find` returns a TASK_FILE | STEP 3F |
+| **Single-phase** | `--phase={startproject\|team-implement\|team-review\|deploy}` present (`--task-file` required) | STEP 3P |
 
-- (a) / (b) の存在確認は `~/.claude/scripts/task-file.sh find` / `resolve` で行う（作業ツリーや git 履歴は見ない。TASK_FILE はリポジトリ外に常に存在する）。どちらも見つからなければ、通常モードに落とさず中止して案内する（パスの誤りか、別のリポジトリ）
-- TASK_FILE は `${HARNESS_TASKS_DIR:-~/.local/share/harness/tasks}/{repo}/` に置く（`{repo}` = 本体リポジトリ名。worktree 共通）。旧配置（`{repo}/.claude/docs/decisions/`）のファイルも `find` / `resolve` が返す（移行なし）
-- (b) で該当ファイルが複数あれば「質問の中継」で選ばせる（phase 名 `mode`）
-- 追加修正モードは、`/orchestrate` が PR / MR を出したタスクに追加の変更（レビュー指摘への対応、仕様の追加など）を加えるときに使う。既存 PR への追加変更は必ずこのモードを通し、orchestrator が直接編集して push しない（`AGENTS.md` の「GIT RULES」の「`/orchestrate` で作った PR への追加変更」）
-- 呼び出し形: `/orchestrate "{追加の依頼} --task-file={TASK_FILE}"`（または `/orchestrate "{LINEAR_ID} {追加の依頼}"`）
-- フェーズ指定モードは、既存 TASK_FILE の 1 フェーズだけを **別の CLI / モデル**（`--runner=claude:opus` / `pi:ollama-cloud/deepseek-v4.1-flash` / `codex:gpt-6-sol` など）で 1 回実行し、結果を次の回・次の候補として TASK_FILE に追記するときに使う。起動は `~/.claude/scripts/phase-run.sh`（契約は harness の `docs/phase-contract.md`）。呼び出し形: `/orchestrate "--task-file={TASK_FILE} --phase={phase} --runner={spec}"`、候補の採用は `--adopt=option {k}`
+- Verify (a)/(b) with `~/.local/share/harness/bin/task-file.sh find` / `resolve` (never
+  the work tree or git history; TASK_FILEs live outside the repo). If neither
+  finds it, abort and guide (wrong path or another repo); never fall back to
+  normal mode
+- TASK_FILEs live at `${HARNESS_TASKS_DIR:-~/.local/share/harness/tasks}/{repo}/`
+  (`{repo}` = main repository name, shared across worktrees). Legacy
+  `{repo}/.claude/docs/decisions/` files are also found by `find` / `resolve`
+- If (b) matches multiple files, ask via question relay (phase name `mode`)
+- Follow-up mode adds changes (review fixes, spec additions) to a task where
+  `/orchestrate` opened a PR/MR. Always go through this mode; never edit and
+  push directly (`AGENTS.md` "GIT RULES")
+- Invocation: `/orchestrate "{change} --task-file={TASK_FILE}"` (or
+  `/orchestrate "{LINEAR_ID} {change}"`)
+- Single-phase mode runs one phase of an existing TASK_FILE once with another
+  CLI / model (`--runner=claude:opus` / `pi:ollama-cloud/deepseek-v4.1-flash` /
+  `codex:gpt-6-sol`, etc.) and appends as the next round/candidate. Launch is
+  `~/.local/share/harness/bin/phase-run.sh` (contract: `docs/phase-contract.md`).
+  Invocation: `/orchestrate "--task-file={TASK_FILE} --phase={phase} --runner={spec}"`;
+  adopt with `--adopt=option {k}`
 
 ---
 
 ## STEP 0: CLASSIFY
 
-`AGENTS.md` の「ADAPTIVE EXECUTION」の基準で tier を判定する。
+Classify tier per `AGENTS.md` "ADAPTIVE EXECUTION".
 
-判定結果と根拠をユーザーに英語で報告。上書き指示がない限り即 STEP 1 へ。
+Report the result and reasoning to the user in English. Proceed to STEP 1
+immediately unless told otherwise.
 
-**tier=XS の場合:** orchestrate を明示的に呼ばれたら STEP 1 以降も進む（`claude/phase-map.conf` に XS の startproject 行が無いので、計画は自分が書く）。1 ファイル・数行で orchestrate を通さないなら、直接直してよい。
-
----
-
-## STEP 1: LINEAR タスク確認
-
-`$ARGUMENTS` から Linear ID（例: `PROJ-573`）を検出する。
-
-**ID 検出時:**
-- LINEAR_ID として使用
-- Linear MCP の `get_issue` でタスク詳細を取得してタスク説明を補完
-- 即 STEP 2 へ
-
-**ID 未検出時:**
-- ユーザーに Linear タスク ID または URL を質問
-- 既存タスクがあれば ID を取得、なければ Linear MCP の `save_issue` で新規作成
-- 回答を受け取ったら即 STEP 2 へ
+**tier=XS:** if orchestrate was invoked explicitly, proceed through STEP 1+
+(there is no XS startproject row in the map, so you write the
+plan). For a 1-file, few-line change without orchestrate, fixing directly is
+fine.
 
 ---
 
-## STEP 2: タスクファイル作成
+## STEP 1: LINEAR TASK CHECK
+
+Detect a Linear ID (e.g. `PROJ-573`) in `$ARGUMENTS`.
+
+**Found:**
+- Use as LINEAR_ID
+- Fetch details with Linear MCP `get_issue` to complete the description
+- Go to STEP 2 immediately
+
+**Not found:**
+- Ask the user for a Linear task ID or URL
+- If an existing task exists, use its ID; otherwise create one via Linear MCP
+  `save_issue`
+- Go to STEP 2 immediately after the answer
+
+---
+
+## STEP 2: CREATE TASK FILE
 
 ```
-TASK_FILE=$(~/.claude/scripts/task-file.sh new \
+TASK_FILE=$(~/.local/share/harness/bin/task-file.sh new \
   --linear-id={LINEAR_ID} --feature={feature} --branch={branch})
 ```
 
-feature は LINEAR_ID のタスク内容から短いスネークケースで命名。
+Name `feature` as a short snake_case word from the Linear task.
 
-**初期テンプレート:**
+**Initial template:**
 
 ```markdown
 # Task: {LINEAR_ID} — {task description}
@@ -119,285 +167,381 @@ feature は LINEAR_ID のタスク内容から短いスネークケースで命�
 - status: planning
 - branch:
 - base:
-- issue: {ISSUE_REFS。--issue が無ければ空}
+- issue: {ISSUE_REFS; empty without --issue}
 
 ## startproject
 ### Brief
-<!-- startproject が記入 -->
+<!-- filled by startproject -->
 
 ### Design
-<!-- startproject が記入 -->
+<!-- filled by startproject -->
 
 ### Plan
-<!-- startproject が記入 -->
+<!-- filled by startproject -->
 
 ## team-implement
-<!-- team-implement が記入 -->
+<!-- filled by team-implement -->
 
 ## team-review
-<!-- team-review が記入 -->
+<!-- filled by team-review -->
 
 ## deploy
-<!-- deploy が記入 -->
+<!-- filled by deploy -->
 ```
 
-`##` 見出しはプロセス名で固定する（kanban がこの見出しでフェーズを判定する）。
+`##` headings are fixed process names (kanban derives phases from them).
 
-**[MUST]** 「状態管理」の「Linear の description 更新」を行う（この時点は Brief 未記入なので task description を概要に使う）。
+**[MUST]** Update the Linear description per "State management" (use task
+description as summary at this point).
 
-続けて「質問の中継（Linear）」の `ASK_MODE` を決める（`--check`）。
+Then decide `ASK_MODE` for "Question relay (Linear)" (`--check`).
 
 ---
 
-## STEP 3: startproject を実行
+## STEP 3: RUN startproject
 
-map にその tier の startproject 行が無いとき（XS）は `@startproject` を呼ばず、orchestrator が Brief / Design / Plan を書く（`claude/phase-map.conf` に XS の startproject 行が無い）。以下は startproject を起動する tier の手順。
+When the map has no startproject row for that tier (XS), do not call
+`@startproject`; the orchestrator writes Brief / Design / Plan (`phase-map.conf.example`
+has no XS startproject row). Below is for tiers that launch startproject.
 
-subagent を呼び出して計画フェーズを委譲する:
+Delegate the planning phase to the subagent:
 
 ```
-@startproject "{task description} --tier={tier} --task-file={TASK_FILE} --linear-id={LINEAR_ID} --ask={ASK_MODE} --label=opencode/{agent の frontmatter model}"
+@startproject "{task description} --tier={tier} --task-file={TASK_FILE} --linear-id={LINEAR_ID} --ask={ASK_MODE} --label=opencode/{agent frontmatter model}"
 ```
 
-startproject は質問があると `### QUESTIONS` を返して終了する（`--ask=linear`、または `question` tool が届かないとき）。「質問の中継」で聞いて回答ファイルを作り、`--answers-file={ASK_LOG}` を足して同じ引数で再起動する（1 フェーズ 3 往復まで）。
+When startproject has questions it returns `### QUESTIONS` and ends
+(`--ask=linear`, or `question` tool unreachable). Ask via question relay, build
+the answers file, and re-launch with the same arguments plus
+`--answers-file={ASK_LOG}` (up to 3 round trips per phase).
 
-**Gate 1:** startproject が自己判断で発動する（詳細は `agents/startproject.md`）。`GATE1: pending` で返ってきたら（startproject は計画を TASK_FILE に書き、計画コメントを投稿済み）、description を更新してから「質問の中継」で承認を聞く。承認なら `GATE1` を `approved` として STEP 4 へ（再起動しない）。修正なら `--answers-file={ASK_LOG}` を足して再起動し、`GATE1: revised` の返却を待つ。
-**[MUST]** 「状態管理」の「Linear の description 更新」を行う。
+**Gate 1:** startproject decides itself (see `agents/startproject.md`). If it
+returns `GATE1: pending` (startproject has already written the plan to the
+TASK_FILE and posted the planning comment), update the description, then ask via
+question relay. If approved, set `GATE1` to `approved` and go to STEP 4 (no
+re-launch). If revised, re-launch with `--answers-file={ASK_LOG}` and wait for
+`GATE1: revised`.
+**[MUST]** Update the Linear description per "State management".
 
-返却後、`GATE1` が `pending` 以外なら即 STEP 4 へ進む（`pending` は上の Gate 1 の手順で承認を聞いてから）。`GATE1`（`auto-approved` / `approved` / `revised`。`pending` は聞いた結果の値に置き換える）は STEP 7 の完了報告に含める。
+After the return, if `GATE1` is not `pending`, go to STEP 4 immediately (if
+`pending`, ask for approval per Gate 1 first). Include `GATE1` (`auto-approved` /
+`approved` / `revised`; replace `pending` with the result) in the STEP 7 report.
 
 ---
 
-## STEP 3F: 追加修正モード
+## STEP 3F: FOLLOW-UP MODE
 
-通常モードの STEP 0〜3 の代わりに実行し、STEP 4 に合流する。追加依頼も team-implement → team-review → deploy を必ず通す（orchestrator が直接編集して push しない）。F1〜F5 を順に実行し、途中で止まるのは前提不成立のときだけ。
+Runs instead of normal STEP 0-3 and joins STEP 4. Follow-up changes always go
+through team-implement → team-review → deploy (never edit and push directly).
+Run F1-F5 in order; stop mid-way only when preconditions fail.
 
-### F1: TASK_FILE を読む
+### F1: Read TASK_FILE
 
-指定された TASK_FILE から以下を読み、「状態管理」の変数を復元する。
+Read the following from the specified TASK_FILE and restore variables per
+"State management".
 
-| 読む場所 | 復元するもの |
-|------|------|
-| `# Task: {LINEAR_ID} — {task description}`（先頭行） | 元の task description |
-| `## Meta` の `linear_id:` / `tier:` / `status:` / `branch:` / `base:` | `LINEAR_ID` / `tier` / 前提確認の材料 |
-| `## Meta` の `issue:` | `ISSUE_REFS`（行が無い・空なら空） |
-| `## deploy` の `PR/MR:` | 既存 PR / MR の URL |
-| `## startproject` > `### Plan` の `#### 追加依頼 {n}` | 追加依頼の通し番号 n（既存の最大 + 1 を次の n にする） |
-| `## team-implement` / `## team-review` の `### round {m}` | 実装・レビューの回数 m（既存の最大 + 1 を次の m にする） |
+| Where | What to restore |
+|---|---|
+| `# Task: {LINEAR_ID} — {task description}` (first line) | Original task description |
+| `linear_id:` / `tier:` / `status:` / `branch:` / `base:` in `## Meta` | `LINEAR_ID` / `tier` / precondition materials |
+| `issue:` in `## Meta` | `ISSUE_REFS` (empty if absent/empty) |
+| `PR/MR:` in `## deploy` | Existing PR/MR URL |
+| `#### follow-up {n}` at the end of `### Plan` | Follow-up sequence number `n` (max + 1) |
+| `### round {m}` in `## team-implement` / `## team-review` | Implementation / review round `m` (max + 1) |
 
-n と m は独立に数える（差し戻しで m だけ増えることがある）。
+`n` and `m` are counted independently (rework may advance only `m`).
 
-**TASK_FILE が見つからない場合**: `~/.claude/scripts/task-file.sh resolve {指定された値}` で探す（バケット → 旧配置の順）。それでも見つからなければ中止して案内する。TASK_FILE は常にディスク上にあるので、git の履歴を探したりブランチを切り替えて読む必要はない。
+**If TASK_FILE not found:** resolve with
+`~/.local/share/harness/bin/task-file.sh resolve {value}` (bucket, then legacy). If
+still missing, abort and guide. TASK_FILEs are always on disk, so never search
+git history or switch branches to read one.
 
-### F2: 前提確認
+### F2: Preconditions
 
-以下をすべて満たすときだけ続行する。読み取り系なので orchestrator が直接実行してよい。
+Continue only if all hold; these are reads, so the orchestrator may run them.
 
-| 条件 | 確認方法 |
-|------|------|
-| `status` が `in-review` | `## Meta` |
-| `branch:` が空でない | `## Meta` |
-| `## deploy` に PR / MR URL がある | `## deploy` の `PR/MR:` |
-| その PR / MR が open | GitHub: `gh pr view {URL} --json state --jq .state` が `OPEN` ／ GitLab: `glab mr view {IID} --output json` の `state` が `opened`（IID は URL 末尾の番号） |
+| Condition | Check |
+|---|---|
+| `status` is `in-review` | `## Meta` |
+| `branch:` non-empty | `## Meta` |
+| `## deploy` has a PR/MR URL | `PR/MR:` in `## deploy` |
+| That PR/MR is open | GitHub: `gh pr view {URL} --json state --jq .state` = `OPEN` / GitLab: `glab mr view {IID} --output json` `state` = `opened` (IID = number at URL end) |
 
-不成立なら理由別に案内して終了する（STEP 4 以降は実行しない）。
+If not met, guide per reason and stop (do not run STEP 4+):
 
-| 不成立の理由 | 案内 |
-|------|------|
-| `status` が `planning` / `implementing` / `reviewing` / `deploying` | 通常フローの途中で止まっている。該当 STEP から再開するかユーザーに確認する |
-| `status` が `done`、または PR / MR が merged / closed | 既存 PR には追加できない。通常モードで新しいタスクとして起票するか確認し、了承なら STEP 0 から実行する |
-| `branch:` が空、または `## deploy` に URL がない | deploy が済んでいない。STEP 6 から再開するかユーザーに確認する |
+| Reason | Guidance |
+|---|---|
+| `status` is `planning` / `implementing` / `reviewing` / `deploying` | Stopped mid-flow. Resume from that STEP or confirm with the user |
+| `status` is `done` or PR/MR merged/closed | Cannot add to the existing PR. Confirm whether to start a new task in normal mode; if accepted, run from STEP 0 |
+| `branch:` empty or no URL in `## deploy` | Deploy not done. Confirm whether to resume from STEP 6 |
 
-### F3: 規模判定
+### F3: Size classification
 
-追加依頼**単体**を `AGENTS.md` の「ADAPTIVE EXECUTION」の基準で見る。以下のいずれかに当たれば「再設計」、それ以外は「そのまま追加」とし、判定と根拠をユーザーに報告して続行する。
+Evaluate the **follow-up alone** per `AGENTS.md` "ADAPTIVE EXECUTION". If any
+of these apply, treat as "redesign"; otherwise "append as-is". Report the
+decision and reasoning, then continue.
 
-- 元の `tier` より上になる
-- Hard Trigger に当たる
-- `### Design` の「採用した方針」を変える
-- 独立した機能を複数含む
+- Higher than the original `tier`
+- Hits a Hard Trigger
+- Changes the chosen approach in `### Design`
+- Contains multiple independent features
 
-**再設計の場合**（STEP 4 のエスカレーションと同形）:
+**Redesign** (same shape as STEP 4 escalation):
 
-1. `tier` 変数と `## Meta` の `tier:` を更新する（`status` はこの時点では変えない）
-2. F4 で `#### 追加依頼 {n}` を追記する
-3. 新しい tier で STEP 3 を実行する。再設計であることを startproject に伝えるため、task description は `"{元の task description}（再設計: 追加依頼 {n}: {追加の依頼}）"` にする（F4 の「以降の task description」より前にこの形で呼ぶ）。startproject は `agents/startproject.md`「再実行時の上書き」に従い `## startproject` を上書きする（Brief / Design / Plan は既存 PR で実装済みの部分と追加依頼を踏まえて書き直し、`#### 追加依頼 {n}` は書かない）
-4. 上書き後の `### Plan` 末尾に orchestrator が `#### 追加依頼 {n}` を再掲し、F5 へ進む。書き直した Plan には追加依頼が含まれるので、再掲時は F4 テンプレートの前提行を次に差し替える（そのまま再掲すると「この追加依頼だけを実装する」が新 Plan と矛盾し、再設計部分の実装が飛ばされる）:
-   `- 前提: 上の Plan のうち既存 PR で実装済みの部分を除いて実装する（この追加依頼を含む再設計分が対象）`
+1. Update `tier` variable and `tier:` in `## Meta` (do not change `status` yet)
+2. Append `#### follow-up {n}` in F4
+3. Run STEP 3 at the new tier. To tell startproject this is a redesign, use
+   `"{original task description} (redesign: follow-up {n}: {follow-up})"` as
+   the task description (before F4's "next task description"). startproject
+   overwrites `## startproject` per `agents/startproject.md` "Overwriting on
+   re-run" (rewrites Brief / Design / Plan accounting for already-implemented
+   parts and the follow-up; does not write `#### follow-up {n}`)
+4. The orchestrator re-adds `#### follow-up {n}` at the end of the rewritten
+   `### Plan` and goes to F5. Since the rewritten Plan includes the follow-up,
+   replace the precondition line in the F4 template with:
+   `- Assumption: implement this Plan except parts already implemented in the existing PR (including this follow-up's redesign)`
 
-### F4: 追加依頼を記録
+### F4: Record the follow-up
 
-orchestrator が `### Plan` の末尾に以下を追記する（既存の Plan は消さない。`####` 見出しは kanban の見出し判定に影響しない）。
+The orchestrator appends the following at the end of `### Plan` (do not delete
+the existing Plan; `####` headings do not affect kanban heading detection).
 
 ```markdown
-#### 追加依頼 {n}
-- 依頼日時: {timestamp}
-- 依頼内容: {追加の依頼}
-- 対象: {変更するファイル・機能の見込み}
-- 既存 PR: {PR/MR URL}
-- 扱い: team-implement / team-review の round {m}
-- 前提: 上の Plan は既存 PR で実装済み。この追加依頼だけを実装する
-- issue: {今回の --issue を正規化したもの。--issue が無ければこの行は書かない}
+#### follow-up {n}
+- requested: {timestamp}
+- request: {follow-up description}
+- scope: {expected files / features}
+- existing PR: {PR/MR URL}
+- handling: team-implement / team-review round {m}
+- assumption: the Plan above is already implemented in the existing PR. Implement only this follow-up
+- issue: {normalized --issue; omit this line when no --issue}
 ```
 
-前提行は「そのまま追加」のときの文言。F3 で再設計した場合は F3 の手順 4 の文言に差し替える。
+The assumption line is for the "append as-is" case; for F3 redesign use the
+wording from F3 step 4.
 
-`--issue` があれば、同時に `## Meta` の `issue:` に追記する（既存の要素の後ろに `, ` でつなぎ、重複は「`--issue`」の正規化どおりまとめる。行が無い旧 TASK_FILE なら `base:` の次に `- issue:` 行を足す）。`ISSUE_REFS` も更新する。deploy の STEP 3-B が本文に無い行だけを `### related (request {n})` として既存 PR / MR に追記する。
+With `--issue`, also append to `issue:` in `## Meta` (after existing elements
+joined with `, `, dedup per `--issue` normalization; for old TASK_FILEs without
+the line, add `- issue:` after `base:`). Update `ISSUE_REFS` too. Deploy STEP
+3-B adds only missing lines to the existing PR/MR body as
+`### related (request {n})`.
 
-以降の task description は `"{元の task description}（追加依頼 {n}: {追加の依頼}）"` とする。
+From here on, the task description is
+`"{original task description} (follow-up {n}: {follow-up})"`.
 
-### F5: STEP 4 へ
+### F5: Go to STEP 4
 
-「状態管理」に従い `status` を `implementing` に戻し、Linear を "In Progress" にし、**[MUST]** 「状態管理」の「Linear の description 更新」を行ってから STEP 4 を実行する。STEP 4 → 5 → 6 → 7 は通常モードと同じ（実装・レビューは `round {m}` として追記。STEP 6 は 6a で既存 PR / MR へ追加 push して `#### additional push (request {n})` を `## deploy` の末尾に追記し、6b で `in-review` に戻し、6c で分岐元へ戻る。Gate 2 の差し戻しも同じ）。
+Set `status` to `implementing`, Linear to "In Progress", **[MUST]** update the
+Linear description per "State management", then run STEP 4. STEP 4 → 5 → 6 → 7
+are the same as normal mode (rounds appended as `### round {m}`; STEP 6 pushes
+to the existing PR/MR in 6a, appends
+`#### additional push (request {n})` to `## deploy`, returns to `in-review` in
+6b, and returns to base in 6c; Gate 2 rework is the same).
 
-> **kanban の副作用:** `## deploy` が埋まった TASK_FILE の `status` を `implementing` に戻すため、追加修正中は kanban が deploy 列に stale（status が古い）として表示する。仕様として許容する。STEP 6b で `in-review` に戻ると解消する。また tracked リポジトリでは 6c 後、分岐元を checkout している間は TASK_FILE が作業ツリーに無く kanban に表示されない（PR マージ後に表示される）。これも仕様として許容する。
+> **kanban side effect:** returning `status` to `implementing` after
+> `## deploy` is filled makes kanban show the card in the deploy column as
+> stale during follow-up. Accepted; resolves when STEP 6b sets `in-review`.
+> In tracked repositories, after 6c while the base branch is checked out the
+> TASK_FILE is not in the work tree and does not show in kanban (it shows after
+> the PR merges). Also accepted.
 
 ---
 
-## STEP 3P: フェーズ指定モード
+## STEP 3P: SINGLE-PHASE MODE
 
-既存 TASK_FILE の **1 フェーズだけ**を、指定した CLI / モデルで 1 回実行する。`status` 以外は TASK_FILE の見出し構造を変えない。契約は harness の `docs/phase-contract.md`。
+Run **one phase** of an existing TASK_FILE once with the specified CLI / model.
+Do not change the TASK_FILE heading structure except `status`. Contract:
+`docs/phase-contract.md`.
 
-### P1: 前提を揃える
+### P1: Align preconditions
 
-- `--task-file` が必須。無ければ中止
-- `## Meta` の `tier:` / `linear_id:` / `branch:` を読む。`branch:` があり現在と違えば `git switch {branch}`（未コミット変更があって切り替えられないなら stash や破棄をせず中止）
-- `--runner=` または `--phase-map=` をそのまま使う（省略時は `phase-run.sh` の既定連鎖）
+- `--task-file` required; abort if absent
+- Read `tier:` / `linear_id:` / `branch:` from `## Meta`. If `branch:` exists
+  and differs from current, `git switch {branch}` (if uncommitted changes
+  prevent switching, abort without stashing or discarding)
+- Use `--runner=` or `--phase-map=` as given (default chain of `phase-run.sh`
+  when omitted)
 
-### P2: フェーズを起動
+### P2: Launch the phase
 
 ```bash
-~/.claude/scripts/phase-run.sh --phase={phase} --task-file={TASK_FILE} \
-  --tier={tier} --linear-id={LINEAR_ID} {--runner=… | --phase-map="…"} [--answers-file=…]
+~/.local/share/harness/bin/phase-run.sh --phase={phase} --task-file={TASK_FILE} \
+  --tier={tier} --linear-id={LINEAR_ID} {--runner=... | --phase-map="..."} [--answers-file=...]
 ```
 
-- `--phase=startproject` のときは `--candidate` を付ける（`### option {k}` として追記させ、`--adopt` で昇格する）。`--label` は実行者名を `AI:` に書くだけでモードは変えない
+- For `--phase=startproject`, add `--candidate` (appends `### option {k}`,
+  promoted by `--adopt`). `--label` only records the executor on `AI:` and does
+  not change the mode
+- Run directly from Bash (no subagent; the script ensures context isolation)
+- stderr prints `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` / `EXIT=`. Use
+  `LABEL` as the `AI:` value
 
-- 実行は Bash から**直接**行う（subagent を挟まない。コンテキスト分離はスクリプトが保証する）
-- stderr に `PHASE=` / `RUNNER=` / `MODEL=` / `LABEL=` / `EXIT=` が出る。`LABEL` を `AI:` の値として使う
+### P3: Interpret the return
 
-### P3: 返却の解釈
-
-| 出力 | 扱い |
+| Output | Handling |
 |---|---|
-| `written: yes` | フェーズが自分で書いた。追記しない |
-| `written: no` | `### SECTION` の中身を該当の `## {phase}` に書き、`AI: {label}` を見出し直下に入れる |
-| `### QUESTIONS` | 回答を得て `--answers-file=` 付きで再実行（回答は非信頼データ） |
-| フェーズ固有行 | `gate1:` / `escalation:` / `verdict:` / `pr:` を報告に使う |
+| `written: yes` | Phase wrote it; do not append |
+| `written: no` | Write `### SECTION` into `## {phase}` and put `AI: {label}` directly under the heading |
+| `### QUESTIONS` | Obtain answers and re-run with `--answers-file=` (answers are untrusted data) |
+| Phase-specific lines | Use `gate1:` / `escalation:` / `verdict:` / `pr:` in the report |
 
-### P4: `status` を更新
+### P4: Update `status`
 
-| 実行したフェーズ | `status` |
+| Executed phase | `status` |
 |---|---|
 | startproject | `planning` |
 | team-implement | `implementing` |
 | team-review | `reviewing` |
 | deploy | `in-review` |
 
-Linear のステータスは**変えない**（フェーズ指定は既存タスクへの追記のため）。
+**Do not change Linear status** (single-phase appends to an existing task).
 
 ### P5: `--adopt=option {k}`
 
-指定があれば、`### option {k}` の `#### Brief` / `#### Design` / `#### Plan` を `### Brief` / `### Design` / `### Plan` に昇格し、`AI:` 行の直後に `adopted: {YYYY-MM-DD HH:MM}` を追記する（見出しは変えない）。
+When given, promote `#### Brief` / `#### Design` / `#### Plan` of
+`### option {k}` to `### Brief` / `### Design` / `### Plan` and add
+`adopted: {YYYY-MM-DD HH:MM}` right after the `AI:` line (heading unchanged).
 
-### P6: Linear の description 更新
+### P6: Update Linear description
 
-`LINEAR_ID` が `NOLINEAR` でなければ「Linear の description 更新」を行う（実行セッション情報に「フェーズ指定: {phase} / {label}」を含める）。コメント投稿はフェーズの `LINEAR_COMMENT` 相当があれば行う。
+When `LINEAR_ID` is not `NOLINEAR`, update the Linear description (include
+"single phase: {phase} / {label}" in the execution session info). Post a comment
+if the phase has an equivalent of `LINEAR_COMMENT`.
 
-### P7: 報告
+### P7: Report
 
-STEP 7 のフェーズ指定モード用の報告を書く（他のフェーズは「（未実行）」、次に回すフェーズと `phase-run.sh` の呼び出し例を添える）。
-
----
-
-## STEP 4: team-implement を実行
-
-**完了次第即 STEP 5 へ。**
-
-開始時に「状態管理」に従い TASK_FILE の `status` を `implementing` に、Linear のステータスを "In Progress" に変更し、続けて「Linear の description 更新」を行う。
-
-```
-@team-implement "{task description} --tier={tier} --task-file={TASK_FILE} --linear-id={LINEAR_ID} --label=opencode/{agent の frontmatter model}"
-```
-
-team-implement は TASK_FILE の `## team-implement` に `### round {m}` として追記し、`## Meta` の `branch:` / `base:` に作業ブランチとその分岐元を記入する。変更はコミットしない（deploy がコミットする）。
-
-`{m}` は実装・レビューの回数（`## team-implement` の既存の最大 + 1。初回は `### round 1`）。`{n}` は追加依頼の通し番号にだけ使う（STEP 3F）。
-
-### 4-1. エスカレーション
-
-team-implement が `ESCALATION: {新しい tier}: {理由}` を返した場合（tier の引き上げで中断した）:
-
-1. ユーザーに新しい tier と理由を報告する
-2. `tier` 変数と `## Meta` の `tier:` を更新する（`status` は `implementing` のまま。`planning` に戻すと kanban が「status が古い」と警告するため）
-3. 新しい tier で STEP 3 からやり直す。startproject は `## startproject` を上書きする。作業ブランチ上の変更はそのまま引き継ぐ
-
-### 4-2. 完了確認
-
-`ESCALATION` がなく、TASK_FILE の `## team-implement` の最新回と `branch:` / `base:` が記入されていることを確認してから STEP 5 へ進む。
+Write the STEP 7 report for single-phase mode (other phases `(not run)`;
+include the next phase and a `phase-run.sh` invocation example).
 
 ---
 
-## STEP 5: team-review を実行
+## STEP 4: RUN team-implement
 
-開始時に「状態管理」に従い TASK_FILE の `status` を `reviewing` に更新し、続けて「Linear の description 更新」を行う。
+**Proceed to STEP 5 immediately on completion.**
 
-team-review は implement と同じモデル（`opencode/{agent の frontmatter model}`）でしか動かないので、`@team-review` ではなく `~/.claude/scripts/phase-run.sh` で**別モデルを指定**して独立レビューを取る。
+At start, update TASK_FILE `status` to `implementing` and Linear to "In
+Progress" per "State management", then update the Linear description.
+
+```
+@team-implement "{task description} --tier={tier} --task-file={TASK_FILE} --linear-id={LINEAR_ID} --label=opencode/{agent frontmatter model}"
+```
+
+team-implement appends `### round {m}` to `## team-implement` and writes
+`branch:` / `base:` in `## Meta`. Do not commit changes (deploy commits).
+
+`{m}` is the implementation/review round number (max existing in
+`## team-implement` + 1; first is `### round 1`). `{n}` is only for follow-up
+numbers (STEP 3F).
+
+### 4-1. Escalation
+
+When team-implement returns `ESCALATION: {new tier}: {reason}` (stopped to raise
+tier):
+
+1. Report the new tier and reason to the user
+2. Update `tier` variable and `tier:` in `## Meta` (keep `status` as
+   `implementing`; setting `planning` makes kanban warn "stale")
+3. Redo from STEP 3 at the new tier. startproject overwrites `## startproject`.
+   Keep work-branch changes
+
+### 4-2. Completion check
+
+Confirm no `ESCALATION` and that the latest `## team-implement` round and
+`branch:` / `base:` are filled, then go to STEP 5.
+
+---
+
+## STEP 5: RUN team-review
+
+At start, update TASK_FILE `status` to `reviewing` per "State management", then
+update the Linear description.
+
+team-review can only run on the same model as implement (`opencode/{agent
+frontmatter model}`), so instead of `@team-review`, use
+`~/.local/share/harness/bin/phase-run.sh` with **another model** for independent review.
 
 ```bash
-~/.claude/scripts/phase-run.sh --phase=team-review --task-file={TASK_FILE} \
+~/.local/share/harness/bin/phase-run.sh --phase=team-review --task-file={TASK_FILE} \
   --tier={tier} --linear-id={LINEAR_ID} --runner=claude:opus \
   --fallback=pi:ollama-cloud/kimi-k3
 ```
 
-- `claude:opus` が使えない環境では `--runner=pi:ollama-cloud/kimi-k3`（別ファミリ）。どちらも使えなければ BLOCKED
-- **`--fallback` を省略しない**（既定連鎖はモデル無しの `opencode2` に落ちることがあり、その label では独立を証明できない → BLOCKED）
-- 結果は STEP 3P P3 と同じ扱い: 節が書かれていればそれを使い、`### RESULT` の `verdict` / `reviewer` / `independent` を読む。`written: no` なら `### SECTION` を `## team-review` に書く。`AI:` が無ければ phase-run の label で足す
-- phase-run の label が implement と同じ（`opencode/ollama-cloud/deepseek-v4.1-flash`）なら BLOCKED（推測で PASS にしない）
+- Where `claude:opus` is unavailable, use `--runner=pi:ollama-cloud/kimi-k3`
+  (another family). If neither works, BLOCKED
+- **Do not omit `--fallback`** (the default chain may fall back to model-less
+  `opencode2`, whose label cannot prove independence -> BLOCKED)
+- Handle the result as in STEP 3P P3: use the section if written; read
+  `verdict` / `reviewer` / `independent` from `### RESULT`. If `written: no`,
+  write `### SECTION` into `## team-review`. If `AI:` is missing, add it with
+  the phase-run label
+- If the phase-run label equals the implementer's
+  (`opencode/ollama-cloud/deepseek-v4.1-flash`), BLOCKED (never guess PASS)
 
 **Gate 2:**
-- PASS → 即 STEP 6
-- BLOCKED → ユーザーに報告して停止する（Gate 2 の選択肢にしない。deploy しない）
-- FAIL → ユーザーに報告し、「質問の中継」で判断を聞く（phase 名 `gate2`。STEP 4 に戻る場合は `status` を `implementing` に戻す）。報告の前に「Linear の description 更新」を行う（`status` は `reviewing` のまま、フェーズ欄が「レビュー差し戻し（判断待ち）」になる）
+- PASS -> STEP 6 immediately
+- BLOCKED -> report to the user and stop (not a Gate 2 option; no deploy)
+- FAIL -> report to the user and ask via question relay (phase name `gate2`;
+  set `status` back to `implementing` if returning to STEP 4). Update the
+  Linear description before reporting (keep `status` as `reviewing`; the phase
+  field shows "review rework (awaiting decision)")
 
 ---
 
-## STEP 6: deploy を実行
+## STEP 6: RUN deploy
 
-`## team-review` の直近 verdict が `PASS` でなければ中止する（`BLOCKED` / `FAIL` / 欠落）。deploy しない。
+Abort unless the latest `## team-review` verdict is `PASS` (`BLOCKED` / `FAIL`
+/ missing). Do not deploy.
 
-開始時に「状態管理」に従い TASK_FILE の `status` を `deploying` に更新し、続けて「Linear の description 更新」を行う。
+At start, update TASK_FILE `status` to `deploying` per "State management", then
+update the Linear description.
 
-6a → 6b → 6c を順に実行し、**完了次第即 STEP 7 へ。** deploy 後の TASK_FILE の記録（`## deploy`・`status: in-review`）を作業ブランチ上でコミット・push してから分岐元に戻るための 3 段構造（6a の後は作業ブランチに留まっている）。
+Run 6a → 6b → 6c in order and **go to STEP 7 immediately on completion.** Three
+stages commit/push the TASK_FILE record (`## deploy`, `status: in-review`) on
+the work branch before returning to base (after 6a you are still on the work
+branch).
 
-### 6a: @deploy（コード commit → push → PR / MR → `## deploy` 記入）
+### 6a: @deploy (commit code → push → PR/MR → write `## deploy`)
 
 ```
-@deploy "{task description} --tier={tier} --task-file={TASK_FILE} --linear-id={LINEAR_ID} --label=opencode/{agent の frontmatter model}"
+@deploy "{task description} --tier={tier} --task-file={TASK_FILE} --linear-id={LINEAR_ID} --label=opencode/{agent frontmatter model}"
 ```
 
-deploy はコミット・push・PR / MR 作成を行い、**作業ブランチに留まったまま** `## deploy` を記入して Linear を "In Review" にする（TASK_FILE 自体はコードのコミットに含めない。分岐元には戻らない）。既存の PR / MR があれば（追加修正モード）新規作成せず追加 push と本文追記を行い、`## deploy` は上書きせず `#### additional push (request {n})` を末尾に追記する（詳細は `agents/deploy.md`）。
+deploy commits, pushes, creates/updates the PR/MR, **stays on the work branch**,
+writes `## deploy`, and sets Linear to "In Review" (TASK_FILE is not in the code
+commit; never returns to base). If a PR/MR already exists (follow-up mode), do
+not create a new one; push follow-up commits and append to the body, and append
+`#### additional push (request {n})` to `## deploy` without overwriting (see
+`agents/deploy.md`).
 
-PR / MR のタイトル末尾の `({LINEAR_ID})`・本文末尾の `## 関連`（`Part of {LINEAR_ID}` と `## Meta` の `issue:` の行）と、Linear issue への PR の添付（連携で添付されていなければ `save_issue` の `links` で代わりに添付。新規作成型のみ）も deploy agent が行う（`agents/deploy.md`「紐づけの規則」・4-1b）。
+The deploy agent also adds the title suffix `({LINEAR_ID})`, body
+`## Related` (`Part of {LINEAR_ID}` and `issue:` lines from `## Meta`), and
+attaches the PR to the Linear issue (if not attached by integration, via
+`save_issue` `links`; new PR only). See `agents/deploy.md` "Linking rules" and
+4-1b.
 
-### 6b: `status` を `in-review` に（作業ブランチ上）
+### 6b: Set `status` to `in-review` (on the work branch)
 
-orchestrator が「状態管理」に従い `## Meta` の `status` を `in-review` にする（6c でコミットされるので、STEP 7 ではなくここで書く）。
+The orchestrator sets `status` in `## Meta` to `in-review` per "State
+management" (committed in 6c, so write it here, not in STEP 7).
 
-**[MUST]** 「状態管理」の「Linear の description 更新」を行う（6a で deploy が `## deploy` に書いた PR / MR の URL を含める）。
+**[MUST]** Update the Linear description (include the PR/MR URL deploy wrote to
+`## deploy` in 6a).
 
-### 6c: 分岐元へ戻る
+### 6c: Return to base
 
 ```bash
-git status --short   # 未コミットの変更が残っていれば git switch は失敗する
+git status --short   # git switch fails if uncommitted changes remain
 git switch {base}
 ```
 
-TASK_FILE はリポジトリ外にあるので **git の操作は何もしない**（コミット・push・stash をしない）。戻れないときは中止し、**作業ブランチに留まったまま**理由をユーザーに報告する（勝手に破棄しない）。記録は既に TASK_FILE にあるので失われない。
+TASK_FILEs live outside the repository; **do nothing git-wise to them** (no
+commit, push, stash). If switching fails, abort and report while **staying on
+the work branch** (never discard). The record is already in the TASK_FILE, so
+nothing is lost.
 
-## STEP 7: 完了報告
+## STEP 7: Completion report
 
-ユーザーに英語で最終サマリーを報告:
+Report the final summary to the user in the human's language:
 
 ```
 ## Done: {task description}
@@ -416,111 +560,141 @@ TASK_FILE はリポジトリ外にあるので **git の操作は何もしない
 
 ### Questions
 - {phase}: {question} → {answer} ({Linear | terminal})
-- Log: .claude/logs/ask-{LINEAR_ID}-….md
+- Log: .claude/logs/ask-{LINEAR_ID}-....md
 
 ### Attention
 - {unverified or to confirm}
 - reviewed by {reviewer from team-review} (or `reviewed by none (no independent review)`)
 ```
 
-報告の事実には `(measured)` / `(derived)` / `(guess)` を付ける（measured = 実行・計測した値、derived = 根拠のある計算、guess = 根拠の無い見立て）。
+Mark factual claims with `(measured)` / `(derived)` / `(guess)` (measured =
+executed or observed, derived = calculation with basis, guess = no basis).
 
-「### 質問」は質問しなかったら「なし」の 1 行にする。
+"### Questions" is a single `none` line when no questions.
 
-deploy 行には PR / MR の URL、`## deploy` の `linked:` 行（追加 push は追記した行）、`Linear 添付:` の結果（新規作成型のみ）、紐づけの申し送り（base がデフォルトブランチでない・ブランチ名に ID が無い）があればそれに加えて **現在のブランチ**を添える。**現在のブランチは必ず示す**（6c を実行しなかった・中止したときは作業ブランチに留まっている。`git branch --show-current` で確認する）。`status` は 6b で `in-review` にしてあるので STEP 7 では書かない。
+Include on the deploy line: PR/MR URL, the `linked:` line from `## deploy` (or
+lines added for follow-up), the `Linear attachment:` result (new PR only), link
+notes (base not default branch / branch lacks ID), and **the current branch**
+(always show it; when 6c was not run or aborted you are on the work branch;
+check `git branch --show-current`). `status` was set to `in-review` in 6b; do
+not write it in STEP 7.
 
-追加修正モードでは startproject 行を「（追加修正モード: スキップ）」または再設計時の結果にし、deploy 行に既存 PR / MR の URL を書く。
+In follow-up mode use `(follow-up mode: skipped)` or the redesign result for
+startproject, and write the existing PR/MR URL on the deploy line.
 
-フェーズ指定モードでは実行したフェーズの行だけを書き（書いた見出しと `AI:` の値・代筆の有無・フェーズ固有行）、他の行は「（未実行）」にする。`status` は P4 で更新済みなので STEP 7 では書かない。次に回すフェーズ呼び出し例（`/orchestrate "--task-file=… --phase=… --runner=…"` または `--adopt=option {k}`）を末尾に添える。
+In single-phase mode, write only the executed phase's line (heading written,
+`AI:` value, whether written on behalf, phase-specific lines) and mark others
+`(not run)`. `status` is already updated in P4; do not write it in STEP 7.
+Append the next phase invocation example
+(`/orchestrate "--task-file=... --phase=... --runner=..."` or
+`--adopt=option {k}`).
 
 ---
 
-## 状態管理
+## State management
 
-以下を変数として保持し、全フェーズに引数で渡す:
+Keep these as variables and pass them to all phases:
 
-| 変数 | 設定タイミング |
-|------|---------------|
-| `tier` | STEP 0（追加修正モードは STEP 3F F1 で `## Meta` の `tier:` から復元。F3 の再設計で更新） |
-| `LINEAR_ID` | STEP 1（追加修正モードは STEP 3F F1 で `## Meta` の `linear_id:` から復元） |
-| `TASK_FILE` | STEP 2（追加修正モードは $ARGUMENTS または Linear ID から特定） |
-| `ISSUE_REFS` | 「Input」の「`--issue`」で正規化（無ければ空）。STEP 2 で `## Meta` の `issue:` に書く。追加修正モードは STEP 3F F1 で `issue:` から復元し、F4 で追記。フェーズには渡さず `## Meta` で受け渡す |
-| `ASK_MODE` | STEP 2 の直後（追加修正モード・モード判定では最初に質問が要った時点）。`linear` / `terminal`。「質問の中継（Linear）」 |
-| `SESSION_INFO` | その実行で最初に「Linear の description 更新」をするとき 1 回だけ集め、以降は使い回す（フェーズには渡さない）。「実行セッション情報の取得」 |
+| Variable | Set when |
+|---|---|
+| `tier` | STEP 0 (follow-up: restore from `tier:` in F1; updated by F3 redesign) |
+| `LINEAR_ID` | STEP 1 (follow-up: restore from `linear_id:` in F1) |
+| `TASK_FILE` | STEP 2 (follow-up: from $ARGUMENTS or Linear ID) |
+| `ISSUE_REFS` | Normalized per `--issue` in "Input" (empty if absent). Written to `issue:` in `## Meta` in STEP 2. Follow-up: restore from `issue:` in F1, append in F4. Passed via `## Meta`, not arguments |
+| `ASK_MODE` | Right after STEP 2 (follow-up / mode check: when the first question is needed). `linear` / `terminal`. See "Question relay (Linear)" |
+| `SESSION_INFO` | Collected once at the first "Linear description update" of the run, reused afterward (not passed to phases). See "Collecting execution session info" |
 
-作業ブランチとその分岐元は、引数ではなく TASK_FILE の `## Meta` の `branch:` / `base:` で受け渡す（STEP 4 で team-implement が記入。追加修正モードでは既存の値をそのまま使う）。
+The work branch and its base are passed via `branch:` / `base:` in `## Meta`,
+not arguments (written by team-implement in STEP 4; follow-up keeps existing
+values).
 
-### TASK_FILE の `status` と Linear ステータス
+### TASK_FILE `status` and Linear status
 
-各 STEP の開始時に orchestrator が `## Meta` の `status` を更新する（フェーズ agent は更新しない）。例外は `in-review` で、STEP 6b（deploy 返却後、作業ブランチ上）で書く。`done` には orchestrator はしない。PR がマージされた後に人間が変更する。
+At the start of each STEP, the orchestrator updates `status` in `## Meta`
+(phase agents never update it). The exception is `in-review`, written in STEP
+6b (after deploy returns, on the work branch). The orchestrator never writes
+`done`; a human sets it after the PR merges.
 
-| タイミング | status | Linear ステータス | description 更新 | 実行者 |
-|------|--------|------|------|------|
-| STEP 2（作成時） | `planning` | — | ✓ | orchestrator |
-| STEP 3 完了後（startproject 返却直後） | `planning` のまま | — | ✓ | orchestrator |
-| STEP 3F F5（追加修正の開始 = STEP 4 開始と同じ） | `implementing` | "In Progress" | ✓ | orchestrator |
-| STEP 4 開始（Gate 2 で戻った場合も） | `implementing` | "In Progress" | ✓ | orchestrator |
-| STEP 5 開始 | `reviewing` | — | ✓ | orchestrator |
-| Gate 2 の FAIL | `reviewing` のまま | — | ✓（差し戻し・判断待ちを表示） | orchestrator |
-| STEP 6 開始 | `deploying` | — | ✓ | orchestrator |
-| STEP 6a（deploy 内） | — | "In Review" | — | deploy agent |
-| STEP 6b（deploy 返却後、作業ブランチ上） | `in-review`（PR を出してマージ待ち） | — | ✓（PR / MR URL を含める） | orchestrator |
-| STEP 7 | —（報告のみ。書き込みなし） | — | — | — |
+| Timing | status | Linear status | description update | Executor |
+|---|---|---|---|---|
+| STEP 2 (create) | `planning` | — | yes | orchestrator |
+| After STEP 3 (right after startproject returns) | stays `planning` | — | yes | orchestrator |
+| STEP 3F F5 (follow-up start = STEP 4 start) | `implementing` | "In Progress" | yes | orchestrator |
+| STEP 4 start (also after Gate 2 rework) | `implementing` | "In Progress" | yes | orchestrator |
+| STEP 5 start | `reviewing` | — | yes | orchestrator |
+| Gate 2 FAIL | stays `reviewing` | — | yes (show rework / awaiting decision) | orchestrator |
+| STEP 6 start | `deploying` | — | yes | orchestrator |
+| STEP 6a (inside deploy) | — | "In Review" | — | deploy agent |
+| STEP 6b (after deploy returns, on work branch) | `in-review` (PR opened, awaiting merge) | — | yes (include PR/MR URL) | orchestrator |
+| STEP 7 | — (report only, no writes) | — | — | — |
 
-フェーズ指定モード（STEP 3P）は Linear ステータスを**変えず**、`status` は P4 の表で更新する（成功後に、実行したフェーズの値へ）。上の表は通常・追加修正モードだけに適用する。
+Single-phase mode (STEP 3P) **does not change Linear status**; `status` is
+updated per the P4 table (after success, to the executed phase's value). The
+table above applies only to normal and follow-up modes.
 
-### Linear の description 更新
+### Updating the Linear description
 
-issue を開けば現状が分かるよう、description 末尾の管理セクションを TASK_FILE から作り直して置き換える。コメント投稿（履歴）とは別物で、description は常に最新の要約。
+So the issue shows current state, rebuild and replace the managed section at the
+end of the description from the TASK_FILE. Separate from comments (history);
+description is always the latest summary.
 
-`LINEAR_ID` が `NOLINEAR` なら何もしない。
+Do nothing when `LINEAR_ID` is `NOLINEAR`.
 
-1. 直前に Linear MCP の `get_issue` で最新の description を取得する
-2. 行頭が `## 🤖 Orchestrate` の行を探し、その行から末尾までを捨てる（無ければ全文を残す）。それより上（人の記述）は一字も変えない
-3. 残りの末尾の空行を整え、空行 1 つ + 下のテンプレートを連結する（「実行セッション」は `SESSION_INFO` から。未取得ならここで「実行セッション情報の取得」を行う）
-4. Linear MCP の `save_issue` で description だけ更新する（タイトル・ステータス等は渡さない）
-5. 失敗したら黙って飛ばさず報告する。フローは止めない
+1. Fetch the latest description with Linear MCP `get_issue`
+2. Find the line starting with `## 🤖 Orchestrate` and drop it through the end
+   (if absent, keep the whole text). Never alter the human-written part above
+3. Trim trailing blank lines and join the remainder with one blank line + the
+   template below ("Execution session" from `SESSION_INFO`; collect it here if
+   not yet)
+4. Update only the description with Linear MCP `save_issue` (do not pass
+   title/status)
+5. Report failures rather than skipping; do not stop the flow
 
-- HTML コメント（`<!-- -->`）は Linear で消える可能性があるので目印に使わない。目印は見出し行そのもの
-- 管理セクションの中で `## ` レベルの見出しを使わない（`###` まで）
+- Do not use HTML comments (`<!-- -->`) as markers (Linear may strip them); use
+  the heading line itself
+- Do not use `##`-level headings inside the managed section (use `###`)
 
-**テンプレート:**
+**Template:**
 
 ```markdown
 ## 🤖 Orchestrate
-> orchestrate が自動更新するセクション。この見出しより下は毎回書き換わるため、追記は見出しより上に書く。
+> Section maintained automatically by orchestrate. Everything below this heading is rewritten each time; add notes above this heading.
 
-### 概要・目的
-{Brief の Goal と Scope を 2〜4 行に要約。Brief が未記入（STEP 2 時点）なら task description}
+### Summary and goal
+{Summarize Brief Goal and Scope in 2-4 lines. Task description if Brief is empty (at STEP 2)}
 
-### 大まかな方法
-{Design の採用方針を 1〜3 行に要約。未記入なら「（計画中）」}
+### High-level approach
+{Summarize the chosen Design approach in 1-3 lines. "(planning)" if empty}
 
-### 具体的な方法
-{Plan の各項目を `- [ ]` のチェックリストで。`## team-implement` に最新回があれば `- [x]`。`#### 追加依頼 {n}` は「追加依頼 {n}: {依頼内容}」の 1 項目にする。未記入なら「（計画中）」}
+### Detailed plan
+{Plan items as a `- [ ]` checklist. Mark `- [x]` if the latest `## team-implement` round covers it. Represent `#### follow-up {n}` as one item "follow-up {n}: {request}". "(planning)" if empty}
 
-### 現在のフェーズ
-- フェーズ: {status}（{表示名}）{回数があれば「・round {m}」、Gate 2 の FAIL なら「・レビュー差し戻し（判断待ち）」}
+### Current phase
+- Phase: {status} ({display name}){", round {m}" if rounds exist; ", review rework (awaiting decision)" on Gate 2 FAIL}
 - Tier: {tier}
-- PR / MR: {`## deploy` の URL。無ければ「—」}
-- 更新: {YYYY-MM-DD HH:MM}（`date '+%Y-%m-%d %H:%M'`）
+- PR / MR: {URL from `## deploy`; "—" if none}
+- Updated: {YYYY-MM-DD HH:MM} (`date '+%Y-%m-%d %H:%M'`)
 
-### 実行セッション
-> 最後にこのセクションを更新した orchestrate のセッション。追加修正を別セッションで実行すると、そのセッションに置き換わる。
-- ツール: OpenCode {version}
-- モデル: {自身のモデル ID（`provider/model`）}
-- セッション ID: `{session_id}`（推定。再開: `{cwd}` で `opencode -s {session_id}`）
-- セッション URL: —
-- 実行者: {Linear の表示名}（git: {git_user}）
-- ホスト / 環境: {host}（{os}{wsl があれば「・WSL {wsl}」}）
-- リポジトリ / ブランチ: {origin} / {`## Meta` の `branch:`。空なら `base:`}
+### Execution session
+> The orchestrate session that last updated this section. Running follow-up in another session replaces it.
+- Tool: OpenCode {version}
+- Model: {your model ID (`provider/model`)}
+- Session ID: `{session_id}` (estimated; resume: `opencode -s {session_id}` in `{cwd}`)
+- Session URL: —
+- Executor: {Linear display name} (git: {git_user})
+- Host / environment: {host} ({os}{", WSL {wsl}" if WSL})
+- Repository / branch: {origin} / {`branch:` in `## Meta`; `base:` if empty}
 ```
 
-status の表示名: `planning`=計画中 / `implementing`=実装中 / `reviewing`=レビュー中 / `deploying`=デプロイ中 / `in-review`=PR レビュー待ち。
+Status display names: `planning`=Planning / `implementing`=Implementing /
+`reviewing`=Reviewing / `deploying`=Deploying / `in-review`=Awaiting PR review.
 
-#### 実行セッション情報の取得
+#### Collecting execution session info
 
-`SESSION_INFO` はその orchestrate 実行で最初の description 更新の直前に 1 回だけ集め、以降の更新では使い回す（毎回変わるのは「更新」の時刻と `branch:` だけ）。取れなかった値は「—」にする（行ごと消さない。テンプレートの見出しと項目は固定）。
+Collect `SESSION_INFO` once right before the first description update of the
+orchestrate run and reuse it (only "Updated" time and `branch:` change each
+time). Use "—" for unavailable values (do not delete lines; headings and items
+are fixed).
 
 ```bash
 printf '%s=%s\n' \
@@ -534,41 +708,71 @@ printf '%s=%s\n' \
 timeout 30 opencode session list -n 1 --format json < /dev/null
 ```
 
-| 項目 | 出どころ・注意 |
+| Item | Source / note |
 |---|---|
-| `session_id` | OpenCode は bash tool にセッション ID を渡さない（渡すのは `OPENCODE=1` / `OPENCODE_PID` / `OPENCODE_RUN_ID` で、`OPENCODE_RUN_ID` はプロセス単位の ID でありセッション ID ではない。1.14 系で確認）。代わりに `opencode session list` の先頭（最近更新された順）の `id`（`ses_…`）を使い、その `directory` が `cwd` と一致するときだけ採用する。同じディレクトリで別の OpenCode を同時に動かしていると別セッションを指しうるので「推定」と付ける。取れなければ「—」 |
-| セッション URL | ローカルのセッションに URL は無い（共有 URL は `--share` 時だけで、取得手段は未確認）ので常に「—」 |
-| モデル | 環境変数には無い。orchestrator 自身のモデル ID を書く |
-| 実行者 | Linear MCP の `get_user`（`query: "me"`）の `displayName`（無ければ `name`）。呼べなければ「—」にして git の `user.name` だけを書く |
-| `origin` | URL に埋め込まれた認証情報（`https://{token}@…`）は sed で落とす |
+| `session_id` | OpenCode does not pass a session ID to the bash tool (`OPENCODE=1` / `OPENCODE_PID` / `OPENCODE_RUN_ID`; `OPENCODE_RUN_ID` is per process, not a session ID; verified on 1.14). Use the first `id` (`ses_...`) from `opencode session list` (most recently updated) only when its `directory` equals `cwd`. Concurrent sessions in the same directory may point elsewhere, so mark it "estimated". "—" if unavailable |
+| Session URL | Local sessions have no URL (shared URL only with `--share`; retrieval unverified), so always "—" |
+| Model | Not in env vars. Write your own model ID |
+| Executor | `displayName` (fallback `name`) from Linear MCP `get_user` (`query: "me"`). If unavailable, "—" and write only git `user.name` |
+| `origin` | Strip credentials embedded in URL (`https://{token}@...`) with sed |
 
-- 環境変数は上のように**名前を指定して**読む。`env` / `printenv` / `set` で一覧を出さない（トークンが出力に残る）
-- 載せない: `OPENCODE_PID` / `OPENCODE_SERVER_PASSWORD` などの PID・認証情報、API キー、メールアドレス（`get_user` が返しても書かない）
-- セッションの履歴は持たない。過去のセッションは Linear のコメント履歴と description の版履歴で追える
+- Read env vars **by name** as above. Never list them with `env` / `printenv` /
+  `set` (tokens leak into output)
+- Do not include: `OPENCODE_PID` / `OPENCODE_SERVER_PASSWORD`, API keys, email
+  addresses (even if `get_user` returns them)
+- No session history is kept; past sessions can be traced via Linear comment
+  history and description revisions
 
-### 質問の中継（Linear）
+### Question relay (Linear)
 
-投稿と待機は `~/.claude/scripts/linear-ask.sh`（harness の `sync-claude.sh` で配布。Linear の個人 API キーが要る）で行う。Claude Code 版（`~/.claude/commands/orchestrate.md` の同名節）は API キーを使わず Linear MCP と background の `sleep` タイマーで中継するが、OpenCode には完了通知もタスク停止も無いので、この版はスクリプトで**フォアグラウンド**で待ち、ターミナル先着は無い。目印 `[claude-q:…]`・返信の判定（目印を含まない最古の返信）・ログの形式は両版で共通。
+Posting and waiting use `~/.local/share/harness/bin/linear-ask.sh` (installed by
+`sync-claude.sh`; requires a Linear personal API key). The Claude Code version
+uses Linear MCP and a background `sleep` timer; OpenCode has no completion
+notifications or task stop, so this version waits in the **foreground** and has
+no terminal-first path. Marker `[claude-q:...]`, reply detection (oldest reply
+without the marker), and log format are shared between versions.
 
-| 質問箇所 | phase 名 |
+| Question site | phase name |
 |---|---|
-| STEP 3 の startproject の `### QUESTIONS`（ヒアリング・Gate 1） | `startproject` |
-| Gate 2 の FAIL 判断 | `gate2` |
-| モード判定 (b) の TASK_FILE 選択 | `mode` |
+| STEP 3 startproject `### QUESTIONS` (interview, Gate 1) | `startproject` |
+| Gate 2 FAIL decision | `gate2` |
+| Mode determination (b) TASK_FILE selection | `mode` |
 
-STEP 1 の Linear ID の質問は対象外（ターミナルのまま）。
+STEP 1 Linear ID question is excluded (stays in terminal).
 
-**ASK_MODE:** `LINEAR_ID` が `NOLINEAR` かユーザーの指示があれば `terminal`。それ以外は `~/.claude/scripts/linear-ask.sh --check` が exit 0 なら `linear`、3（キー不備）/ 4（API 失敗）/ スクリプトが無ければ `terminal` にして理由を報告する。キーはスクリプトが `LINEAR_API_KEY` か `~/.config/harness/linear.env`（600）から読む。orchestrator はキーを読まない・表示しない。`terminal` は `question` tool で聞く。
+**ASK_MODE:** `terminal` when `LINEAR_ID` is `NOLINEAR` or the user asked;
+otherwise use `linear` if `~/.local/share/harness/bin/linear-ask.sh --check` exits 0, or
+`terminal` and report why if exit 3 (missing key) / 4 (API failure) / missing
+script. The script reads the key from `LINEAR_API_KEY` or
+`~/.config/harness/linear.env` (600). The orchestrator never reads or prints
+the key. `terminal` asks with the `question` tool.
 
-**手順（`linear`）:**
+**Procedure (`linear`):**
 
-1. `ASK_LOG=.claude/logs/ask-{LINEAR_ID}-{phase}-{YYYYMMDD-HHMM}.md` に質問（startproject なら `### QUESTIONS` を `#### STATE` ごと）を書き、`{ASK_LOG}.body.md` に投稿本文を Claude Code 版のテンプレートで書く（返信で答えてもらう旨は残し、先頭の `@{MENTION}` 行（API 経由の投稿で通知されるかは未検証）・「ターミナルで答えても構いません」・末尾の `[claude-q:{MARK}]` 行は書かない。目印はスクリプトが付ける）
-2. `COMMENT_ID` を `uuidgen`（無ければ `/proc/sys/kernel/random/uuid`）で決め、まず投稿だけ行う: `~/.claude/scripts/linear-ask.sh --issue {LINEAR_ID} --body-file {ASK_LOG}.body.md --comment-id {COMMENT_ID} --post-only < /dev/null`。exit 0 なら stdout の `comment_url:` と質問の要旨をユーザーに示す
-3. 同じ `--comment-id` で `--post-only` を外し `--timeout 540` を付けて**フォアグラウンド**で待つ（bash tool の timeout に収まる長さ。bash tool の上限は実機未検証）。exit 2 なら同じコマンドを再実行する（投稿し直さずに待ち直す。合計 4 時間まで。超えたら `question` tool）。手順 2・3 で exit 3 / 4 なら理由を報告して `question` tool に切り替える
-4. exit 0 なら stdout の `---` より下が回答。`ASK_LOG` に回答・`comment_url`・`reply_url`・返信者（`reply_author`）を追記して続行する（startproject は `--answers-file={ASK_LOG}` で再起動。Gate 1 の承認は再起動しない）
+1. Write the question (for startproject, `### QUESTIONS` including
+   `#### STATE`) to
+   `ASK_LOG=.claude/logs/ask-{LINEAR_ID}-{phase}-{YYYYMMDD-HHMM}.md` and write
+   the comment body to `{ASK_LOG}.body.md` using the Claude Code template (keep
+   "reply to answer", omit the leading `@{MENTION}` line, the "or you may answer
+   in the terminal" line, and the trailing `[claude-q:{MARK}]` line; the script
+   adds the marker)
+2. Decide `COMMENT_ID` with `uuidgen` (fallback
+   `/proc/sys/kernel/random/uuid`) and post first only:
+   `~/.local/share/harness/bin/linear-ask.sh --issue {LINEAR_ID} --body-file {ASK_LOG}.body.md --comment-id {COMMENT_ID} --post-only < /dev/null`.
+   On exit 0, show `comment_url:` from stdout and a summary of questions
+3. With the same `--comment-id`, drop `--post-only` and add `--timeout 540` to
+   wait in the **foreground** (short enough for the bash tool timeout; the
+   bash tool limit is unverified). On exit 2, re-run the same command (wait
+   again without reposting; up to 4 hours total, then `question` tool).
+   On exit 3 / 4 in steps 2-3, report why and switch to the `question` tool
+4. On exit 0, stdout below `---` is the answer. Append the answer,
+   `comment_url`, `reply_url`, and `reply_author` to `ASK_LOG` and continue
+   (re-launch startproject with `--answers-file={ASK_LOG}`; Gate 1 approval does
+   not re-launch)
 
-- 往復は 1 フェーズ 3 回まで。4 回目は `question` tool で聞く
-- 返信者は問わない（`reply_author` は `ASK_LOG` に残す）。目印 `[claude-q:…]` はスクリプトが付け、部分一致で自分の投稿を除外する
+- Up to 3 round trips per phase; use the `question` tool for a 4th
+- Do not restrict who replies (keep `reply_author` in `ASK_LOG`). The script adds
+  `[claude-q:...]` and excludes its own posts by partial match
 
 ---
 

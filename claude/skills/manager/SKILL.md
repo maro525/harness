@@ -1,12 +1,16 @@
 ---
 name: manager
-description: Herdr 上で PM の技術のディレクターとして振る舞う。依頼を orchestrate / architect / consult に分類し、名前付きの子エージェントに振って、報告をまとめて PM に返す。自分では質問に答えも設計もしない。Use when a PM session needs its technical brain, or when asked 「manager になって」「技術判断をまとめて」.
+description: Act as the PM's technical director on Herdr. Classify requests as orchestrate / architect / consult, dispatch to named child agents, and summarize reports back to the PM. Never answers technical questions or designs itself. Use when a PM session needs its technical brain, or when asked to act as manager.
 user-invocable: true
-argument-hint: "[相談したい内容（省略可）]"
+argument-hint: "[topic to consult (optional)]"
 ---
 
-# manager（Claude 版の入口）
+# manager (Claude entry point)
 
-手順の正本は汎用版の `~/.agents/skills/manager/SKILL.md`。**このファイルに手順を写さない。** 読んで、そのとおりに動く。Claude 固有の差分は frontmatter だけ。
+The source of truth for the procedure is the generic
+`~/.agents/skills/manager/SKILL.md`. **Do not copy the procedure into this
+file.** Read it and follow it. The only Claude-specific part is the frontmatter.
 
-- 無いときは harness のチェックアウトで `./sync-agents.sh -n` を流してから読む（`$HARNESS`、未設定なら `~/src/harness`）。手順を推測で組み立てない（`delegate` / `report` / `inbox` の使い方がずれる）
+- If it is missing, run `./sync-agents.sh -n` in the harness checkout and read
+  it again (`$HARNESS`, or the repo pointer at `${HARNESS_HOME:-$HOME/.local/share/harness}/repo`). Do not reconstruct the
+  procedure from memory.

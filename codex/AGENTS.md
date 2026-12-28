@@ -1,26 +1,30 @@
-# このマシンの規約（Codex 用の入口）
+# Machine conventions (Codex entry point)
 
-ここは Claude Code 側の規則の入口。細部はその都度、下のパスを読む。
+Entry point for the Claude Code-side rules. Read the details at the paths below
+as needed.
 
-## 子に渡したら inbox で読む（スクロールバックを polling しない）
+## Child work goes through the inbox (do not poll scrollback)
 
-- 渡すとき: `~/.claude/scripts/herdr-agent.sh delegate <子> <依頼ファイル|-> --boss <自分>`
-- 報告を読むとき: `herdr-agent.sh inbox <自分> read`（読んだら `inbox <自分> ack`）
-- 次の報告を待つとき: `herdr-agent.sh inbox <自分> wait --timeout 10m`（未読が来るまで 1 回で待つ。exit 3 = 時間切れ）
-- `herdr-agent.sh read <子>` はスクロールバックを覗くだけで、報告の記録ではない。進捗確認のつもりで `read` を繰り返さない（未読があれば read のたびに stderr が件数を教える）。
+- Delegate: `~/.local/share/harness/bin/herdr-agent.sh delegate <child> <request-file|-> --boss <self>`
+- Read reports: `herdr-agent.sh inbox <self> read` (then `inbox <self> ack`)
+- Wait for the next report: `herdr-agent.sh inbox <self> wait --timeout 10m` (one call waits for unread mail; exit 3 = timed out)
+- `herdr-agent.sh read <child>` only peeks at scrollback, not the report record. Do not repeat `read` to check progress (stderr tells you the unread count).
 
-## 外に残る文章は下書きを任せる
+## Draft outward-facing text with draft.sh
 
-対象: コミットメッセージ、PR/MR 本文、Linear の題・本文、レビューへの返信、コメント。
+Targets: commit messages, PR / MR bodies, Linear titles and descriptions,
+review replies, comments.
 
 ```
-~/.claude/scripts/draft.sh --kind=commit|pr|comment|reply|section [--material FILE] [--out FILE]
+~/.local/share/harness/bin/draft.sh --kind=commit|pr|comment|reply|section [--material FILE] [--out FILE]
 ```
 
-帰ってきた文面は事実（ID・数値・固有名詞・コマンド名）を自分で照合してから使う。1 行の題・ラベルは自分で書いてよい。`draft.sh` が exit 1 なら下書きは諦めて自分で書き、そう報告する。
+Verify facts (IDs, numbers, names, commands) in the returned text before using
+it. One-line titles and labels may be written yourself. If `draft.sh` exits 1,
+write it yourself and report that.
 
-## その先を読む
+## Where to read next
 
-- ツールの選び方（MCP / CLI / 委譲 / 下書きの使い分け）: `~/.claude/rules/tool-routing.md`
-- 実装・レビュー・計画の進め方: `~/.agents/skills/<name>/SKILL.md`（orchestrate / team-implement / team-review / deploy / manager / pm-mode / harness-daily など）
-- コーディング原則・テスト・セキュリティ: `~/.claude/rules/coding-principles.md` `testing.md` `security.md`
+- Tool selection (MCP / CLI / delegation / drafting): `~/.claude/rules/tool-routing.md`
+- Planning, implementation, review: `~/.agents/skills/<name>/SKILL.md` (orchestrate / team-implement / team-review / deploy / manager / pm-mode / harness-daily, etc.)
+- Coding principles, testing, security: `~/.claude/rules/coding-principles.md`, `testing.md`, `security.md`

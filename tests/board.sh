@@ -1,20 +1,19 @@
 #!/bin/bash
-# herdr-agent.sh board（掲示板）のテスト。偽の herdr と一時ディレクトリだけで動かす。
+# Tests for `herdr-agent.sh board` using a fake herdr and temp dirs only.
 #
-# 掲示板の規則:
-#   1. post は board に番号付きで残り、既定では manager 全員の inbox にも
-#      kind: board で届く（worker には届かない）
-#   2. --scope all は inbox を持つ boss（PM）にも届く
-#   3. 効いている指示だけを board が並べる。retire したもの・until を過ぎたものは出ない
-#   4. 子 manager に渡す依頼文には、効いている指示が入る（worker には入らない）
-#   5. Herdr が無くても board は読める（通知だけが落ちる）
+# Board rules:
+#   1. post keeps a numbered entry and delivers kind: board to all manager inboxes
+#   2. --scope all also reaches bosses with an inbox
+#   3. only active entries are listed (retired and expired hidden)
+#   4. manager child requests include active entries; worker requests do not
+#   5. board works without Herdr (only notifications fail)
 #
 # Usage: tests/board.sh   Exit: 0 = all pass
 
 set -uo pipefail
 
 HARNESS=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPT="$HARNESS/claude/scripts/herdr-agent.sh"
+SCRIPT="$HARNESS/scripts/herdr-agent.sh"
 TMP=$(mktemp -d "/tmp/$(basename "$HARNESS").board.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 fails=0
@@ -26,7 +25,7 @@ unset HERDR_PANE_ID HERDR_AGENT_NAME HERDR_WORKSPACE_ID HARNESS_SESSION_KEY SESS
 mkdir -p "$XDG_CACHE_HOME/harness/herdr-agents" "$FAKE/agents"
 : > "$FAKE/log"
 
-# --- 偽 herdr: board が見るのは workspace list / agent get / agent prompt だけ ------
+# --- fake herdr: board only sees workspace list / agent get / agent prompt ---
 cat > "$TMP/herdr" <<'FAKE_HERDR'
 #!/bin/bash
 set -uo pipefail
@@ -55,7 +54,7 @@ FAKE_HERDR
 chmod +x "$TMP/herdr"
 export PATH="$TMP:$PATH"
 
-# --- fixture: manager 1 体、worker 1 体、PM の inbox 1 つ ---------------------------
+# --- fixture: one manager, one worker, one PM inbox ----------------------------
 BOARD="$XDG_DATA_HOME/harness/board"
 INBOX="$XDG_CACHE_HOME/harness/inbox"
 : > "$FAKE/agents/manager-parent"
@@ -76,7 +75,7 @@ run() { # <env...> -- args...
   local env=()
   while [[ "${1:-}" != "--" ]]; do env+=("$1"); shift; done
   shift
-  env "${env[@]}" "$SCRIPT" "$@" 2>&1
+  env ${env[@]+"${env[@]}"} "$SCRIPT" "$@" 2>&1
 }
 
 expect() { # name pattern text
@@ -101,7 +100,7 @@ expect_not() { # name pattern text
   fi
 }
 
-# 1. 人が書く: 番号付きで board に残り、manager の inbox に kind: board で届く
+# 1. human posts: numbered entry + kind: board in manager inboxes
 out=$(printf 'Use codex for new work until the claude tokens come back.\n' |
   run -- board post - --from human --scope managers)
 expect "post prints the entry path" "BOARD=$BOARD/0001-[0-9]{8}-[0-9]{6}.md" "$out"
@@ -120,18 +119,18 @@ expect "the copy points at the retire command" 'board retire 0001' "$(cat "$inbo
   echo "ok   managers only by default (the PM is skipped)" ||
   { echo "FAIL the PM got a managers-only copy"; fails=$((fails + 1)); }
 
-# 2. 効いている指示を 1 行ずつ出す
+# 2. list active instructions one per line
 out=$(run -- board)
 expect "list shows the id and the first line" '(^| )#0001 .*Use codex for new work' "$out"
 
-# 3. --scope all は inbox を持つ PM にも届く。番号は増える
+# 3. --scope all also reaches PM inboxes; next id increments
 out=$(printf 'Freeze deploys on Friday.\n' | run -- board post - --from human --scope all)
 expect "the second entry gets the next id" "BOARD=$BOARD/0002-" "$out"
 [[ -n "$(ls "$INBOX/pm-repo-a"/*.board.md 2>/dev/null)" ]] &&
   echo "ok   --scope all reaches the PM inbox" ||
   { echo "FAIL --scope all skipped the PM"; fails=$((fails + 1)); }
 
-# 4. retire したものは効かない（ファイルは retired/ に残る）
+# 4. retired entries are inactive (file stays in retired/)
 out=$(run -- board retire 0001)
 expect "retire moves the entry" "RETIRED=$BOARD/retired/0001-" "$out"
 out=$(run -- board)
@@ -139,13 +138,13 @@ expect_not "a retired entry is out of force" '#0001' "$out"
 expect "a live entry stays" '#0002' "$out"
 expect "retired keeps the history" '#0001 .*Use codex' "$(run -- board retired)"
 
-# 5. until を過ぎたものは効かない
+# 5. entries past until are inactive
 printf 'Temporary.\n' | run -- board post - --from human --until 2020-01-01 >/dev/null
 out=$(run -- board)
 expect_not "an expired entry is out of force" 'Temporary' "$out"
 expect "the list counts what expired" '1 expired' "$out"
 
-# 6. 子 manager の依頼文には効いている指示が入り、worker には入らない
+# 6. child manager requests include active entries; workers do not
 printf 'Do the thing.\n' > "$TMP/req.md"
 out=$(run HERDR_PANE_ID=w1:p9 -- delegate manager-repo-a "$TMP/req.md" --boss manager-parent --no-watch)
 request=$(sed -n 's/^REQUEST=//p' <<<"$out")
@@ -155,7 +154,7 @@ out=$(run HERDR_PANE_ID=w1:p9 -- delegate orchestrate-x "$TMP/req.md" --boss man
 request=$(sed -n 's/^REQUEST=//p' <<<"$out")
 expect_not "a worker is not given the board" 'Standing instructions from the board' "$(cat "$request")"
 
-# 7. Herdr が無くても読める（通知だけが落ちる）
+# 7. readable without Herdr (only notifications fail)
 out=$(env PATH="/usr/bin:/bin" "$SCRIPT" board 2>&1)
 expect "the board reads without a Herdr server" 'Freeze deploys on Friday' "$out"
 out=$(env PATH="/usr/bin:/bin" "$SCRIPT" board 2>&1); code=$?

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install pytest
+        run: python3 -m pip install pytest
+      - name: Syntax check shell scripts
+        run: |
+          for f in install.sh test.sh sync-*.sh lib/*.sh checks/*.sh tests/*.sh scripts/*.sh; do
+            bash -n "$f"
+          done
+      - name: Consistency checks
+        run: |
+          bash checks/phases.sh
+          bash checks/worktrees.sh
+      - name: Shell tests
+        run: |
+          for t in tests/*.sh; do bash "$t"; done
+      - name: Kanban tests
+        run: cd kanban && python3 -m pytest tests -q
+      - name: pi extension tests
+        run: |
+          node --test pi/extensions/loop-guard/loop.spec.ts pi/extensions/loop-guard/wiring.spec.ts
+          node --test pi/extensions/permissions/match.spec.ts pi/extensions/permissions/wiring.spec.ts pi/extensions/permissions/learn.spec.ts

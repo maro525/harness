@@ -57,7 +57,7 @@ class ParsedTask:
     mtime: float
     size: int
     parse_error: str | None = None
-    #: Verdict of the latest `### {m}回目` under `## team-review` (the last
+    #: Verdict of the latest `### round {m}` / legacy `### {m}回目` under `## team-review` (the last
     #: `VERDICT: PASS|FAIL` line written for the highest round number). A
     #: classification-only signal: it is never serialized to JSON.
     latest_review_verdict: Verdict | None = None

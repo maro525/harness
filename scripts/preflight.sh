@@ -1,27 +1,26 @@
 #!/usr/bin/env bash
-# preflight — セッションの冒頭に 1 回だけ回す環境確認。
+# preflight — environment check to run once at the start of a session.
 #
-#   preflight.sh [repo]        # 既定は $PWD
+#   preflight.sh [repo]        # default $PWD
 #
-# 目的: 「command -v tsc が無い」「node_modules が無い」「.env が無い」を
-# 子が毎回 `command -v` / `ls node_modules/.bin` / `ls .env*` で確かめ直すのを
-# やめる。足りない物を 1 画面に並べるだけで、exit は常に 0（呼び出し側を止めない）。
+# Purpose: stop children from re-running `command -v` / `ls node_modules/.bin` /
+# `ls .env*` every time. Lists missing items in one screen; exit is always 0.
 #
-# 使い方（team-implement / team-review の依頼文に 1 行足す）:
-#   ~/.claude/scripts/preflight.sh "$PWD"   # 結果を報告の `#### 前提（推定）` に残す
+# Usage (add one line to team-implement / team-review requests):
+#   ~/.local/share/harness/bin/preflight.sh "$PWD"   # record the result under assumptions
 
 set -uo pipefail
 
 repo=${1:-$PWD}
 cd "$repo" 2>/dev/null || {
-  echo "MISS repo      $repo（ディレクトリが無い）"
+  echo "MISS repo      $repo (directory does not exist)"
   exit 0
 }
 
 branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo 'no git')
 printf '# preflight %s (%s)\n' "$repo" "$branch"
 
-# worktree か clone か（片方だけを掃除する事故を防ぐ）
+# worktree or clone (avoid cleaning up only one side)
 if [[ -f .git ]]; then
   printf 'note worktree  %s\n' "$(sed -n 's/^gitdir: //p' .git)"
 elif [[ -d .git ]]; then
@@ -48,7 +47,7 @@ envs=$(ls -1d .env* 2>/dev/null || true)
 if [[ -n "$envs" ]]; then
   printf 'ok   env        %s\n' "$(tr '\n' ' ' <<< "$envs")"
 else
-  echo 'note env        なし（DATABASE_URL などが要るコマンドは env を前置する）'
+  echo 'note env        none (commands needing DATABASE_URL etc. must prefix env)'
 fi
 
 dirty=$(git status --short 2>/dev/null | head -5)

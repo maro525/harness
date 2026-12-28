@@ -8,7 +8,7 @@
 # ~/.codex also holds Codex's own configuration, so this script names every file
 # it owns and never walks the directory. The orchestrate prompt is a thin wrapper
 # around ~/.agents/skills/orchestrate/SKILL.md, which sync-agents.sh distributes;
-# the phase dispatch lives in ~/.claude/scripts/phase-run.sh (sync-claude.sh).
+# the phase dispatch lives in $HARNESS_HOME/bin/phase-run.sh (sync-claude.sh).
 # AGENTS.md is the global instruction file Codex reads once per session, so a
 # session started outside a harness skill still gets the delegation and drafting
 # rules (they point at ~/.claude/rules and ~/.agents/skills rather than copy them).
@@ -28,7 +28,8 @@ CODEX_HOME_FILES=(AGENTS.md)
 
 AGENT_SKILLS=(startproject team-implement team-review deploy orchestrate)
 AGENT_SKILLS_DIR="$HOME/.agents/skills"
-PHASE_RUN="$HOME/.claude/scripts/phase-run.sh"
+HARNESS_HOME="${HARNESS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/harness}"
+PHASE_RUN="$HARNESS_HOME/bin/phase-run.sh"
 
 # shellcheck source=lib/sync-common.sh
 source "$SCRIPT_DIR/lib/sync-common.sh"

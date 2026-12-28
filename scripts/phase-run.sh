@@ -10,8 +10,8 @@
 # stderr: MAP= {source spec} per attempt, one line per failed attempt, then
 #         PHASE= / RUNNER= / MODEL= / LABEL= / EXIT=
 #
-# The CLI + model of each phase comes from the phase-map (claude/phase-map.conf,
-# ~/.claude/phase-map.conf after sync-claude.sh): one `key = spec` table keyed by
+# The CLI + model of each phase comes from the phase-map (phase-map.conf.example,
+# ~/.config/harness/phase-map.conf after sync-claude.sh): one `key = spec` table keyed by
 # kind / tier / phase. --runner and --phase-map stay as the explicit override.
 #
 # exit:   0 = a runner completed the phase, 1 = every runner failed,
@@ -36,7 +36,7 @@ Usage: phase-run.sh --phase={phase} --task-file={TASK_FILE} [options]
   --kind=KIND         feature | bug-fix | refactor | perf | docs (map lookup only;
                       never passed to the phase)
   --map-file=PATH     phase-map to read
-                      (default: $PHASE_MAP_FILE, then ~/.claude/phase-map.conf)
+                      (default: $PHASE_MAP_FILE, then $HARNESS_CONFIG_DIR/phase-map.conf via ~/.config/harness/phase-map.conf)
   --show-map          print the assignment for all 4 phases and exit
                       (no --phase / --task-file / git repository needed)
   --fallback=LIST     runners to try when the chosen one fails
@@ -90,11 +90,11 @@ spec_level() { # trailing @level or empty
 }
 
 # --- phase-map ---------------------------------------------------------------
-# claude/phase-map.conf は `key = spec` を 1 行ずつ並べた平らな表。`#` から行末は
-# コメント。key はドット区切りで、前から順に最初に当たったものが勝つ:
+# phase-map.conf.example is a flat `key = spec` table, one per line; `#` starts a comment.
+# Keys are dot-separated; the first match in order wins:
 #   {kind}.{tier}.{phase} > {kind}.{phase} > {tier}.{phase} > {phase} > fallback
-# 独立性: team-implement と team-review はモデル部分が違うこと（CLI 名だけの違いは
-# 独立ではない。agents/skills/team-review/SKILL.md）。
+# Independence: team-implement and team-review must use different models (CLI name alone is
+# not independent; agents/skills/team-review/SKILL.md).
 trim() {
   local s=$1
   s=${s#"${s%%[![:space:]]*}"}
@@ -102,10 +102,30 @@ trim() {
   printf '%s' "$s"
 }
 
-declare -A MAP_CONF=()
-map_load() { # MAP_FILE を読む（同じ key が複数あれば最後の行が勝つ）
-  local line key
-  MAP_CONF=()
+# Bash 3.2 (macOS default) has no associative arrays: keep parallel indexed
+# arrays and update-in-place so a later duplicate key wins.
+MAP_KEYS=()
+MAP_SPECS=()
+map_index() { # key -> index (or empty)
+  local key=$1 i
+  for ((i = 0; i < ${#MAP_KEYS[@]}; i++)); do
+    if [[ "${MAP_KEYS[$i]}" == "$key" ]]; then
+      printf '%s' "$i"
+      return 0
+    fi
+  done
+  return 0
+}
+map_get() { # key -> spec (empty when absent)
+  local idx
+  idx=$(map_index "$1")
+  [[ -n "$idx" ]] && printf '%s' "${MAP_SPECS[$idx]}"
+  return 0
+}
+map_load() { # read MAP_FILE (later duplicate key wins)
+  local line key value idx
+  MAP_KEYS=()
+  MAP_SPECS=()
   [[ -f "$MAP_FILE" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     line=${line%%#*}
@@ -113,11 +133,18 @@ map_load() { # MAP_FILE を読む（同じ key が複数あれば最後の行が
     [[ -n "$line" && "$line" == *=* ]] || continue
     key=$(trim "${line%%=*}")
     [[ -n "$key" ]] || continue
-    MAP_CONF[$key]=$(trim "${line#*=}")
+    value=$(trim "${line#*=}")
+    idx=$(map_index "$key")
+    if [[ -n "$idx" ]]; then
+      MAP_SPECS[$idx]=$value
+    else
+      MAP_KEYS+=("$key")
+      MAP_SPECS+=("$value")
+    fi
   done <"$MAP_FILE"
 }
 
-map_runner() { # --phase-map の該当エントリ（明示の上書き）
+map_runner() { # matching --phase-map entry (explicit override)
   local phase=$1 entry
   local -a entries=()
   [[ -n "$PHASE_MAP" ]] || return 0
@@ -129,25 +156,27 @@ map_runner() { # --phase-map の該当エントリ（明示の上書き）
   done
 }
 
-map_lookup() { # phase -> RES_KEY / RES_SPEC（conf の 4 段）
+map_lookup() { # phase -> RES_KEY / RES_SPEC (4 conf levels)
   local phase=$1 key
   local -a keys=()
   [[ -n "$KIND" && -n "$TIER" ]] && keys+=("$KIND.$TIER.$phase")
   [[ -n "$KIND" ]] && keys+=("$KIND.$phase")
   [[ -n "$TIER" ]] && keys+=("$TIER.$phase")
   keys+=("$phase")
+  local spec
   for key in "${keys[@]}"; do
-    if [[ -n "${MAP_CONF[$key]:-}" ]]; then
+    spec=$(map_get "$key")
+    if [[ -n "$spec" ]]; then
       RES_KEY=$key
-      RES_SPEC=${MAP_CONF[$key]}
+      RES_SPEC=$spec
       return 0
     fi
   done
   return 1
 }
 
-# --runner は「今回走らせるフェーズ」にだけ効かせる（他のフェーズは conf のまま）。
-# --show-map は走らせるフェーズが無いので全フェーズに効かせる。
+# --runner applies only to the phase being run (others stay on conf).
+# --show-map has no target phase, so it applies to all phases.
 apply_runner() {
   [[ -n "$RUNNER" ]] || return 1
   ((SHOW_MAP)) && return 0
@@ -182,8 +211,8 @@ show_map() {
   printf 'fallback source=%s spec=%s\n' "$FALLBACK_SOURCE" "$FALLBACK"
 }
 
-# 実装者とレビューアが同じモデルなら、そのレビューは独立ではない。CLI 名ではなく
-# モデル部分で比べる（codex/X と pi/X は同じモデル）。
+# Same model for implementer and reviewer is not independent. Compare the model part,
+# not the CLI name (codex/X and pi/X are the same model).
 independence_check() {
   local impl_key impl_spec rev_key rev_spec impl_model rev_model
   resolve_spec team-implement
@@ -191,15 +220,15 @@ independence_check() {
   resolve_spec team-review
   rev_key=$RES_KEY rev_spec=$RES_SPEC
   [[ "$impl_key" == none || "$rev_key" == none ]] && return 0
-  # 同じ --runner を両方に効かせただけ（--show-map）なら比べるものが無い
+  # both only got the same --runner (--show-map): nothing to compare
   [[ "$impl_key" == runner && "$rev_key" == runner ]] && return 0
   rev_model=$(spec_model "$rev_spec")
   if [[ -z "$rev_model" ]]; then
-    die "team-review にモデルが無い: ${rev_key} = ${rev_spec} — team-review はモデルまで指定すること（独立レビューを証明できない。team-review/SKILL.md）"
+    die "team-review has no model: ${rev_key} = ${rev_spec} — specify a model (cannot prove independent review; team-review/SKILL.md)"
   fi
   impl_model=$(spec_model "$impl_spec")
   if [[ "$impl_model" == "$rev_model" ]]; then
-    die "実装者とレビューアが同じモデル: ${impl_key} = ${impl_spec} / ${rev_key} = ${rev_spec} — 実装者と同じモデルでは独立レビューにならない（phase-map.conf を直すか --phase-map で上書きする）"
+    die "implementer and reviewer use the same model: ${impl_key} = ${impl_spec} / ${rev_key} = ${rev_spec} — fix phase-map.conf or override with --phase-map"
   fi
 }
 
@@ -246,22 +275,39 @@ for arg in "$@"; do
   esac
 done
 
-MAP_FILE=${MAP_FILE:-${PHASE_MAP_FILE:-$HOME/.claude/phase-map.conf}}
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+HARNESS_HOME="${HARNESS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/harness}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_HINT=""
+[[ -f "$HARNESS_HOME/repo" ]] && REPO_HINT=$(cat "$HARNESS_HOME/repo" 2>/dev/null || true)
+
+MAP_FILE=${MAP_FILE:-${PHASE_MAP_FILE:-}}
+if [[ -z "$MAP_FILE" ]]; then
+  for candidate in \
+    "$CONFIG_HOME/harness/phase-map.conf" \
+    "$HOME/.claude/phase-map.conf" \
+    "$SCRIPT_DIR/../phase-map.conf.example" \
+    "${REPO_HINT:+$REPO_HINT/phase-map.conf.example}"; do
+    if [[ -n "$candidate" && -f "$candidate" ]]; then
+      MAP_FILE=$candidate
+      break
+    fi
+  done
+fi
 map_load
 
-# fallback の連鎖: --fallback > conf の fallback > 既定（codex,cline,pi）
+# fallback chain: --fallback > conf fallback > default (codex,cline,pi)
 if [[ -n "$FALLBACK" ]]; then
   FALLBACK_SOURCE=arg
-elif [[ -n "${MAP_CONF[fallback]:-}" ]]; then
-  FALLBACK=${MAP_CONF[fallback]}
+elif [[ -n "$(map_get fallback)" ]]; then
+  FALLBACK=$(map_get fallback)
   FALLBACK_SOURCE=conf
 else
   FALLBACK="codex,cline,pi"
   FALLBACK_SOURCE=default
 fi
 
-# --show-map は --phase / --task-file / --repo / git リポジトリを要求しない
-# （どのディレクトリからでも解決結果だけを見られること）。
+# --show-map does not require --phase / --task-file / --repo / a git repository.
 if ((SHOW_MAP)); then
   show_map
   independence_check
@@ -290,14 +336,15 @@ done
 for entry in ${FALLBACK//,/ }; do
   [[ -n "$entry" ]] && check_level "$entry"
 done
-# conf の spec も同じ規則で見る（不正な @level は CLI ごとに黙って無効になるか落ちる）
-for key in "${!MAP_CONF[@]}"; do
+# Validate conf specs by the same rules (bad @level silently breaks or is ignored per CLI)
+for ((i = 0; i < ${#MAP_KEYS[@]}; i++)); do
+  key=${MAP_KEYS[$i]}
   if [[ "$key" == fallback ]]; then
-    for entry in ${MAP_CONF[$key]//,/ }; do
+    for entry in ${MAP_SPECS[$i]//,/ }; do
       [[ -n "$entry" ]] && check_level "$entry"
     done
   else
-    check_level "${MAP_CONF[$key]}"
+    check_level "${MAP_SPECS[$i]}"
   fi
 done
 
@@ -306,7 +353,9 @@ independence_check
 # Phase definitions live in the harness checkout (agents/skills) — the same
 # place orchestrate STEP 3P reads them from.
 if [[ -z "${HARNESS:-}" ]]; then
-  for candidate in "$HOME/src/harness" "$(cd "$(dirname "$0")/../.." && pwd)"; do
+  for candidate in "$SCRIPT_DIR/.." "${REPO_HINT:-}"; do
+    [[ -n "$candidate" ]] || continue
+    candidate=$(cd "$candidate" 2>/dev/null && pwd) || continue
     if [[ -f "$candidate/agents/skills/$PHASE/SKILL.md" ]]; then
       HARNESS=$candidate
       break
@@ -325,8 +374,7 @@ fi
 REPO=$(git -C "$REPO_DIR" rev-parse --show-toplevel 2>/dev/null || true)
 [[ -n "$REPO" ]] || die "not inside a git repository: $REPO_DIR"
 
-# CLI ごとの有効値に丸める。無効な level を渡すと claude は警告して既定で走り、
-# codex は API 400 で phase ごと落ちる（どちらも指定が黙って無駄になる）。
+# Clamp to valid levels per CLI: claude warns and uses default, codex fails with API 400.
 clamp_level() {
   local cli=$1 level=$2
   case "$cli:$level" in
@@ -371,29 +419,30 @@ Read $SKILL and follow it.
 
 Working directory: $REPO
 Task file: $TASK_FILE
-  (outside the repository — never commit it; relative paths inside it are resolved from $REPO)
+  (outside the repository - never commit it; relative paths inside it are resolved from $REPO)
 
-The task file is created and updated with ~/.claude/scripts/task-file.sh
+The task file is created and updated with ~/.local/share/harness/bin/task-file.sh
 (dir / new / find / resolve) when you need to locate others.
 
 \$ARGUMENTS: "$args"
 EOF
 }
 
-# codex の writable_roots に渡す git ディレクトリ（JSON 配列の中身）。
-# 通常の checkout は $REPO/.git だけ。worktree では $REPO/.git がファイルなので
-# bubblewrap が "Not a directory" で起動できない。commit に要る実体
-# （worktree 自身の gitdir と、objects / refs を持つ common dir）を渡す。
+# Git directories for codex writable_roots (JSON array body).
+# Normal checkout: $REPO/.git. In a worktree .git is a file and bubblewrap fails;
+# pass both the worktree gitdir and the common dir holding objects/refs.
 git_writable_roots() { # repo -> JSON array items (e.g. "<main>/.git/worktrees/x","<main>/.git")
-  local repo=$1 dir out=""
+  local repo=$1 dir out="" line seen="|"
   local -a dirs=()
-  mapfile -t dirs < <(git -C "$repo" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && dirs+=("$line")
+  done < <(git -C "$repo" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)
   ((${#dirs[@]})) || dirs=("$repo/.git")
-  local -A seen=()
-  for dir in "${dirs[@]}"; do
+  for dir in ${dirs[@]+"${dirs[@]}"}; do
     # only real directories (an old git echoes unknown flags; a file root breaks bubblewrap)
-    [[ -d "$dir" && -z "${seen[$dir]:-}" ]] || continue
-    seen[$dir]=1
+    [[ -d "$dir" ]] || continue
+    case "$seen" in *"|$dir|"*) continue ;; esac
+    seen+="$dir|"
     out+="${out:+,}\"$dir\""
   done
   printf '%s' "$out"
@@ -539,7 +588,7 @@ for i in "${!attempts[@]}"; do
     printf 'MODEL=%s\n' "${used_model:-default}" >&2
     printf 'LABEL=%s\n' "$label" >&2
     printf 'EXIT=0\n' >&2
-    # 誰が書いたかを TASK_FILE の隣に残す（親の報告・harness-daily が拾う）
+    # Record who wrote it next to TASK_FILE (parent reports / harness-daily read it)
     "$(cd "$(dirname "$0")" && pwd)/task-file.sh" ai add \
       --task-file="$TASK_FILE" --phase="$PHASE" --label="$label" \
       --runner="$(spec_cli "$spec")" --model="${used_model:-default}" \

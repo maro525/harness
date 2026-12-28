@@ -324,8 +324,7 @@ set_record_field() {
   fi
 }
 
-# どのモデルでこの子を起動するか。親の報告に「どの AI がやったか」を出すために使う。
-# 分からない kind は `-`（推測で埋めない）。
+# Which model starts this child. Used to report who did the work; unknown kind is `-` (never guess).
 agent_model_label() {
   local kind=$1 i=0
   local -a a=(${NATIVE_ARGS[@]+"${NATIVE_ARGS[@]}"})
@@ -360,7 +359,7 @@ if [[ -n "$PRESET" ]]; then
   case "$PRESET" in
     writing|video)
       case "${KIND:-}" in
-        agy) : ;; # agy は自分の既定モデル（settings.json の model）。固定するなら -- --model <id>
+        agy) : ;; # agy uses its own default model (settings.json); pin with -- --model <id>
         pi) (( has_model )) || NATIVE_ARGS+=(--model google/gemini-3-flash-preview) ;;
         *) die "--preset $PRESET is defined for --kind agy (gemini) or --kind pi (claude/codex have their own defaults)" 2 ;;
       esac
@@ -601,7 +600,7 @@ cmd_ensure() {
       created:$created, owner:$owner, owner_pane:$owner_pane}
      + (if $work == "" then {} else {work:$work} end)' >"$state"
 
-  herdr agent start "$NAME" --kind "$KIND" --pane "$pane" --timeout "$START_TIMEOUT_MS" -- "${NATIVE_ARGS[@]}" >&2 ||
+  herdr agent start "$NAME" --kind "$KIND" --pane "$pane" --timeout "$START_TIMEOUT_MS" -- ${NATIVE_ARGS[@]+"${NATIVE_ARGS[@]}"} >&2 ||
     die "could not start $KIND in $pane — $NAME is recorded, so \`herdr-agent.sh close $NAME\` cleans it up"
   pane_stable "$NAME"
 
@@ -756,8 +755,19 @@ manager_workspace() (
   local repo="$MANAGER_ROOT/harness" list shared created existing
   mkdir -p "$STATE_DIR" || die "could not create $STATE_DIR"
   # Serialize first use across PM sessions, including discovery after creation.
-  exec 9>"$STATE_DIR/managers.lock" || die "could not open managers lock"
-  flock -x 9 || die "could not lock managers workspace"
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$STATE_DIR/managers.lock" || die "could not open managers lock"
+    flock -x 9 || die "could not lock managers workspace"
+  else
+    # macOS has no flock(1): a mkdir lock dir is atomic and works everywhere.
+    local lockdir="$STATE_DIR/managers.lock.d" tries=0
+    while ! mkdir "$lockdir" 2>/dev/null; do
+      tries=$((tries + 1))
+      ((tries > 600)) && die "could not lock managers workspace"
+      sleep 0.1
+    done
+    trap 'rmdir "$lockdir" 2>/dev/null || true' EXIT
+  fi
 
   list=$(herdr workspace list 2>&1) || die "herdr workspace list failed: $list"
   shared=$(jq -er '
@@ -1299,7 +1309,7 @@ cmd_restart() {
   fi
 
   # The pane must be at a shell prompt again; the agent start below validates it.
-  herdr agent start "$NAME" --kind "${kind:-pi}" --pane "$pane" --timeout "$START_TIMEOUT_MS" -- "${NATIVE_ARGS[@]}" >&2 ||
+  herdr agent start "$NAME" --kind "${kind:-pi}" --pane "$pane" --timeout "$START_TIMEOUT_MS" -- ${NATIVE_ARGS[@]+"${NATIVE_ARGS[@]}"} >&2 ||
     die "could not start ${kind:-pi} in $pane (is the shell prompt back?)"
   pane_stable "$NAME"
 
@@ -1685,7 +1695,7 @@ work_section() {
 
 ## What you produce (work=orchestrate)
 
-The deliverable is the change itself, run through the four phases and ending in a pull or merge request. Use `~/.claude/scripts/phase-run.sh` for the phases and the TASK_FILE that came with the request. Do not stop at a plan or a patch file. Report the PR or MR URL, the branch, and any phase that did not pass.
+The deliverable is the change itself, run through the four phases and ending in a pull or merge request. Use `~/.local/share/harness/bin/phase-run.sh` for the phases and the TASK_FILE that came with the request. Do not stop at a plan or a patch file. Report the PR or MR URL, the branch, and any phase that did not pass.
 
 You coordinate the phases; they do the work.
 - Do not run tests, builds, linters or type checks yourself. That is a phase's job (`team-implement`, `team-review`) or a worker's. Running it here doubles the cost without changing the verdict.
@@ -1719,7 +1729,7 @@ The deliverable is an answer, not a change and not a file. Gather the facts from
 - what you could not establish.
 Do not create or edit any file. Do not commit. If the answer is long, keep it in the report body.
 
-You may call `~/.claude/scripts/external-ask.sh` once for an outside opinion. It creates no session. Everything else on the off-limits list stays off limits.
+You may call `~/.local/share/harness/bin/external-ask.sh` once for an outside opinion. It creates no session. Everything else on the off-limits list stays off limits.
 EOF
       ;;
   esac
@@ -1743,7 +1753,7 @@ You are a child agent named \`$child\`, given work by the boss \`$boss\`. The bo
   \`$self report $boss <report file> --from $child\`
   (pass \`-\` instead of the report file to send the body on stdin)
 - The report says: what you did / the files you changed / what you checked (the commands you ran and their results) / anything unresolved or needing a decision / **the AI you used, on an \`AI:\` line with its model name**
-- **Before you start, once**, run \`~/.claude/scripts/preflight.sh .\` and copy only the \`MISS\` lines into the report. Do not re-probe with \`command -v tsc\` or \`ls node_modules/.bin/*\`.
+- **Before you start, once**, run \`~/.local/share/harness/bin/preflight.sh .\` and copy only the \`MISS\` lines into the report. Do not re-probe with \`command -v tsc\` or \`ls node_modules/.bin/*\`.
 - If \`node_modules\` is missing or \`pnpm install\` is needed, say so in the report. Do not run checks the request does not ask for as a completion condition (builds, starting a dev server, and so on).
 - If you need to ask a question or make a judgment call, stop there, write the question, and send it with \`--kind question\`. Do not wait in the terminal for an answer.
 - Do not start or consult other agents (\`herdr agent start\`, \`herdr-agent.sh ensure\` / \`delegate\`, \`external-review\`, subagents, and any task-delegation tool are all off limits).

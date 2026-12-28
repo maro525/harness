@@ -127,7 +127,7 @@ export default function loopGuard(pi: ExtensionAPI) {
     if (!resetApplies(content, ctx.sessionManager.getSessionId())) return;
     resetCounters();
     guardLog(`loop-guard: reset applied from ${RESET_FILE} (${JSON.stringify(content.trim())})`, ctx);
-    safeNotify(ctx, "loop-guard: 解除しました（カウンタと trip 状態を初期化）", "info");
+    safeNotify(ctx, "loop-guard: reset (counters and trip state cleared)", "info");
     try {
       unlinkSync(RESET_FILE);
     } catch {
@@ -138,8 +138,8 @@ export default function loopGuard(pi: ExtensionAPI) {
   /** The recovery instructions appended to every trip message. */
   function recoveryHint(ctx: ExtensionContext): string {
     const sid = ctx.sessionManager.getSessionId();
-    const token = sid ? `「${sid}」または「*」` : "「*」";
-    return `ログ: ${LOG} ／ 解除: ${RESET_FILE} に ${token} を書くか、/loop-guard reset`;
+    const token = sid ? `"${sid}" or "*"` : `"*"`;
+    return `Log: ${LOG} / reset: write ${token} to ${RESET_FILE} or run /loop-guard reset`;
   }
 
   /**
@@ -178,7 +178,7 @@ export default function loopGuard(pi: ExtensionAPI) {
     applyResetFile(ctx);
     turns += 1;
     if (turns > MAX_TURNS) {
-      stop(`このセッションは ${turns} ターン目に入りました（上限 ${MAX_TURNS}）。ループか長期迷走とみなして止めます。`, ctx);
+      stop(`This session reached turn ${turns} (limit ${MAX_TURNS}). Stopping as a loop or runaway.`, ctx);
     }
   });
 
@@ -196,8 +196,8 @@ export default function loopGuard(pi: ExtensionAPI) {
     if (seen >= REPEATS) {
       const call = describeCall(event.toolName, event.input);
       const reason =
-        `同じツール呼び出しを直近 ${WINDOW} 回中 ${seen} 回繰り返しました` +
-        `（${event.toolName}、${call}）。ループとみなして止めます。`;
+        `Repeated the same tool call ${seen} times in the last ${WINDOW} calls ` +
+        `(${event.toolName}, ${call}). Stopping as a loop.`;
       stop(reason, ctx);
       if (DRY_RUN) return;
       return { block: true, reason: `loop-guard: ${reason}`, terminate: true };
@@ -206,8 +206,8 @@ export default function loopGuard(pi: ExtensionAPI) {
     if (cycle) {
       const call = describeCall(event.toolName, event.input);
       const reason =
-        `同じ呼び出しの並び（周期 ${cycle.period}）を ${cycle.repeats} 回繰り返しました` +
-        `（${call}）。ループとみなして止めます。`;
+        `Repeated a call cycle (period ${cycle.period}) ${cycle.repeats} times ` +
+        `(${call}). Stopping as a loop.`;
       stop(reason, ctx);
       if (DRY_RUN) return;
       return { block: true, reason: `loop-guard: ${reason}`, terminate: true };

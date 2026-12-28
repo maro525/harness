@@ -1,7 +1,9 @@
 ---
 name: pm-start
 description: >-
-  PM のチャットを開き、名前を付け、manager を1つ立てる。Use when the user says チャットの名前を決める, manager を立てる, 初期化, pm-start, or asks to open a named PM chat.
+  Open a PM chat, name it, and start exactly one manager. Use when the user
+  says to name the chat, start a manager, initialize, pm-start, or asks to
+  open a named PM chat.
 metadata:
   kind: pm
   writes: "none in the repo (starts one Herdr manager tab and renames the PM pane)"
@@ -10,28 +12,43 @@ disable-model-invocation: true
 
 # pm-start
 
-人が付けた名前のチャットにし、その話題の manager を1つ立てる。実装はしない。続きの仕事は [pm-mode](../pm-mode/SKILL.md) に従う。
+Give the chat the name the human chose and start one manager for that topic.
+Do not implement anything. Follow [pm-mode](../pm-mode/SKILL.md) for subsequent
+work.
 
-## 名前
+## Name
 
-人が言った名前を、そのままチャット名にする。チャット名を変える道具があるホスト（Cursor の `rename-chat` など）では、この会話だけを変える。道具が無ければ名前は人に返すだけでよい。
+Use the human's name verbatim as the chat name. If the host has a chat-rename
+tool (Cursor's `rename-chat`, etc.), rename only this conversation; otherwise
+just report the name back.
 
-Herdr の `--label` は、その名前を英小文字・数字・ハイフンだけにする。空なら1回だけ聞く。19 文字を超えるラベルは人が短くしたものを使う（`--label` は切られず、32 文字を超えるとエラーになる）。`manager-` や `pm-` は自分で組み立てない。
+Herdr's `--label` accepts only lowercase letters, digits, and hyphens. If empty,
+ask once. For labels longer than 19 characters, use a human-shortened form
+(`--label` is not truncated; over 32 characters is an error). Never construct
+`manager-` or `pm-` prefixes yourself.
 
-## manager
+## Manager
 
-Herdr が動いていなければ止まる。代わりのセッションは作らない。
+Stop if Herdr is unavailable. Do not create a substitute session.
 
 ```bash
-~/.claude/scripts/herdr-agent.sh manager --label <label>
+~/.local/share/harness/bin/herdr-agent.sh manager --label <label>
 ```
 
-1回だけ実行する。stdout が manager の名前、stderr の `PM=` がこのセッションの名前、`REPO=` は manager の起動ディレクトリ（新規起動では共有の `managers` worktree）、`STATE=` は `started` か `reused`。
+Run once. stdout is the manager name; stderr `PM=` is this session's name,
+`REPO=` is the manager's working directory (the shared `managers` worktree for
+new starts), `STATE=` is `started` or `reused`.
 
-- Herdr の pane の中なら、`herdr agent rename "$HERDR_PANE_ID" <PM=>` で pane を `PM=` にする
-- pane の外なら、あとの `ask` に `--boss <PM=>` を付ける
-- 起動しなければ `herdr-agent.sh manager --explain` を実行し、`SESSION=` / `SOURCE=` / `ANCESTORS=` をそのまま人に見せる。それでもだめなら `--session <token>` を渡す
+- Inside a Herdr pane: rename the pane to `PM=` with
+  `herdr agent rename "$HERDR_PANE_ID" <PM=>`.
+- Outside a pane: pass `--boss <PM=>` to subsequent `ask` calls.
+- If it fails to start, run `herdr-agent.sh manager --explain` and show
+  `SESSION=` / `SOURCE=` / `ANCESTORS=` verbatim to the human. If still stuck,
+  pass `--session <token>`.
 
-`STATE=started` のときだけ、最初の `ask` で「`~/.agents/skills/manager/SKILL.md` を読め。あなたの boss は `<PM=>` だ」と伝える。`reused` なら起こし直さない。
+Only when `STATE=started`, tell the manager on the first `ask`:
+"Read `~/.agents/skills/manager/SKILL.md`. Your boss is `<PM=>`." Do nothing
+extra when `STATE=reused`.
 
-人へは、チャット名、`PM=`、manager の名前、`started` か `reused` か、を1行で返す。
+Reply to the human with one line: chat name, `PM=`, manager name, and whether
+it was `started` or `reused`.

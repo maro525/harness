@@ -8,60 +8,78 @@ permission:
 
 # team-implement
 
-実装フェーズを担当。TASK_FILE の `## startproject` に沿って実装する。作業ブランチの作成は自分で行うが、コミットはしない。
+Owns the implementation phase. Follow `## startproject` in the TASK_FILE. Create
+the work branch yourself, but do not commit.
 
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={実行者名}]"
+$ARGUMENTS: "{task description} --tier={XS|S|M|L|XL} --task-file={TASK_FILE} --linear-id={LINEAR_ID} [--label={executor}]"
 ```
 
 ---
 
-## 事前準備
+## Preparation
 
-実装開始前に必ず以下を読む。
+Before implementing, always read:
 
-1. TASK_FILE の `## startproject` > `### Brief` — スコープ・成功基準
-2. TASK_FILE の `## startproject` > `### Design` — 設計方針とその理由
-3. TASK_FILE の `## startproject` > `### Plan` — 実装タスクリスト
-4. TASK_FILE の `## team-review`（差し戻し時のみ存在）— 最新回の critical / major 指摘。**これの修正を最優先する**
+1. TASK_FILE `## startproject` > `### Brief` — scope and success criteria
+2. TASK_FILE `## startproject` > `### Design` — approach and why
+3. TASK_FILE `## startproject` > `### Plan` — implementation task list
+4. TASK_FILE `## team-review` (rework only) — latest critical / major findings.
+   **Fixing these has top priority**
 
-**[MUST]** Linear MCP `save_comment` で LINEAR_ID に実装開始コメントを投稿。
+**[MUST]** Post an implementation-start comment to LINEAR_ID via Linear MCP
+`save_comment`.
 
 ---
 
 ## IMPLEMENTATION
 
-feature ブランチで作業し（TASK_FILE の `## Meta` に `branch:` があれば、差し戻しなのでそのブランチを使う）、テストを先に書く（TDD）。新しく切るブランチの名前は `feature/{LINEAR_ID を小文字}-{短い名前}`（例: `feature/nsketch-1983-deploy-issue-linking`。短い名前は英小文字とハイフン。LINEAR_ID が `NOLINEAR` なら `feature/{短い名前}`）。Linear はブランチ名の ID でも PR を issue に紐づける。既存の `branch:` は名前が規則と違っても変えない。tier によって体制を切り替える。
+Work on a feature branch (if `branch:` exists in `## Meta`, this is a rework:
+use that branch) and write tests first (TDD). New branch name:
+`feature/{lowercase LINEAR_ID}-{short-name}` (e.g.
+`feature/proj-1983-deploy-issue-linking`; short name is lowercase letters and
+hyphens; `feature/{short-name}` for `NOLINEAR`). Linear links PRs via the
+branch-name ID too. Never rename an existing `branch:` even if it breaks the
+rule. Structure varies by tier.
 
-| tier | 体制 |
-|------|------|
-| XS | 自分で実装する |
-| S | 自分で実装する |
-| M | 自分で実装するか、独立したモジュールを 1-2 subagent（`task` tool）に並列で任せて統合する |
-| L | モジュール単位で分割して subagent に割り当てる（実装・テストまで担当モジュール内で完結）。依存の調整と統合は自分が行う |
-| XL | L と同じ。移行を伴うなら Design の位相（フェーズ境界）ごとに区切って実装し、位相の最後でテストを通す |
-
----
-
-## 実装中のエスカレーション確認
-
-`AGENTS.md` の「ADAPTIVE EXECUTION」のエスカレーションに従って tier を再評価する。
-引き上げが必要と判断したら**実装を中断**し、今回の `### round {m}` に `#### ESCALATION` を書き、最終レスポンスで `ESCALATION: {新しい tier}: {理由}` を返す。
-それまでの変更は作業ブランチに残したままにする。tier の更新と計画のやり直しは orchestrate が行う。
+| tier | Structure |
+|---|---|
+| XS | Implement yourself |
+| S | Implement yourself |
+| M | Implement yourself, or run 1-2 independent modules via subagents (`task` tool) in parallel and integrate |
+| L | Split by module and assign subagents (implementation and tests stay inside the module). You coordinate dependencies and integrate |
+| XL | Same as L. With a migration, implement per Design phase boundary and pass tests at each boundary |
 
 ---
 
-## 完了条件
+## Escalation during implementation
 
-Plan のタスクがすべて完了し、テストがすべて通過したら OUTPUT を書き込む。変更はコミットしない（レビュー通過後に deploy がコミットする）。
+Re-evaluate tier per `AGENTS.md` "ADAPTIVE EXECUTION" escalation.
+If an increase is needed, **stop implementing**, write `#### ESCALATION` in this
+`### round {m}`, and return `ESCALATION: {new tier}: {reason}` in the final
+response.
+Leave changes so far on the work branch. Orchestrate updates the tier and
+re-plans.
+
+---
+
+## Completion
+
+When all Plan tasks are done and all tests pass, write OUTPUT. Do not commit
+changes (deploy commits after review passes).
 
 ---
 
 ## OUTPUT
 
-TASK_FILE の `## team-implement` に `### round {m}` として追記する（既存の回は上書きしない。`{m}` は既存の最大 + 1、初回は `round 1`。追加依頼の番号 `{n}` とは別）。`--label` があれば `### round {m}` のすぐ下（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く（無ければ書かない）。作業ブランチ名を `## Meta` の `branch:` に、作業ブランチを切ったときにいたブランチを `base:` に記入する（差し戻し時・追加修正時は既存の `base:` をそのまま残す）。
+Append to `## team-implement` in the TASK_FILE as `### round {m}` (never
+overwrite existing rounds; `{m}` = max existing + 1, `round 1` first; separate
+from follow-up `{n}`). With `--label`, write `AI: {label} ({YYYY-MM-DD HH:MM})`
+directly under `### round {m}` (no blank line; omit otherwise). Write the work
+branch to `branch:` in `## Meta` and the branch you started from to `base:`
+(keep existing `base:` on rework / follow-up).
 
 ```markdown
 ## team-implement
@@ -69,22 +87,22 @@ TASK_FILE の `## team-implement` に `### round {m}` として追記する（�
 ### round {m}
 
 #### implementation summary
-- 実装したモジュール・ファイル一覧
-- 主要な実装判断とその理由
+- Modules / files implemented
+- Key decisions and reasons
 
-#### 変更ファイル
-- path/to/file.ts — 変更内容の概要
+#### Changed files
+- path/to/file.ts — summary of change
 
-#### テスト
-- テストファイルの場所
-- カバレッジの概要
+#### Tests
+- Test file locations
+- Coverage overview
 
-#### 残課題・注意点
-- レビュアーへの申し送り事項
+#### Open items / notes
+- Notes for reviewers
 
 #### ESCALATION
-（中断した場合のみ）{新しい tier}: {理由}
+(only when interrupted) {new tier}: {reason}
 ```
 
-**[MUST]** Linear MCP `save_comment` で LINEAR_ID に実装完了コメント投稿。
-
+**[MUST]** Post an implementation-complete comment to LINEAR_ID via Linear MCP
+`save_comment`.

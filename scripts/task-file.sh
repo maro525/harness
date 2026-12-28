@@ -436,9 +436,9 @@ cmd_lock() {
 }
 
 # ─── ai: which model ran each phase ──────────────────────────────────
-# phase-run.sh が成功のたびに 1 行追記する（TASK_FILE の隣の .ai.log）。
-# ログが無い古いタスクは TASK_FILE の `AI:` 行から拾う（この形に変える前の
-# タスクファイルは `利用AI:` なので、読み側だけ両方を受ける）。
+# phase-run.sh appends one line per success (.ai.log next to TASK_FILE).
+# Legacy tasks without a log fall back to the TASK_FILE `AI:` line (older files use
+# `利用AI:`; readers accept both).
 cmd_ai() {
   local action=$1
   local file=$LOCK_TASK_FILE

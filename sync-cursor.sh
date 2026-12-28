@@ -240,10 +240,8 @@ for src_dir in "$SRC"/*/; do
     echo "  warn  $name also exists in Cursor's bundled skills-cursor/ (collision)"
   fi
 
-  # Windows-native Cursor has no ~/.claude/scripts, so these cannot run there.
-  # The prefix is matched literally (the skills spell it as ~/..., $HOME/... or
-  # a bare .claude/...), so only the tail is searched for.
-  if [[ "$DEST" == /mnt/*/Users/* ]] && grep -qsF '.claude/scripts/' "$src_dir/SKILL.md"; then
+  # Windows-native Cursor has no harness bin dir, so these cannot run there.
+  if [[ "$DEST" == /mnt/*/Users/* ]] && grep -qsF '.local/share/harness/bin/' "$src_dir/SKILL.md"; then
     linux_only+=("$name")
   fi
 
@@ -275,7 +273,7 @@ echo "Managed skills are listed in $DEST/$MANIFEST_NAME"
 
 if [[ ${#linux_only[@]} -gt 0 ]]; then
   echo ""
-  echo "Note: these call ~/.claude/scripts, which does not exist for a Windows-native"
+  echo "Note: these call ~/.local/share/harness/bin, which does not exist for a Windows-native"
   echo "      Cursor — they only work when Cursor runs inside WSL:"
   printf '      %s\n' "${linux_only[@]}"
 fi

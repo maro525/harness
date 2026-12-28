@@ -1,6 +1,7 @@
 #!/bin/bash
 # Shared sync helpers for the sync-*.sh scripts in this repository.
-# Copy of maro525/_dotfiles lib/sync-common.sh — keep both in step.
+# Shared sync helpers. Vendored into this repository; keep a copy in sync with
+# any other repo that uses the same helper library.
 #
 # Provides:
 #   - Interactive diff + a/p/h/H/s/d/q prompt for syncing HOME <-> repo

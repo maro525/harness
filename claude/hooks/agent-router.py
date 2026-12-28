@@ -358,8 +358,7 @@ def detect_agent_intent(prompt: str) -> tuple[str | None, str]:
             if trigger in prompt_lower:
                 return "opencode", trigger
 
-    # Codebase triggers are checked first — they are more specific than the
-    # generic research wording (e.g. "コードベース全体を調べて" matches both).
+    # Codebase triggers are checked first: more specific than generic research wording.
     for triggers in CODEBASE_TRIGGERS.values():
         for trigger in triggers:
             if trigger in prompt_lower:
@@ -378,7 +377,7 @@ def detect_agent_intent(prompt: str) -> tuple[str | None, str]:
 # ---------------------------------------------------------------------------
 
 SKILL_DESCRIPTIONS = {
-    # startproject / team-implement / team-review → /orchestrate に統一
+    # startproject / team-implement / team-review all route to /orchestrate
     "startproject": (
         "[Skill Routing] Detected project/feature start intent (trigger: '{trigger}'). "
         "Use `/orchestrate` for the full workflow (plan → implement → review → deploy). "
@@ -394,7 +393,7 @@ SKILL_DESCRIPTIONS = {
         "Use `/orchestrate` (/team-review only works when called by it). "
         "Run: /orchestrate {prompt_summary}"
     ),
-    # deploy は git 単体操作もあるので /deploy を残しつつ /orchestrate も案内
+    # deploy keeps /deploy for ad-hoc git and suggests /orchestrate for the full workflow
     "deploy": (
         "[Skill Routing] Detected git/deploy intent (trigger: '{trigger}'). "
         "Git write operation only (commit, push, PR, branch, merge, etc.): /deploy\n"
@@ -409,7 +408,7 @@ SKILL_DESCRIPTIONS = {
 
 
 def route_prompt(prompt: str) -> dict | None:
-    # 1. Explicit skill command → do nothing
+    # 1. Explicit skill command -> do nothing
     if has_explicit_skill(prompt):
         return None
 
@@ -420,7 +419,7 @@ def route_prompt(prompt: str) -> dict | None:
         if len(prompt.strip()) > 80:
             prompt_summary += "..."
 
-        # Linear ID が含まれていれば補足情報として追加
+        # Add the Linear ID as supplemental context when present
         linear_id = detect_linear_id(prompt)
         linear_note = f" (Linear ID detected: {linear_id})" if linear_id else ""
 
@@ -457,7 +456,7 @@ def route_prompt(prompt: str) -> dict | None:
                     f"[Agent Routing] Detected '{trigger}' - run external "
                     "research directly in the main session (no subagents): ask "
                     "gemini first with "
-                    "`~/.claude/scripts/external-ask.sh --to agy -` "
+                    "`~/.local/share/harness/bin/external-ask.sh --to agy -` "
                     "for implementation know-how, and pull sourced facts with the "
                     "firecrawl MCP (firecrawl_search / firecrawl_scrape) only when "
                     "the question needs internet information. "

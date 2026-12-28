@@ -1,51 +1,53 @@
-# Codex 設定レイヤー
+# Codex configuration layer
 
-Codex（`~/.codex`）に配布する harness 固有のファイル。dotfiles 側は `codex/` を知らない。
+Harness-specific files distributed to Codex (`~/.codex`).
 
-## 構成
+## Layout
 
 ```
 codex/
 ├── README.md
 └── prompts/
-    └── orchestrate.md   # /orchestrate — ~/.agents/skills/orchestrate/SKILL.md を読む薄いラッパー
+    └── orchestrate.md   # /orchestrate — thin wrapper that reads ~/.agents/skills/orchestrate/SKILL.md
 ```
 
-ここに置くのは orchestrate のプロンプト 1 本だけ。スキル本体（startproject / team-implement /
-team-review / deploy / orchestrate）は `agents/skills/` にあり `sync-agents.sh` が
-`~/.agents/skills/` へ、フェーズ実行スクリプトは `claude/scripts/` にあり `sync-claude.sh` が
-`~/.claude/scripts/` へ配布する。
+Only the orchestrate prompt lives here. Skill bodies live in `agents/skills/`
+and are distributed to `~/.agents/skills/` by `sync-agents.sh`; phase runner
+scripts live in `scripts/` and are distributed to `~/.local/share/harness/bin/`
+by `sync-claude.sh`.
 
-## 配布
+## Distribution
 
 ```bash
-./sync-codex.sh              # 対話モード（差分を見て a/p/h/s を選ぶ）
-./sync-codex.sh -n           # 非対話。repo → HOME
-./sync-codex.sh -n --to-repo # 非対話。HOME → repo
+./sync-codex.sh              # interactive (diff, then choose a/p/h/s)
+./sync-codex.sh -n           # non-interactive: repo → HOME
+./sync-codex.sh -n --to-repo # non-interactive: HOME → repo
 ```
 
-`~/.codex` には Codex 本体の設定（`config.toml` など）があるので、スクリプトは
-**自分が持つファイルを名前で列挙**し、ディレクトリ全体は走査しない。
+`~/.codex` also holds Codex's own config (`config.toml`, etc.), so the script
+**lists the files it owns by name** and never walks the directory.
 
-## 前提
+## Prerequisites
 
-`/orchestrate` はスキルとフェーズ実行スクリプトに依存する。初回はこの順で入れる。
+`/orchestrate` depends on the skills and phase runner. Install in this order:
 
 ```bash
 ./sync-agents.sh -n   # ~/.agents/skills/{startproject,team-implement,team-review,deploy,orchestrate}
-./sync-claude.sh -n   # ~/.claude/scripts/{phase-run,linear-ask}.sh
+./sync-claude.sh -n   # ~/.local/share/harness/bin/{phase-run,linear-ask}.sh
 ./sync-codex.sh -n    # ~/.codex/prompts/orchestrate.md
 ```
 
-## 使い方
+## Usage
 
 ```text
 /orchestrate "<task> [--tier=XS|S|M|L|XL] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]"
 ```
 
-Codex はプロンプト内の `$ARGUMENTS` を展開するので、引数はそのまま SKILL.md の Input に渡る。
-`--phase` が無ければ通常モード（STEP 0 から）になる。
+Codex expands `$ARGUMENTS` in prompts, so arguments pass straight into the
+SKILL.md Input. Without `--phase`, normal mode (STEP 0 onward) runs.
 
-- フェーズの起動は `~/.claude/scripts/phase-run.sh` に一本化されている（既定の失敗連鎖は
-  codex → cline → pi）。`--runner` / `--phase-map` で CLI・モデルを混在できる
-- 質問は `### QUESTIONS` に直列化される。回答は `--answers-file` で戻す
+- Phase launches are centralized in `~/.local/share/harness/bin/phase-run.sh` (default
+  fallback chain: codex → cline → pi). `--runner` / `--phase-map` mix CLIs and
+  models.
+- Questions are serialized into `### QUESTIONS` and answered via
+  `--answers-file`.

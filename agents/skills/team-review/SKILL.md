@@ -8,238 +8,311 @@ metadata:
 
 # team-review
 
-レビューフェーズを担当。TASK_FILE の `## team-implement` に記録された実装を、作業ブランチ上の未コミット変更として読み、判定を `## team-review` に自分で書き込む。
+Owns the review phase. Read the implementation recorded in `## team-implement`
+as uncommitted changes on the work branch, and write the verdict yourself into
+`## team-review`.
 
-**レビュー中はコードを変更しない。** 書くのは TASK_FILE の `## team-review` だけ。修正は差し戻し後に team-implement が行う。
+**Do not modify code during review.** Write only `## team-review` in the
+TASK_FILE. Fixes happen in team-implement after a rework.
 
-### 独立レビュー（必須）
+### Independent review (required)
 
-PASS を出すには、直近 `## team-implement` の `AI:` と**異なる** `--label` でレビューする（独立）。
+A PASS requires reviewing with a `--label` **different** from the latest
+`## team-implement` `AI:` (independent).
 
-- `--label` が無い / 実装者の `AI:` が無い / 同じモデル → 独立を証明できない
-- 比較はラベルの**モデル部分**（最初の `/` 以降）で行う。CLI 名だけの違い（`codex/X` と `pi/X`）は独立とみなさない
-- `--label` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
-- 実装者の `AI:` に `/` が無い（モデル部分が無い。例 `opencode2`）→ 独立を証明できない → BLOCKED
-- 独立が取れない → `**VERDICT: BLOCKED**` + `##### independent review unavailable`（理由）+ RESULT `verdict: BLOCKED`。PASS にしない
-- 独立を救済できるのは**別ラベル（別モデル）**のセカンドオピニオンだけで、その結果を反映した場合だけ `reviewer:` にそのラベルを書く
-- 同一モデルのセカンドオピニオンは取ってよいが `independent: no` のまま（PASS にできない。BLOCKED）。`reviewer:` には書かない
-- BLOCKED は PASS でも FAIL でもない（deploy しない）
+- Missing `--label` / missing implementer `AI:` / same model → cannot prove
+  independence
+- Compare the **model part** of labels (after the first `/`). A different CLI
+  name alone (`codex/X` vs `pi/X`) is not independent
+- `--label` without `/` (e.g. `opencode2`) → cannot prove independence → BLOCKED
+- Implementer `AI:` without `/` (e.g. `opencode2`) → BLOCKED
+- Cannot prove independence → `**VERDICT: BLOCKED**` +
+  `##### independent review unavailable` (reason) + RESULT `verdict: BLOCKED`.
+  Never PASS
+- Only a second opinion from **another label (another model)** can rescue
+  independence, and only when its result is applied; write that label in
+  `reviewer:`
+- A same-model second opinion may be taken but keeps `independent: no` (cannot
+  PASS; BLOCKED) and is not written in `reviewer:`
+- BLOCKED is neither PASS nor FAIL (no deploy)
 
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={executor}]"
 ```
 
-| 引数 | 説明 |
+| Argument | Description |
 |---|---|
-| `--task-file` | **必須。** 無ければ中止して報告する |
-| `--tier` | 省略時は `## Meta` の `tier:`、それも無ければ S |
-| `--linear-id` | 省略時は `## Meta` の `linear_id:`。無い／`NOLINEAR` なら Linear には投稿しない |
-| `--label` | 実行者名（例 `{ai}/{model}`）。見出しの直下の `AI:` 行に書く。呼び出し元が付ける。直接呼ぶときは省略可 |
+| `--task-file` | **Required.** If missing, stop and report |
+| `--tier` | Default `tier:` in `## Meta`, then `S` |
+| `--linear-id` | Default `linear_id:` in `## Meta`. If missing or `NOLINEAR`, post nothing to Linear |
+| `--label` | Executor (`{ai}/{model}`). Written on the `AI:` line under the heading. Supplied by the caller; optional for direct calls |
 
-## 書き込み規約
+## Write rules
 
-- 書くのは `## team-review` の節だけ。`## Meta` の `status:` は**絶対に書かない**。`##` 見出しは増やさない（kanban が `##` 見出しで列を判定する。`###` 以下は自由）。`## team-review` の外には何も追記しない
-- 既存の回は上書きしない。`## team-review` の**末尾**に追記する
-- 見出しは `### round {m}`。見出しに実行者名や日時を入れない。`{m}` は `## team-implement` の最新回の番号（無ければ 1）。同じ m を別の実行者が再レビューしてよく、同じ見出しが既にあってもそのまま並べる（区別は次の `AI:` の行で付ける）
-- `--label` があれば見出しの**すぐ下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` を書く。無ければこの行は書かない（自分の名前を推定して書かない）
-- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
-- **FAIL でも必ず書く**（差し戻し履歴を残すため）
-- 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
+- Write only the `## team-review` section. **Never write `status:` in
+  `## Meta`.** Do not add `##` headings (kanban maps them to columns; `###` and
+  below are free). Nothing outside `## team-review`.
+- Never overwrite existing rounds. Append at the **end** of `## team-review`.
+- Heading is `### round {m}`. No executor or timestamp in headings. `{m}` is the
+  latest round number in `## team-implement` (1 if none). Another executor may
+  re-review the same `m`; identical headings simply appear side by side
+  (distinguished by the `AI:` line).
+- With `--label`, write `AI: {label} ({YYYY-MM-DD HH:MM})` on the **line
+  immediately under the heading** (no blank line). Otherwise omit (never guess
+  your name).
+- Do not explain "which path/tool executed this" in the section (the executor is
+  shown only by the `AI:` line).
+- **Always write even on FAIL** (keep the rework history).
+- Timestamp format: `date '+%Y-%m-%d %H:%M'`. Use the caller-provided value if
+  present; otherwise run `date` (never guess).
 
-## 対話・外部ツール
+## Dialogue and external tools
 
-- ユーザーに質問できる環境なら質問してよい。できない（非対話実行）なら止まらず妥当な推定で続行し、置いた前提を節内に `#### assumptions (inferred)` として残す
-- サブエージェント・ブラウザ・Linear 連携は「使えるなら使う、無ければ自分で行い、その旨を節に書く」
-- 外部 AI にレビューを頼むときは `~/.agents/skills/external-review/SKILL.md` の手順を使う（`herdr-agent.sh ensure` で実装者と別ファミリのモデルを 1 つ立て、`ask --answer-file` で同期に受ける）。呼び出し方は `$HOME/.claude/rules/tool-routing.md`「external-review（独立レビュー）」。失敗したら `セカンドオピニオン不可: {理由}` と書き、別モデルに切り替えない
-- Linear: 連携ツールがあれば `LINEAR_ID` にレビュー結果コメントを投稿し、無ければ投稿しない。Linear のステータスは変えない
+- Ask the user when possible. When not possible (non-interactive), continue
+  with reasonable assumptions and record them in `#### assumptions (inferred)`.
+- Subagents, browsers, and Linear: use if available, otherwise do it yourself
+  and say so in the section.
+- For review by an external AI, follow `~/.agents/skills/external-review/SKILL.md`
+  (start one other-family model via `herdr-agent.sh ensure`, receive
+  synchronously via `ask --answer-file`). Invocation:
+  `$HOME/.claude/rules/tool-routing.md` "external-review". On failure, write
+  `Second opinion unavailable: {reason}` and do not switch models.
+- Linear: if tools exist, post a review-result comment to `LINEAR_ID`;
+  otherwise do not post. Never change Linear status.
 
 ---
 
-## 事前準備
+## Preparation
 
-レビュー開始前に必ず以下を読む。
+Before reviewing, always read:
 
-1. TASK_FILE の `## startproject` > `### Brief` — スコープ・成功基準
-2. TASK_FILE の `## startproject` > `### Design` — 設計方針・意図
-3. TASK_FILE の `## team-implement` の最新回 — 実装サマリー・申し送り事項（差し戻し後は前回の `## team-review` の critical / major 指摘が直っているかも確認する）
-4. 変更ファイル一覧 — 作業ブランチ上の**未コミット**変更（team-implement はコミットしない）
+1. `## startproject` > `### Brief` — scope and success criteria
+2. `## startproject` > `### Design` — approach and intent
+3. Latest round of `## team-implement` — summary and notes (after rework, also
+   check whether previous critical / major findings are fixed)
+4. Changed file list — **uncommitted** changes on the work branch (team-implement
+   does not commit)
 
 ```bash
-git branch --show-current          # `## Meta` の branch: と違えば git switch {branch} してから
+git branch --show-current          # if different from branch: in Meta, git switch {branch} first
 git status --porcelain
-git diff                           # 追跡済みファイルの差分。未追跡ファイルは個別に読む
+git diff                           # tracked changes; read untracked files individually
 ```
 
-読み方・作業ディレクトリの規律:
+Reading and working-directory discipline:
 
-- **ファイルは `grep -n` で位置を特定し、必要な範囲だけ読む。** `cat` / `sed` でファイル全体を文脈に流し込まない（`cat` をコマンド引数に使うのは許容）
-- **コマンドは指定の作業ディレクトリから実行する。** 間違ったディレクトリで失敗しても `cd <dir> &&` を前置きして再実行せず、`git -C {repo}` か `cd {repo}` を 1 回行ってから続ける
-- **文脈予算:** フェーズ実行は実行環境の既定窓に収める（窓を広げる指定をしない）。読む量が窓を超えそうなとき（目安 20 ファイル超 / 10 万トークン超）はモジュール単位に分割して読む
+- **Locate files with `grep -n` and read only the needed range.** Never stream
+  whole files into context with `cat` / `sed` (`cat` as a command argument is
+  allowed).
+- **Run commands from the given working directory.** On a wrong-cwd failure, do
+  not retry with `cd <dir> &&`; use `git -C {repo}` or `cd {repo}` once.
+- **Context budget:** stay within the runner's default window (do not widen
+  it). Split by module when reading would exceed the window (roughly >20 files
+  or >100k tokens).
 
-ブランチの切り替えは「レビュー中はコードを変更しない」の唯一の例外（レビュー対象を揃えるため）。未コミット変更があって切り替えられない場合は、stash や破棄をせず中止して報告する。
+Switching branches is the only exception to "do not modify code" (to align the
+review target). If uncommitted changes prevent switching, do not stash or drop;
+stop and report.
 
-レビュー対象から除くもの（除いた旨と理由を節に書く）:
+Excluded from review (note what was excluded and why in the section):
 
-- TASK_FILE 自体
-- スコープ外の未コミット変更（Brief の対象外のファイル。別タスクの持ち越し変更など）
+- The TASK_FILE itself
+- Out-of-scope uncommitted changes (files outside the Brief, carry-overs from
+  other tasks)
 
-変更の性質を判定する（複数該当可）:
+Classify the change (multiple may apply):
 
-| 性質 | 判定基準 | 検証方法 |
+| Kind | Criterion | Verification |
 |---|---|---|
-| ブラウザ表示系 | UI コンポーネント・CSS・レイアウト変更を含む | ブラウザで表示確認 |
-| ロジック系 | ビジネスロジック・API・データ処理を含む | テスト実行 |
+| Browser UI | UI component / CSS / layout changes | Browser check |
+| Logic | Business logic / API / data processing | Run tests |
 
 ---
 
-## STEP 1: コードレビュー（観点別・順次）
+## STEP 1: Code review (perspectives, sequential)
 
-並列レビュアーは使わず、**同一モデルで観点を分けて順に**レビューする。tier で観点の数を切り替える。
+Do not use parallel reviewers; review **on one model, perspective by
+perspective, in order**. The number of perspectives depends on tier.
 
-| tier | 観点 |
+| tier | Perspectives |
 |---|---|
 | XS / S | Quality / Logic |
-| M 以上 | Quality / Logic、Security、Ponytail |
+| M and above | Quality / Logic, Security, Ponytail |
 
-各観点で、指摘を severity（critical / major / minor）付きで列挙する。
+List findings per perspective with severity (critical / major / minor).
 
 ### Quality / Logic
 
-変更ファイルを直接読み、正しさ・可読性・既存パターンとの整合・テストの妥当性を見る。
+Read the changed files directly and check correctness, readability, consistency
+with existing patterns, and test adequacy.
 
-- Plan の手順が `- skip:` になっている場合は理由が書かれているかを見る（理由の無い skip は minor）
+- If a Plan step is `- skip:`, check that a reason is given (a reasonless skip
+  is minor).
 
-独立レビュー（別モデル）が取れないときの救済として、サブエージェント（別コンテキスト）が使えれば同じ観点のセカンドオピニオンを 1 回だけ取ってよい（同一モデルなので `independent: no` のまま。PASS にできない＝ BLOCKED。`reviewer:` には書かない）。変更内容が長いのでプロンプトはファイルに落として渡す。使えない・エラー・空返却なら再試行せず `##### second opinion` に「セカンドオピニオン不可: {理由}」と書く。
+As a fallback when an independent review (another model) is unavailable, you may
+take a same-perspective second opinion once via a subagent (separate context) if
+available (same model, so `independent: no`; cannot PASS → BLOCKED; not written
+in `reviewer:`). Put the long prompt in a file. If unavailable, errored, or
+empty, do not retry; write `Second opinion unavailable: {reason}` under
+`##### second opinion`.
 
-### Security（tier M 以上）
+### Security (tier M and above)
 
-以下のチェックリストを変更コードに照合し、違反・懸念を severity 付きで列挙する。
+Check the changed code against this checklist and list violations/concerns with
+severity.
 
-- [ ] API キー・パスワード等の秘密情報がハードコードされていない（環境変数から取得）
-- [ ] 外部入力（リクエスト・ファイル・環境変数）を検証している
-- [ ] SQL は文字列連結でなくパラメータ化クエリ
-- [ ] ユーザー入力を HTML に埋め込む前にエスケープしている（テンプレートの自動エスケープが有効）
-- [ ] エラーメッセージが接続文字列・内部パスなど攻撃者に有用な情報を含まない（詳細はログへ）
-- [ ] ログに秘密情報・個人情報を出していない
-- [ ] 新しい依存はバージョンを固定している（`==`）。不要な依存を増やしていない
+- [ ] No hardcoded secrets (API keys, passwords); read from environment
+- [ ] External inputs (requests, files, environment) are validated
+- [ ] SQL uses parameterized queries, not string concatenation
+- [ ] User input is escaped before HTML embedding (template auto-escape on)
+- [ ] Error messages do not leak connection strings or internal paths to
+      attackers (details go to logs)
+- [ ] Logs contain no secrets or personal data
+- [ ] New dependencies are pinned (`==`); no unnecessary dependencies added
 
-### Ponytail（tier M 以上）
+### Ponytail (tier M and above)
 
-`~/.agents/skills/ponytail-review/SKILL.md` の手順で変更をレビューする。差分だけでなく、変更が触るコード（呼び出し元・呼び先・テスト）まで読む。観点は 正しさ → 安全 → 想定負荷 → テスト → 速度 → lean（不要なコード）。想定負荷はリポジトリ（README・デプロイ設定）から読み、前提を節に書く。
+Review the change following `~/.agents/skills/ponytail-review/SKILL.md`. Read
+not just the diff but the touched code (callers, callees, tests). Perspectives:
+correctness → safety → expected load → tests → speed → lean (unnecessary code).
+Read expected load from the repository (README, deploy config) and state
+assumptions in the section.
 
-指摘は同スキルの区分（Must fix / Should fix / Nice to have）のまま受け取り、次の severity に写す。
+Keep Ponytail's categories (Must fix / Should fix / Nice to have) and map them
+to severity:
 
-| ponytail の区分 | severity |
+| Ponytail category | severity |
 |---|---|
-| Must fix（バグ・セキュリティ・データ喪失・想定負荷で壊れる） | critical（脆弱性・データ喪失）または major |
-| Should fix（テストの無い危険なコード・実際の遅さ・重複・役割過多の関数・存在すべきでないコード） | major（バグ・設計問題）または minor |
-| Nice to have（小さな高速化・短い書き方） | minor |
+| Must fix (bug / security / data loss / breaks under expected load) | critical (vulnerability / data loss) or major |
+| Should fix (risky untested code / real slowness / duplication / overloaded function / code that should not exist) | major (bug / design problem) or minor |
+| Nice to have (small speedup / shorter form) | minor |
 
-- 具体例（この入力・この状況でこの誤り）が付いた指摘だけ採用する。付いていない指摘は捨てる。スタイルの好みは書かない
-- 過剰な複雑さ・重複・既存コードの再利用（旧 Simplify の観点）は lean で見る。**コードは書き換えない**（指摘のみ）
-- `~/.agents/skills/ponytail-review/SKILL.md` が読めない環境では `npx skills add DietrichGebert/ponytail --skill ponytail-review -g` で導入する。導入できなければ `##### Ponytail` に「ponytail レビュー未実施: {理由}」と書き、この観点だけ落としてレビューを続ける（PASS / FAIL の判定は他の観点で行う）
-
----
-
-## STEP 2: 統合
-
-- 重複する指摘は 1 件にまとめ、severity を引き上げる
-- 矛盾する指摘はより厳しい方を採用する
-- minor 指摘はまとめて申し送り事項へ
+- Accept only findings with a concrete example (this input / this situation /
+  this error). Drop findings without one. Do not include style preferences.
+- Excessive complexity, duplication, reuse of existing code (old Simplify
+  perspectives) go under lean. **Do not edit code** (findings only).
+- If `~/.agents/skills/ponytail-review/SKILL.md` is unreadable, install it with
+  `npx skills add DietrichGebert/ponytail --skill ponytail-review -g`. If that
+  fails, write `Ponytail review not run: {reason}` under `##### Ponytail` and
+  skip only this perspective (PASS / FAIL still decided by the others).
 
 ---
 
-## STEP 3: 動作検証
+## STEP 2: Integration
 
-変更の性質に応じて実行する（両方該当なら両方）。
-
-- **ブラウザ表示系:** 対象ページを開いて操作し、各状態を確認する。使うツールは問わない。ブラウザを操作できる環境でなければ「未実施: {理由}」と書く
-- **見終わったら、自分が起動したものを閉じる（[MUST]）。** headless のブラウザ（`agent-browser close`）と、確認のために立てた dev サーバ（`next dev` / `pnpm dev` / `vite` など）は、このフェーズの終わりに必ず落とす。落とし忘れるとプロセスが 1 日残り、メモリを食い続ける（実際に 2026-12-23 は孤児の headless Chrome 23 本と `next dev` 8 本で RSS 18GB・swap 5.7GB が埋まっていた）。確認: `ss -ltnp | grep -E 'next|vite'` と `ps -eo pid,args | grep -c agent-browser/browsers` が自分の分について 0 になること。**閉じていないまま報告しない**
-- **ロジック系:** プロジェクトのテストを実行し、新規実装に対応するテストがあるかも確認する。テストが無い・実行できない場合は「未実施: {理由}」と書く
-
-XS は動作検証を省いてよい（「未実施: XS のため」と書く）。
+- Merge duplicate findings and raise their severity.
+- For conflicting findings, adopt the stricter one.
+- Summarize minor findings under handover notes.
 
 ---
 
-## STEP 4: 判定
+## STEP 3: Verification
 
-統合レビュー結果と動作検証結果をもとに判定する。
+Run according to the change kind (both if both apply).
 
-| severity | 定義 | 判定への影響 |
+- **Browser UI:** open and operate the target page and check each state. Any
+  tool is fine. If the environment cannot drive a browser, write
+  `Not run: {reason}`.
+- **After checking, close everything you started ([MUST]).** Always stop
+  headless browsers (`agent-browser close`) and dev servers started for
+  verification (`next dev` / `pnpm dev` / `vite`, etc.). Leftovers linger a day
+  and consume memory. Verify with `ss -ltnp | grep -E 'next|vite'` and
+  `ps -eo pid,args | grep -c agent-browser/browsers` being 0 for your processes.
+  **Never report while they are still running.**
+- **Logic:** run the project's tests and check that new tests cover the change.
+  If tests are absent or cannot run, write `Not run: {reason}`.
+
+XS may skip verification (write `Not run: XS`).
+
+---
+
+## STEP 4: Verdict
+
+Decide from the integrated review and verification results.
+
+| severity | Definition | Effect on verdict |
 |---|---|---|
-| critical | セキュリティ脆弱性・データ破損リスク・テスト失敗 | FAIL 確定 |
-| major | バグ・大きな設計問題・表示崩れ | FAIL |
-| minor | 改善提案・命名・スタイル・リファクタリング推奨 | PASS（申し送りとして記録） |
+| critical | Security vulnerability, data corruption risk, test failure | FAIL fixed |
+| major | Bug, major design problem, broken UI | FAIL |
+| minor | Improvement suggestion, naming, style, refactoring | PASS (recorded as handover) |
 
-- **PASS** — 独立レビューが取れ、critical / major がゼロ
-- **FAIL** — critical または major が 1 件以上
-- **BLOCKED** — 独立レビューを証明できない（`--label` 無し / 実装者の `AI:` 無し / 実装者と同一）。FAIL ではない（差し戻さない）
+- **PASS** — independent review obtained and zero critical / major findings
+- **FAIL** — one or more critical or major findings
+- **BLOCKED** — independence cannot be proven (missing `--label` / missing
+  implementer `AI:` / same model). Not FAIL (no rework)
 
 ---
 
-## STEP 5: 書き込み
+## STEP 5: Writing
 
-**[MUST]** TASK_FILE の `## team-review` の末尾に以下を追記する（FAIL でも必ず書く）。
+**[MUST]** Append the following to the end of `## team-review` in the TASK_FILE
+(always write even on FAIL).
 
 ```markdown
 ### round {m}
-AI: {label}（{YYYY-MM-DD HH:MM}）
+AI: {label} ({YYYY-MM-DD HH:MM})
 
 #### VERDICT: PASS / FAIL / BLOCKED
 
 ##### independent review unavailable
-（BLOCKED のときのみ。理由を書く）
+(BLOCKED only; state the reason)
 
 #### assumptions (inferred)
-（非対話実行で推定した前提があるときのみ）
+(only when assumptions were made non-interactively)
 
-#### コードレビュー統合結果
+#### Review summary
 
 ##### Quality / Logic
-- [severity] 指摘内容
+- [severity] finding
 
 ##### second opinion
-- [severity] 指摘内容（取れなかった場合は「セカンドオピニオン不可: {理由}」）
+- [severity] finding (or `Second opinion unavailable: {reason}`)
 
 ##### Security
-- [severity] 指摘内容（tier M 未満では「対象外」）
+- [severity] finding (`Not applicable` below tier M)
 
 ##### Ponytail
-- [severity] 指摘内容（ponytail の Must fix / Should fix / Nice to have を severity に写したもの。tier M 未満では「対象外」）
+- [severity] finding (Ponytail's Must fix / Should fix / Nice to have mapped to severity; `Not applicable` below tier M)
 
-##### 統合サマリー
-- 複数観点で共通の指摘（severity 引き上げ）
-- 個別の指摘
-- レビュー対象から除いたファイルとその理由
+##### Integrated summary
+- Findings shared by multiple perspectives (raised severity)
+- Individual findings
+- Excluded files and reasons
 
-#### 動作検証結果
+#### Verification results
 
-##### ブラウザ表示確認（該当時）
-- 確認したページ・状態
-- 問題点（あれば）／未実施: {理由}
-- 起動したものの後始末: ブラウザ close 済み / dev サーバ停止済み（ポートと PID）
+##### Browser check (when applicable)
+- Pages and states checked
+- Issues (if any) / Not run: {reason}
+- Cleanup: browser closed / dev server stopped (port and PID)
 
-##### テスト実行結果（該当時）
-- 実行コマンド
-- 結果サマリー
-- 失敗したテスト（あれば）
+##### Test results (when applicable)
+- Commands run
+- Result summary
+- Failed tests (if any)
 
-#### handover notes（minor）
-- deploy フェーズへの注意点
-- リファクタリング推奨（次タスクで対応）
+#### handover notes (minor)
+- Notes for the deploy phase
+- Refactoring suggestions (for a later task)
 ```
 
-**[MUST]** Linear 連携ツールがあれば `LINEAR_ID` に PASS / FAIL とサマリーをコメント投稿する（ステータスは変えない）。
+**[MUST]** If Linear integration tools exist, post PASS / FAIL and a summary
+as a comment on `LINEAR_ID` (never change status).
 
-コメントが 3 行以上になるなら、文面は `~/.claude/scripts/draft.sh --kind=reply` に下書きさせる（投稿は自分。返ってきた文面は事実・数値を照合してから使う）。指摘への返信を書くときも同じ。使ったら `AI:` に `文面: pi/<model>` を併記する。
+If the comment is 3+ lines, draft it with
+`~/.local/share/harness/bin/draft.sh --kind=reply` (posting is yours; verify facts and
+numbers before use). Same for review replies. If used, add `Draft: pi/<model>`
+to `AI:`.
 
 ---
 
-## 最終メッセージ
+## Final message
 
-必ずこの形で終える。TASK_FILE に書けなかった場合（サンドボックス等）は `written: no` とし、呼び出し元が `SECTION` の内容を代筆する。
+Always end with this form. If the TASK_FILE could not be written (sandbox,
+etc.), use `written: no` and the caller writes the `SECTION` content on your
+behalf.
 
 ```markdown
 ### RESULT
@@ -253,5 +326,5 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 - independent: yes | no
 
 ### SECTION
-{the section verbatim from its heading (### …); include it even when written: no}
+{the section verbatim from its heading (### ...); include it even when written: no}
 ```

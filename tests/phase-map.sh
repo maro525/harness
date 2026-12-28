@@ -1,23 +1,16 @@
 #!/bin/bash
-# phase-map（claude/phase-map.conf）のテスト。--map-file= で一時ファイルだけを見せ、
-# ~/.claude/phase-map.conf は読ませない（手元の設定でテストが変わらないように）。
+# Tests for phase-map (phase-map.conf.example). Uses --map-file with temp files only
+# so the local ~/.config/harness/phase-map.conf never affects tests.
 #
-# 確かめること:
-#   1. 具体的なキーが優先される
-#      （{kind}.{tier}.{phase} > {kind}.{phase} > {tier}.{phase} > {phase}）
-#   2. fallback は conf から読み、--fallback が上書きする
-#   3. team-review にモデルが無ければ exit 2（キー名を出す）
-#   4. 実装者とレビューアが同じモデルなら exit 2（CLI 名が違っても同じ）
-#   5. --show-map は --task-file 無し・git リポジトリの外でも動く
-#   6. --runner は map のどの層よりも優先する
-#   7. 実 run の stderr は試行ごとに MAP=（source と spec）を 1 行出す
+# Verifies key precedence, fallback from conf, --fallback override, @level handling,
+# and independence checks.
 #
 # Usage: tests/phase-map.sh   Exit: 0 = all pass
 
 set -uo pipefail
 
 HARNESS=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPT="$HARNESS/claude/scripts/phase-run.sh"
+SCRIPT="$HARNESS/scripts/phase-run.sh"
 TMP=$(mktemp -d "/tmp/$(basename "$HARNESS").XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 fails=0
@@ -36,7 +29,7 @@ contains() { # name pattern text
   if grep -qF -- "$2" <<<"$3"; then
     ok "$1"
   else
-    ng "$1（'$2' が無い）"
+    ng "$1 (missing '$2')"
     sed 's/^/     | /' <<<"$3"
   fi
 }
@@ -51,10 +44,10 @@ line_of() { sed -n "/^phase=$1 /p" <<<"$2"; }
 source_of() { line_of "$1" "$2" | sed -n 's/.* source=\([^ ]*\) .*/\1/p'; }
 spec_of() { line_of "$1" "$2" | sed -n 's/.* spec=\(.*\)$/\1/p'; }
 
-# --- 1. 具体的なキーが優先される ---------------------------------------------
-# モデル部分はすべて違える（同じモデルだと独立レビューの検査で止まる）
+# --- 1. More specific keys win ----------------------------------------------
+# Keep every model part distinct (same model stops at the independence check)
 cat >"$TMP/layers.conf" <<'CONF'
-# 層を上から順に消して、どのキーが勝つかを見る
+# Remove layers top-down and see which key wins
 feature.L.team-implement = pi:ollama-cloud/deepseek-v4.1-flash
 feature.team-implement   = codex:gpt-6-sol
 L.team-implement         = claude:sonnet
@@ -79,7 +72,7 @@ out=$(show_map "$TMP/layers.conf" L feature)
 check "layer: the most specific spec" \
   'pi:ollama-cloud/deepseek-v4.1-flash' "$(spec_of team-implement "$out")"
 
-# --- 2. fallback は conf から読み、--fallback が上書きする --------------------
+# --- 2. fallback comes from conf; --fallback overrides ----------------------
 cat >"$TMP/fallback.conf" <<'CONF'
 fallback = codex:gpt-6-sol,pi:ollama-cloud/deepseek-v4-pro
 CONF
@@ -87,10 +80,10 @@ out=$(show_map "$TMP/fallback.conf" M feature)
 contains "fallback: read from the conf" 'fallback source=conf spec=codex:gpt-6-sol,pi:ollama-cloud/deepseek-v4-pro' "$out"
 out=$(show_map "$TMP/fallback.conf" M feature --fallback=cline:glm-5.3,claude:haiku)
 contains "fallback: --fallback overrides the conf" 'fallback source=arg spec=cline:glm-5.3,claude:haiku' "$out"
-out=$(show_map "$TMP/layers.conf" M feature) # conf に fallback が無い
+out=$(show_map "$TMP/layers.conf" M feature) # no fallback in conf
 contains "fallback: built-in default" 'fallback source=default spec=codex,cline,pi' "$out"
 
-# --- 3. team-review にモデルが無ければ exit 2 --------------------------------
+# --- 3. team-review without a model exits 2 ---------------------------------
 cat >"$TMP/rev-nomodel.conf" <<'CONF'
 M.team-implement = pi:ollama-cloud/deepseek-v4.1-flash
 M.team-review    = codex
@@ -99,9 +92,9 @@ show_map "$TMP/rev-nomodel.conf" M feature >"$TMP/o3" 2>"$TMP/e3"
 code=$?
 check "no-model: exit 2" 2 "$code"
 contains "no-model: names the key" 'M.team-review' "$(cat "$TMP/e3")"
-contains "no-model: says why" 'team-review はモデルまで指定すること' "$(cat "$TMP/e3")"
+contains "no-model: says why" 'team-review has no model' "$(cat "$TMP/e3")"
 
-# --- 4. 実装者と同じモデルなら exit 2（CLI が違っても同じ） ------------------
+# --- 4. Same model as implementer exits 2 (even with a different CLI) -------
 cat >"$TMP/same-model.conf" <<'CONF'
 M.team-implement = pi:ollama-cloud/deepseek-v4.1-flash
 M.team-review    = codex:ollama-cloud/deepseek-v4.1-flash@high
@@ -111,20 +104,20 @@ code=$?
 check "same-model: exit 2" 2 "$code"
 contains "same-model: names the implementer" 'M.team-implement' "$(cat "$TMP/e4")"
 contains "same-model: names the reviewer" 'M.team-review' "$(cat "$TMP/e4")"
-contains "same-model: says why" '実装者と同じモデルでは独立レビューにならない' "$(cat "$TMP/e4")"
+contains "same-model: says why" 'implementer and reviewer use the same model' "$(cat "$TMP/e4")"
 
-# --- 5. --task-file 無し・git リポジトリの外でも --show-map は動く -----------
+# --- 5. --show-map works without --task-file or a git repo ------------------
 if git -C "$TMP" rev-parse --show-toplevel >/dev/null 2>&1; then
-  ng "5: $TMP が git リポジトリの中にある（テストの前提が崩れている）"
+  ng "5: $TMP is inside a git repository (test precondition broken)"
 else
   out=$(cd "$TMP" && show_map "$TMP/layers.conf" L feature)
   code=$?
   check "outside git: exit 0（no --task-file / --repo）" 0 "$code"
-  contains "outside git: team-implement を出す" 'phase=team-implement' "$out"
-  contains "outside git: team-review を出す" 'phase=team-review' "$out"
+  contains "outside git: emits team-implement" 'phase=team-implement' "$out"
+  contains "outside git: emits team-review" 'phase=team-review' "$out"
 fi
 
-# --- 6. --runner は map のどの層よりも優先する ------------------------------
+# --- 6. --runner beats every map layer -------------------------------------
 out=$(show_map "$TMP/layers.conf" L feature --runner=codex:gpt-6-sol)
 code=$?
 check "runner: exit 0" 0 "$code"
@@ -132,7 +125,7 @@ check "runner: all four phases" 4 "$(grep -c 'source=runner' <<<"$out")"
 check "runner: the spec is used as-is" \
   'codex:gpt-6-sol' "$(spec_of team-review "$out")"
 
-# --- 7. 実 run の stderr は試行ごとに MAP= を出す ---------------------------
+# --- 7. Real runs print MAP= per attempt on stderr --------------------------
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/claude" <<'FAKE_CLAUDE'
 #!/bin/bash

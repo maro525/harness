@@ -8,74 +8,88 @@ metadata:
 
 # startproject
 
-計画フェーズ（PHASE 1〜3）を担当する。成果物は TASK_FILE の `## startproject` に**自分で書き込む**。
-このフェーズでは作業ツリーのファイルを TASK_FILE 以外変更しない（コードは書かない）。コードベースを読む・git 履歴を見る・テスト構造を確認するのは自分で行う。
+Owns the planning phase (PHASE 1-3). You **write the result yourself** into
+`## startproject` in the TASK_FILE. Do not change any file in the work tree
+other than the TASK_FILE (do not write code). Reading the codebase, git
+history, and test structure is your job.
 
 ## Input
 
 ```
-$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={実行者名}]"
+$ARGUMENTS: "{task description} --task-file={TASK_FILE} [--tier=XS|S|M|L|XL] [--linear-id={LINEAR_ID}] [--label={executor}]"
 ```
 
-| 引数 | 説明 |
+| Argument | Description |
 |---|---|
-| `--task-file` | **必須**。存在しなければ「TASK_FILE の新規作成」のテンプレートから作る |
-| `--tier` | 省略時は `## Meta` の `tier:`、それも無ければ S |
-| `--linear-id` | 省略時は `## Meta` の `linear_id:`。無い／`NOLINEAR` なら Linear には投稿しない |
-| `--label` | 実行者名（例 `{ai}/{model}`）。あれば書いた見出しの直下に `AI: {label}（{日時}）` を書く。**モードは変えない**（候補にするかどうかは `--candidate`） |
-| `--candidate` | 候補モード。`### option {k}` を追記する（オーケストレータのフェーズ指定モード用）。無ければ上書きモード |
+| `--task-file` | **Required.** If missing, create it from the template in "Creating a new TASK_FILE" |
+| `--tier` | Default `tier:` in `## Meta`, then `S` |
+| `--linear-id` | Default `linear_id:` in `## Meta`. If missing or `NOLINEAR`, post nothing to Linear |
+| `--label` | Executor (`{ai}/{model}`). If present, write `AI: {label} ({YYYY-MM-DD HH:MM})` directly under the heading. **Does not change the mode** (use `--candidate` for candidate mode) |
+| `--candidate` | Candidate mode: append `### option {k}` instead of overwriting. Without it, overwrite mode |
 
-### tier の意味
+### Tier meanings
 
-| tier | 目安 |
+| tier | Guide |
 |---|---|
-| XS | 1 ファイル・ロジック変更なし・リスクなし（外部リサーチ不要） |
-| S | 1〜3 ファイル・単一パターン・リスク低（外部リサーチ不要） |
-| M | 4〜10 ファイル・複数パターン・リスク中（外部リサーチは必要なら） |
-| L | 11〜20 ファイル・アーキテクチャ変更・リスク高（外部リサーチ必須） |
-| XL | 21 ファイル以上／複数リポジトリ／段階移行。複数システム・移行を伴い、リスクは高 + 不可逆（本番・データ・認証基盤。外部リサーチ必須） |
+| XS | 1 file, no logic change, no risk (no external research) |
+| S | 1-3 files, single pattern, low risk (no external research) |
+| M | 4-10 files, multiple patterns, medium risk (external research if needed) |
+| L | 11-20 files, architecture change, high risk (external research required) |
+| XL | 21+ files / multiple repos / staged migration; several systems and migration, high + irreversible risk (production, data, identity; external research required) |
 
-Hard Trigger（DB スキーマ変更・認証認可・決済・公開 API の変更・新規コア依存の追加）に当たれば L 以上（最低でも L）。
-コードベースを読んで tier が指定より上だと分かったら、Brief にその根拠を書く（`## Meta` の `tier:` は書き換えない。判断は呼び出し元が行う）。
+Hard Triggers (DB schema change, auth/authz, payments, public API changes, new
+core dependency) require at least L. If reading the code reveals the tier is
+higher than given, explain why in Brief (do not rewrite `tier:` in `## Meta`;
+the caller decides).
 
-## 書き込み規約
+## Write rules
 
-- 書くのは `## startproject` の中だけ。**`## Meta` の `status:` は絶対に書かない**。`branch:` / `base:` にも触らない。`## startproject` の外には何も追記しない
-- `##` 見出しを増やさない（かんばんが `##` 見出しで列を判定する。`###` 以下は自由）
-- 見出しに実行者名や日時を入れない（`### option {k}` のまま）。実行者は見出しの**すぐ下の行**（空行を挟まない）に `AI: {label}（{YYYY-MM-DD HH:MM}）` と書く。`--label` が無ければこの行は書かない（自分の名前を推定して書かない）
-- 節の中に「どの経路で・どのツールから実行されたか」の説明は書かない（実行者は `AI:` の行だけで示す）
-- 日時は `date '+%Y-%m-%d %H:%M'` の形式。呼び出し元がプロンプトで日時を渡していればその値を使い、無ければ `date` で取る（推定でつくらない）
+- Write only inside `## startproject`. **Never write `status:` in `## Meta`.
+  Never touch `branch:` / `base:`.** Do not append anything outside
+  `## startproject`.
+- Do not add `##` headings (kanban maps `##` headings to columns; headings below
+  `###` are free).
+- Never put the executor name or timestamp in a heading (keep `### option {k}`).
+  Put `AI: {label} ({YYYY-MM-DD HH:MM})` on the **line immediately under the
+  heading** (no blank line). Without `--label`, omit this line (never guess your
+  name).
+- Do not describe "which path/tool executed this" inside the section (the
+  executor is shown only by the `AI:` line).
+- Timestamp format: `date '+%Y-%m-%d %H:%M'`. Use the value passed by the caller
+  in the prompt if present; otherwise run `date` (never guess).
 
-| モード | 書き方 |
+| Mode | How to write |
 |---|---|
-| 候補モード（`--candidate` あり） | `## startproject` の**末尾**に `### option {k}` を追記し、直下に `AI: {label}（{YYYY-MM-DD HH:MM}）`（`--label` があるときだけ）、その下に `#### Brief` / `#### Design` / `#### Plan`。k は既存の `### option {k}` の最大 + 1（初回は 1）。既存の `### Brief` / `### Design` / `### Plan` と他の `### option` には触らない（採用・昇格と `adopted:` の行は呼び出し元が書く） |
-| 上書きモード（`--candidate` なし） | `### Brief` / `### Design` / `### Plan` を書く（既にあれば上書き）。`--label` があれば `## startproject` の見出し直下に `AI: {label}（{YYYY-MM-DD HH:MM}）` を 1 行書く。既存の `### option {k}` は残す |
+| Candidate mode (`--candidate`) | Append `### option {k}` at the **end** of `## startproject`; directly below it write `AI: {label} ({YYYY-MM-DD HH:MM})` (only if `--label`), then `#### Brief` / `#### Design` / `#### Plan`. `k` = max existing `### option {k}` + 1 (1 first). Do not touch existing `### Brief` / `### Design` / `### Plan` or other options (promotion and `adopted:` are written by the caller) |
+| Overwrite mode (no `--candidate`) | Write `### Brief` / `### Design` / `### Plan` (overwrite if present). With `--label`, write `AI: {label} ({YYYY-MM-DD HH:MM})` directly under `## startproject`'s heading. Keep existing `### option {k}` |
 
-候補モードの形:
+Candidate mode shape:
 
 ```markdown
 ### option {k}
-AI: {label}（{YYYY-MM-DD HH:MM}）
+AI: {label} ({YYYY-MM-DD HH:MM})
 
 #### Brief
-…
+...
 
 #### Design
-…
+...
 
 #### Plan
-…
+...
 ```
 
-### TASK_FILE の新規作成
+### Creating a new TASK_FILE
 
-`--task-file` のパスにファイルが無いときだけ、次のテンプレートで作成してから自分の節を書く（`status: planning` を書くのはこの作成時だけ）。
+Only when the `--task-file` path does not exist, create it from this template
+before writing your section (this creation is the only time you write
+`status: planning`).
 
 ```markdown
 # Task: {LINEAR_ID} — {task description}
 
 ## Meta
-- linear_id: {LINEAR_ID または NOLINEAR}
+- linear_id: {LINEAR_ID or NOLINEAR}
 - tier: {tier}
 - created: {YYYY-MM-DD HH:MM}
 - status: planning
@@ -88,86 +102,127 @@ AI: {label}（{YYYY-MM-DD HH:MM}）
 ## deploy
 ```
 
-### 再実行時の上書き（上書きモードのみ）
+### Overwriting on re-run (overwrite mode only)
 
-以下のいずれかで再実行された場合は、既存の `### Brief` / `### Design` / `### Plan` を追記ではなく書き直す。
+When re-run for either reason below, rewrite existing `### Brief` /
+`### Design` / `### Plan` instead of appending.
 
-| 再実行の経路 | 見分け方 |
+| Re-run path | How to detect |
 |---|---|
-| エスカレーション後 | `## team-implement` の最新回に `#### ESCALATION` がある |
-| 追加修正の再設計 | task description に `（再設計: 追加依頼 {n}: …）` が含まれる |
+| After escalation | The latest round under `## team-implement` has `#### ESCALATION` |
+| Redesign for a follow-up | The task description contains `(redesign: follow-up {n}: ...)` |
 
-再設計で再実行された場合:
+On a redesign re-run:
 
-- 書き直す前に既存の `## startproject`、`### Plan` 末尾の `#### 追加依頼 {n}`、`## team-implement` / `## team-review` / `## deploy` を読み、**既存 PR で実装済みの部分**と**追加依頼の内容**を把握する
-- Plan では実装済みの項目にその旨を書き、追加依頼を含む再設計分が実装対象だと分かるようにする
-- `#### 追加依頼 {n}` は自分では書かない（上書きで消えてよい。呼び出し元が `### Plan` 末尾に再掲する）
-- `## Meta` の `branch:` / `base:` と `## team-implement` 以降の節には触らない
+- Before rewriting, read existing `## startproject`, any `#### follow-up {n}`
+  at the end of `### Plan`, and `## team-implement` / `## team-review` /
+  `## deploy` to understand **what is already implemented in the existing PR**
+  and **what the follow-up asks for**.
+- In Plan, mark already-implemented items as such so the redesign scope
+  (including the follow-up) is clear.
+- Do not write `#### follow-up {n}` yourself (it may be overwritten; the caller
+  re-adds it at the end of `### Plan`).
+- Do not touch `branch:` / `base:` in `## Meta` or sections after
+  `## team-implement`.
 
-## 対話と外部ツール
+## Dialogue and external tools
 
-- ユーザーに質問できる環境なら質問してよい。できない（非対話実行・応答が返らない）なら止まらず妥当な推定で続行し、置いた前提を Brief の `**前提（推定）**` 項目に残す
-- サブエージェント・Web 検索・設計相談・Linear 連携は「使えるなら使う、無ければ自分で行い、その旨を Design に書く」
-- **リサーチ（L / XL、条件付き M）は gemini が先**: `~/.claude/scripts/external-ask.sh --to agy -` に質問を投げて実装知見を取る（gemini は `agy`、Antigravity CLI。`$HOME/.claude/rules/tool-routing.md`「External Research」）。一発だけでセッションを作らない。往復は 1〜4 分。**インターネットの一次情報が要るときだけ**、自分で `firecrawl` MCP（pi なら web fetch）で出典を取って足す
-- **設計相談**は `~/.agents/skills/external-review/SKILL.md` の手順で、Herdr に別ファミリのモデルを 1 つ立てて `ask` で聞く（連鎖は使わない。呼び出し方は `tool-routing.md`「external-review（独立レビュー）」）。manager が居る対話の文脈なら manager に `ask` してもよい
-- 使ったモデルは `AI:` に書く（一次情報も取ったなら `AI: agy/<model> + claude/opus (firecrawl)` のように併記）。設計相談が失敗したら `設計相談不可: {理由}` と書き、別モデルに切り替えない
-- Linear: 連携ツールがあれば LINEAR_ID に計画完了コメントを投稿し、無ければ投稿しない。Linear のステータスは変えない
+- If you can ask the user questions, do so. If not (non-interactive / no
+  response), continue with reasonable assumptions and list them under
+  `**Assumptions (inferred)**` in Brief.
+- Subagents, web search, design consultation, and Linear: use if available,
+  otherwise do it yourself and say so in Design.
+- **Research (L / XL, conditional M) starts with gemini**:
+  `~/.local/share/harness/bin/external-ask.sh --to agy -` for implementation know-how
+  (gemini runs via `agy`, Antigravity CLI; `$HOME/.claude/rules/tool-routing.md`
+  "External Research"). One-shot, no session. Round trip 1-4 minutes. **Only
+  when internet primary sources are needed**, fetch sources yourself via
+  `firecrawl` MCP (pi: web fetch).
+- **Design consultation** follows `~/.agents/skills/external-review/SKILL.md`:
+  one Herdr session from another model family, asked with `ask` (no chain; see
+  `tool-routing.md` "external-review"). In a manager-mediated conversation you
+  may `ask` the manager instead.
+- Record the model used in `AI:` (e.g.
+  `AI: agy/<model> + claude/opus (firecrawl)` if primary sources were also
+  fetched). If design consultation fails, write
+  `Design consultation unavailable: {reason}` and do not switch models.
+- Linear: if integration tools exist, post a planning-complete comment to
+  LINEAR_ID; otherwise do not post. Never change Linear status.
 
 ## PHASE 1: UNDERSTAND
 
-1. コードベースを読む（構造・既存パターン・関連コード・テスト構造・git 履歴。`git log --oneline -20` など読み取り系のみ）
-2. 要件を確認する（目的・スコープ・技術要件・成功基準・最終形）。質問できなければ推定して続行する
-3. プロジェクト概要書（Brief）を作る
-   - `**Current State**` / `**Goal**` / `**Scope**` / `**Constraints**` / `**Success Criteria**`
-   - 確認（または推定）で決まった要件は、理由も添えて Scope / Constraints に書く
-   - 推定した前提があれば `**Assumptions (inferred)**` 項目にまとめる
+1. Read the codebase (structure, existing patterns, related code, tests, git
+   history; read-only commands such as `git log --oneline -20`).
+2. Confirm requirements (purpose, scope, technical constraints, success
+   criteria, final state). If you cannot ask, assume and continue.
+3. Write the Brief:
+   - `**Current State**` / `**Goal**` / `**Scope**` / `**Constraints**` /
+     `**Success Criteria**`
+   - Record confirmed (or inferred) requirements with reasons under Scope /
+     Constraints.
+   - Put inferred assumptions under `**Assumptions (inferred)**`.
 
-読み方・作業ディレクトリの規律:
+Reading and working-directory discipline:
 
-- **ファイルは `grep -n` で位置を特定し、必要な範囲だけ読む。** `cat` / `sed` でファイル全体を文脈に流し込まない（`cat` をコマンド引数に使うのは許容）
-- **コマンドは指定の作業ディレクトリから実行する。** 間違ったディレクトリで失敗しても `cd <dir> &&` を前置きして再実行せず、`git -C {repo}` か `cd {repo}` を 1 回行ってから続ける
-- **文脈予算:** フェーズ実行は実行環境の既定窓に収める（窓を広げる指定をしない）。読む量が窓を超えそうなとき（目安 20 ファイル超 / 10 万トークン超）はモジュール単位に分割して読む
+- **Locate files with `grep -n` and read only the needed range.** Never stream
+  whole files into context with `cat` / `sed` (`cat` as a command argument is
+  allowed).
+- **Run commands from the given working directory.** On a wrong-cwd failure, do
+  not retry with `cd <dir> &&`; use `git -C {repo}` or `cd {repo}` once.
+- **Context budget:** stay within the runner's default window (do not widen
+  it). Split by module when reading would exceed the window (roughly >20 files
+  or >100k tokens).
 
 ## PHASE 2: RESEARCH & DESIGN
 
-Design に書く内容: **採用した方針とその理由** / **検討して却下した案** / **主要な変更ファイル**。外部ファイルは作らない。全 tier で書く。
+Design must state: **the chosen approach and why** / **rejected alternatives** /
+**main files to change**. Do not create external files. Write this for all
+tiers.
 
-| tier | 進め方 |
+| tier | Method |
 |---|---|
-| XS | リサーチはしない。PHASE 1 の理解から方針を 1 行で書く（S より短く） |
-| S | リサーチはしない。PHASE 1 の理解から方針を 1〜2 行で書く |
-| M | 設計相談（`external-review` の別ファミリ 1 セッション）が使えれば行い、結果を統合して書く。gemini（`external-ask.sh --to agy`）に実装知見を聞いてもよい。使えなければ自分で設計し「設計相談不可: {理由}」と書く |
-| L | **gemini に先に聞く**（`external-ask.sh --to agy`）。インターネットの一次情報が要るときだけ、自分で `firecrawl` MCP（pi なら web fetch）で出典を取って足す。gemini が落ちたら自分の知識で設計し「外部リサーチ不可: {理由}」と書く |
-| XL | L と同じ（gemini に先に聞き、要るなら一次情報を足す）。加えて Design に段階移行の位相（フェーズ境界）とロールバック手順を書く |
+| XS | No research. State the approach in one line from PHASE 1 understanding (shorter than S) |
+| S | No research. State the approach in 1-2 lines from PHASE 1 understanding |
+| M | If design consultation (`external-review`, one other-family session) is available, run and integrate it. You may ask gemini (`external-ask.sh --to agy`) for implementation know-how. If unavailable, design yourself and write `Design consultation unavailable: {reason}` |
+| L | **Ask gemini first** (`external-ask.sh --to agy`). Fetch internet primary sources yourself via `firecrawl` MCP (pi: web fetch) only when needed. If gemini fails, design from your own knowledge and write `External research unavailable: {reason}` |
+| XL | Same as L (gemini first, primary sources if needed). Also include migration phases (boundaries) and rollback steps in Design |
 
-リサーチ結果と自分の理解が食い違ったら、**出典のある一次情報を優先**し、相違点と採用した方を Design に残す。
+If research contradicts your understanding, **prefer primary sources with
+citations** and record the difference and chosen approach in Design.
 
 ## PHASE 3: PLAN
 
-1. 実装タスクリストを番号付きで作る（順序・依存・変更ファイル・テスト方針が分かる粒度）
-2. **[MUST]** 「書き込み規約」に従って TASK_FILE に Brief / Design / Plan を書き込む
-3. Linear 連携ツールがあれば、LINEAR_ID に計画完了コメント（Brief の要約・Plan の項目数・Gate 1 の結果）を投稿する。3 行以上になるなら文面は `~/.claude/scripts/draft.sh --kind=comment` に下書きさせる（投稿は自分）
-4. 承認フロー（Gate 1）を自己判断する
+1. Write a numbered implementation task list (order, dependencies, files,
+   test approach — actionable granularity).
+2. **[MUST]** Write Brief / Design / Plan into the TASK_FILE per the write
+   rules.
+3. If Linear integration tools exist, post a planning-complete comment to
+   LINEAR_ID (Brief summary, number of Plan items, Gate 1 result). If the
+   comment is 3+ lines, draft it with `~/.local/share/harness/bin/draft.sh --kind=comment`
+   (posting is yours).
+4. Decide the approval flow (Gate 1).
 
-### Gate 1（承認判断）
+### Gate 1 (approval decision)
 
-**自動承認（`gate1: auto-approved`）:** タスクの解釈が一意で、実装方針に選択肢がなく自明。
+**Auto-approve (`gate1: auto-approved`):** the task has a single interpretation
+and the implementation approach is obvious with no choices.
 
-**Gate 1 発動:** 次のいずれかに当たる。
+**Gate 1 triggers when any of these apply:**
 
-- タスクの解釈が複数考えられる
-- 実装方針に大きなトレードオフがある（例: 既存コードの大幅変更 vs 新規作成）
-- スコープが曖昧で確認が必要
-- tier=L 以上 かつリスクが高い
+- Multiple interpretations of the task are possible
+- The approach involves a major trade-off (e.g. large rewrite vs new module)
+- Scope is ambiguous and needs confirmation
+- tier=L or above with high risk
 
-| 環境 | 動作 |
+| Environment | Behavior |
 |---|---|
-| 質問できる（上書きモード） | 計画を英語で提示し、判断が必要な理由と選択肢を明示して承認を待つ。承認なら `gate1: approved`、修正が入れば計画を直して `gate1: revised` |
-| 候補モード（`--candidate` あり）または非対話環境 | 待たない。Design に `**判断が必要な点**` として選択肢と推奨を書き、`gate1: needs-review` とする |
+| Can ask (overwrite mode) | Present the plan in English, state why a decision is needed and the choices, and wait for approval. Approved → `gate1: approved`; revised → update the plan and `gate1: revised` |
+| Candidate mode (`--candidate`) or non-interactive | Do not wait. Write choices and a recommendation under `**Decisions needed**` in Design and use `gate1: needs-review` |
 
-## 最終メッセージ
+## Final message
 
-最後に必ず次の形で終える（TASK_FILE に書けなかった環境では、呼び出し元がこの内容を代筆する）。
+Always end with this form (when the TASK_FILE could not be written, the caller
+writes this content on your behalf).
 
 ```markdown
 ### RESULT
@@ -179,5 +234,5 @@ Design に書く内容: **採用した方針とその理由** / **検討して�
 - gate1: auto-approved | approved | revised | needs-review
 
 ### SECTION
-{the section verbatim from its heading (### …); include it even when written: no}
+{the section verbatim from its heading (### ...); include it even when written: no}
 ```

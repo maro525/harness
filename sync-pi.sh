@@ -11,7 +11,7 @@
 # names every file it owns and never walks the directory. The orchestrate prompt
 # is a thin wrapper around ~/.agents/skills/orchestrate/SKILL.md, which
 # sync-agents.sh distributes; the phase dispatch lives in
-# ~/.claude/scripts/phase-run.sh (sync-claude.sh). loop-guard stops a session
+# $HARNESS_HOME/bin/phase-run.sh (sync-claude.sh). loop-guard stops a session
 # that spins on one repeated tool call. permissions decides which bash commands
 # run without asking, and it is distributed like any other extension because pi
 # denies an unapproved command without a TTY: a missing allow entry is a failure
@@ -43,7 +43,8 @@ PI_FILES=("${PI_PROMPTS[@]/#/prompts/}" "${PI_EXTENSIONS[@]}")
 AGENT_SKILLS=(startproject team-implement team-review deploy orchestrate pm-mode pm-start approval-watch)
 AGENT_SKILLS_DIR="$HOME/.agents/skills"
 PI_OWN_SKILLS="$HOME/.pi/agent/skills"
-PHASE_RUN="$HOME/.claude/scripts/phase-run.sh"
+HARNESS_HOME="${HARNESS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/harness}"
+PHASE_RUN="$HARNESS_HOME/bin/phase-run.sh"
 
 # shellcheck source=lib/sync-common.sh
 source "$SCRIPT_DIR/lib/sync-common.sh"

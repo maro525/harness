@@ -1,129 +1,140 @@
-# pi 設定レイヤー
+# pi configuration layer
 
-pi（`~/.pi/agent`）に配布する harness 固有のファイル。dotfiles 側は `pi/` を知らない。
+Harness-specific files distributed to pi (`~/.pi/agent`).
 
-## 構成
+## Layout
 
 ```
 pi/
 ├── README.md
 ├── prompts/
-│   └── orchestrate.md   # /orchestrate — ~/.agents/skills/orchestrate/SKILL.md を読む薄いラッパー
+│   └── orchestrate.md   # /orchestrate — thin wrapper that reads ~/.agents/skills/orchestrate/SKILL.md
 └── extensions/
-    ├── loop-guard/      # index.ts（pi のフック）+ loop.ts（数えるだけ、テスト付き）
-    └── permissions/     # index.ts（pi のフック）+ match.ts（判定）+ learn.ts（学習）+ ops.ts（ゲート）、テスト付き
+    ├── loop-guard/      # index.ts (pi hooks) + loop.ts (pure counting logic, tested)
+    └── permissions/     # index.ts (hooks) + match.ts (decide) + learn.ts (learn) + ops.ts (gate), tested
 ```
 
-pi のスキル本体（startproject / team-implement / team-review / deploy / orchestrate）は
-`agents/skills/` にあり、`sync-agents.sh` が `~/.agents/skills/` へ配布する。ここに置くのは
-pi だけが読むプロンプトテンプレートで、`/orchestrate` を Claude / OpenCode と同じ名前で使えるようにする。
+The skill bodies (startproject / team-implement / team-review / deploy /
+orchestrate) live in `agents/skills/` and are distributed to `~/.agents/skills/`
+by `sync-agents.sh`. This folder holds pi-only prompts so `/orchestrate` works
+under the same name as in Claude and OpenCode.
 
-## 配布
+## Distribution
 
 ```bash
-./sync-pi.sh              # 対話モード（差分を見て a/p/h/s を選ぶ）
-./sync-pi.sh -n           # 非対話。repo → HOME
-./sync-pi.sh -n --to-repo # 非対話。HOME → repo
+./sync-pi.sh              # interactive (diff, then choose a/p/h/s)
+./sync-pi.sh -n           # non-interactive: repo → HOME
+./sync-pi.sh -n --to-repo # non-interactive: HOME → repo
 ```
 
-`~/.pi/agent` には pi 本体の設定（`AGENTS.md` / `settings.json` / `extensions/`）があるので、
-スクリプトは **自分が持つファイルを名前で列挙**し、ディレクトリ全体は走査しない。
+`~/.pi/agent` also holds pi's own settings (`AGENTS.md`, `settings.json`,
+`extensions/`), so the script **lists the files it owns by name** and never
+walks the directory.
 
-## ループガード（extensions/loop-guard）
+## Loop guard (extensions/loop-guard)
 
-pi にはターン数や「同じ呼び出しの繰り返し」の上限が無い。2026-11-27、Herdr の子（pi・
-gemini-3-flash-preview）が同じ `grep` を 5,500 回以上・6 時間 14 分くり返し、6,289 ターンを
-使った。終わらせたのは Gemini 側のエラー（MALFORMED_FUNCTION_CALL）で、こちらではなかった。
-他のセッションでは同じ呼び出しの連続は最大 2 回だったので、低い敷居で普段の作業は止まらない。
+pi has no turn limit or repeated-call limit. A Herdr child once repeated the
+same `grep` over 5,500 times across 6 hours 14 minutes (6,289 turns) before a
+provider error stopped it. Other sessions never repeated a call more than
+twice, so the thresholds below do not disturb normal work.
 
-| 条件 | 動き |
+| Condition | Action |
 |---|---|
-| 同じツールを同じ引数で、直近 10 回中 5 回 | そのターンを中断し、以降のツール呼び出しを block |
-| 同じ並び（周期 4 以下）を 4 回くり返す | そのターンを中断し、以降のツール呼び出しを block |
-| 1 プロセスで 300 ターン | そのターンを中断 |
+| Same tool with same arguments 5 times in the last 10 calls | Interrupt the turn and block further tool calls |
+| Same sequence (period ≤ 4) repeated 4 times | Interrupt the turn and block further tool calls |
+| 300 turns in one process | Interrupt the turn |
 
-中断で止めるのは意図的で、プロセスは殺さない。boss はスクロールバックをそのまま読め、
-Herdr の watcher は子が `idle` になったのを見て `.stalled` を boss に届ける。当たった内容は
-`$XDG_CACHE_HOME/harness/loop-guard.log` に残る（`~/.cache/harness/loop-guard.log`）。ログの各行には
-`[pid=… sid=…]` を付け、複数セッションが同じファイルに書いても区別できる。
+Stopping at interrupt is intentional: the process is not killed. The boss can
+read the scrollback, and the Herdr watcher sees the child become `idle` and
+delivers `.stalled`. Trips are logged to
+`$XDG_CACHE_HOME/harness/loop-guard.log` (`~/.cache/harness/loop-guard.log`).
+Each line carries `[pid=... sid=...]` so concurrent sessions are distinguishable.
 
-止まった後もプロセスは生きているので、外から復帰できる。`~/.cache/harness/loop-guard.reset`
-（`$XDG_CACHE_HOME` があればそちら）に `*`（全セッション）か当該セッションの ID を書くと、
-次のターン・ツール呼び出しの先頭で読み、カウンタと trip 状態を初期化してファイルを消す。
-同じことは `/loop-guard reset` でもできる。
+The process stays alive after a trip and can be reset from outside. Write `*`
+(all sessions) or a session id to `~/.cache/harness/loop-guard.reset` (or
+`$XDG_CACHE_HOME/harness/loop-guard.reset`); it is read at the start of the
+next turn/tool call, counters and trip state reset, and the file is removed.
+`/loop-guard reset` does the same.
 
-| 環境変数 | 既定 | 意味 |
+| Environment variable | Default | Meaning |
 |---|---|---|
-| `PI_LOOP_GUARD_WINDOW` | 10 | 何回分のツール呼び出しを見るか |
-| `PI_LOOP_GUARD_REPEATS` | 5 | その中に同じ呼び出しが何回で止めるか |
-| `PI_LOOP_GUARD_CYCLE_MAX_PERIOD` | 4 | 並び検出の最大周期 |
-| `PI_LOOP_GUARD_CYCLE_REPEATS` | 4 | 同じ並びが何回で止めるか |
-| `PI_LOOP_GUARD_MAX_TURNS` | 300 | 1 プロセスのターン上限 |
-| `PI_LOOP_GUARD_DISABLE` | 未設定 | `1` で無効 |
-| `PI_LOOP_GUARD_DRY_RUN` | 未設定 | `1` なら記録と通知だけ（block も中断もしない。敷居の調整用） |
-| `PI_LOOP_GUARD_SHUTDOWN` | 未設定 | `1` なら中断だけでなく pi を終了する |
+| `PI_LOOP_GUARD_WINDOW` | 10 | Number of recent tool calls to inspect |
+| `PI_LOOP_GUARD_REPEATS` | 5 | Repeats within the window that trip |
+| `PI_LOOP_GUARD_CYCLE_MAX_PERIOD` | 4 | Maximum period for cycle detection |
+| `PI_LOOP_GUARD_CYCLE_REPEATS` | 4 | Repeats of the same cycle that trip |
+| `PI_LOOP_GUARD_MAX_TURNS` | 300 | Turn limit per process |
+| `PI_LOOP_GUARD_DISABLE` | unset | `1` disables the guard |
+| `PI_LOOP_GUARD_DRY_RUN` | unset | `1` logs and notifies only (no block/interrupt; for tuning) |
+| `PI_LOOP_GUARD_SHUTDOWN` | unset | `1` exits pi after interrupting |
 
-`/loop-guard` でカウンタ・上限・リセットファイルの場所を出し、`/loop-guard reset` でカウンタの
-初期化。数える部分は `loop.ts` に切り出してあり、pi 無しでテストできる。配線（trip の重複抑止・
-ログの識別子・リセットファイル・周期検出）は偽の pi API を当てる `wiring.spec.ts` が見る。
+`/loop-guard` prints counters, limits, and the reset-file path;
+`/loop-guard reset` clears counters. Counting lives in `loop.ts` so it can be
+tested without pi; `wiring.spec.ts` covers the wiring (duplicate trips, log
+identifiers, reset file, cycle detection) with a fake pi API.
 
 ```bash
-node --test pi/extensions/loop-guard/loop.spec.ts    # 数える部分（21 本）
-node --test pi/extensions/loop-guard/wiring.spec.ts  # 拡張の配線（8 本）
+node --test pi/extensions/loop-guard/loop.spec.ts    # counting (21 tests)
+node --test pi/extensions/loop-guard/wiring.spec.ts  # extension wiring (8 tests)
 ```
 
-Herdr 側にも保険がある（watcher の寿命が切れたときに子を止める。`HERDR_WATCH_STOP`）。
-2 段構えの理由と止め方は `docs/session-lifecycle.md`。
+Herdr provides a second layer (stopping a child when the watcher lifetime
+expires; `HERDR_WATCH_STOP`). See `docs/session-lifecycle.md`.
 
-## 前提
+## Prerequisites
 
-`/orchestrate` はスキルとフェーズ実行スクリプトに依存する。初回はこの順で入れる。
+`/orchestrate` depends on the skills and the phase runner. Install in this
+order on first use:
 
 ```bash
 ./sync-agents.sh -n   # ~/.agents/skills/{startproject,team-implement,team-review,deploy,orchestrate}
-./sync-claude.sh -n   # ~/.claude/scripts/{phase-run,linear-ask}.sh
-./sync-pi.sh -n       # ~/.pi/agent/prompts/orchestrate.md と extensions/{loop-guard,permissions}/
+./sync-claude.sh -n   # ~/.local/share/harness/bin/{phase-run,linear-ask}.sh
+./sync-pi.sh -n       # ~/.pi/agent/prompts/orchestrate.md and extensions/{loop-guard,permissions}/
 ```
 
-permissions 拡張もこのリポジトリが持ち、`sync-pi.sh` が配布する（`pi/extensions/permissions/`）。
-判定は `match.ts`、その判定を bash に適用するのは `ops.ts` にある。ただし `match.ts` の
-3 つのパターンリストは**データ**で、正本は dotfiles リポジトリの `permissions/policy.json`
-（4 つの CLI の許可ルールを 1 か所にまとめている）。`permissions/gen.mjs` が HOME の
-`match.ts` とこのリポジトリの `match.ts` の両方を書くので、`ALLOW_PATTERNS` を直接
-足さない — policy に足して `node permissions/gen.mjs --write` を流す。
+The permissions extension is also owned by this repository and distributed by
+`sync-pi.sh` (`pi/extensions/permissions/`). `match.ts` decides; `ops.ts`
+applies the decision to bash. The three pattern lists in `match.ts` are
+**data**. If you generate them from an external permissions policy, edit the
+policy and regenerate rather than hand-editing `ALLOW_PATTERNS`; otherwise
+edit `match.ts` directly and run its tests.
 
-`for f in 1; do <cmd>; done` は `;` で切られるので、ループ本体は `do <cmd>` として届く。
-`do` / `then` / `else` / `if` / `while` / `until` はコマンドではなく、コマンドはその後に続く
-ものなので、`match.ts` は判定の前に先頭の 1 語を落とす。これで `then sudo ...` も deny に、
-`do rm ...` も ask に届く。`NAME=value` の前置きはこれと違う（PATH や LD_PRELOAD を変えるので
-ask のまま）。判定にはキーワードを落とした形を使うが、`unallowed` に残すのは元のセグメントな
-ので、学習されるのはキーワードではなくコマンドのほうになる。
+`for f in 1; do <cmd>; done` is split at `;`, so the loop body arrives as
+`do <cmd>`. `do` / `then` / `else` / `if` / `while` / `until` are not commands
+(the command follows them), so `match.ts` drops the leading keyword before
+deciding. Thus `then sudo ...` is denied and `do rm ...` asks. `NAME=value`
+prefixes are different (they change PATH / LD_PRELOAD and stay `ask`). Matching
+uses the keyword-stripped form, but the original segment is what remains in
+`unallowed`, so learned patterns record the command, not the keyword.
 
-pi の `ask` はシェルのプロンプトではなく **pi の UI のダイアログ**（`pi.on("tool_call")` +
-`ctx.ui.select`）。pi の bash 実行には TTY が無いので、`read -p` で聞く形にすると EOF で全部拒否に
-なり、承認できない ask は能力の消失そのものになる。選択肢は 3 つで、`Allow once` は今回だけ、
-`Always allow` は今回を通したうえで同じ形を機械ローカルの許可リストに覚えさせる（`learn.ts`）、
-`Deny` は実行しない（Escape や想定外の戻り値も Deny として扱う）。覚えるのは先頭の 1 語
-（第 2 語がフラグでない素の語なら副コマンドまで）で、`git clean -fdx` は `git clean **`、
-`gh auth status` は `gh auth **` になる。ただし 2 つは覚えない。残りの行を別のコマンドに渡す語
-（`bash`, `sh`, `env`, `node`, `python`, `timeout`, `watch` など）は、承認されたプログラムが引数の
-位置に来るので最初の数語のパターンで表せない。`git` の第 2 語がフラグのとき
-（`git -C <path> reset`）も副コマンドが第 2 語でなくなるので、1 語の規則で `git reset` を別の
-綴りで通してしまう。覚えた規則は `$PI_PERMISSIONS_LOCAL_ALLOW`、無ければ
-`~/.pi/agent/extensions/permissions/local.allow` に 1 行 1 glob で書く（`#` 始まりのコメントと
-空行は無視。ファイルが無ければ追加規則なし）。`match.ts` は判定のたびに読み直すので次の
-コマンドから効くが、deny と ask が常に優先する。コマンド置換・バッククォート・閉じない引用符で
-分割できない行と、ask 規則そのものが理由の ask（`rm **` など）と、上の 2 つの覚えない形は
-何も書かずにその 1 回だけ通して理由を warning で伝える。UI が無い
-（`-p` / JSON モード）ときは理由付きで block する。消えたパターンも同じ理由で能力の消失なので、
-`match.spec.ts` が判定と必須パターンを、`wiring.spec.ts` が拒否・実行・確認の 3 分岐を、
-`learn.spec.ts` が学習とファイルの書式を固定している。
+pi's `ask` is a **pi UI dialog** (`pi.on("tool_call")` + `ctx.ui.select`), not
+a shell prompt. pi's bash has no TTY, so `read -p` would hit EOF and deny
+everything. Choices are three: `Allow once` allows this call only,
+`Always allow` allows it and records the shape in a machine-local allowlist
+(`learn.ts`), `Deny` does not run (Escape or unexpected values also deny). The
+learned pattern is the first word (plus the second word if it is a plain
+subcommand), e.g. `git clean -fdx` → `git clean **`, `gh auth status` →
+`gh auth **`. Two shapes are never learned: words that pass the rest of the
+line to another command (`bash`, `sh`, `env`, `node`, `python`, `timeout`,
+`watch`, ...), which cannot be expressed by leading words; and `git` with a
+flag as the second word (`git -C <path> reset`), where a first-word rule would
+allow `git reset` under a different spelling. Learned rules are written one
+glob per line to `$PI_PERMISSIONS_LOCAL_ALLOW`, or
+`~/.pi/agent/extensions/permissions/local.allow` (`#` comments and blank lines
+ignored; absent file means no extra rules). `match.ts` re-reads on every
+decision, so the next command benefits; deny and ask always win. Lines that
+cannot be split due to command substitution, backticks, or unclosed quotes,
+asks caused by an ask rule itself (`rm **`, etc.), and the two unlearnable
+shapes above are allowed for that one call with a warning, writing nothing.
+Without a UI (`-p` / JSON mode) they are blocked with the reason. Missing
+patterns also mean lost capability, so `match.spec.ts` locks decisions and
+required patterns, `wiring.spec.ts` the deny/run/ask branches, and
+`learn.spec.ts` learning and file format.
 
-同じ `local.allow` に `**` を 1 行置くと、生成された許可リストに無いコマンドは確認なしで
-実行される（deny と ask は先に判定されるので、効いたまま）。既定の ask をマシン単位で
-外すときの書き方で、リポジトリにも他の CLI にも配られない。やめるときはその行を消す。
-`**` はすべての行に一致するので、以後「Always allow」は何も書かない（全部すでに
-覆われているため）。
+Placing a single `**` line in `local.allow` allows any command not on the
+generated allowlist without confirmation (deny and ask are checked first and
+still apply). This is the per-machine way to disable the default asks; it is
+not distributed to the repository or other CLIs. Remove the line to revert.
+Since `**` matches everything, "Always allow" will record nothing further.
 
 ```bash
 node --test \
@@ -133,18 +144,21 @@ node --test \
 ./sync-pi.sh -n                                       # repo → ~/.pi/agent
 ```
 
-反映には pi の再起動か `/reload` が要る。
+Reload pi (restart or `/reload`) to apply changes.
 
-## 使い方
+## Usage
 
 ```text
 /orchestrate "<task> [--tier=XS|S|M|L|XL] [--task-file=<path>] [--phase=<phase>] [--issue=closes:#N]"
 ```
 
-`/skill:orchestrate` でも同じ `SKILL.md` に入れる。引数は SKILL.md の Input と同じで、`--phase` が
-無ければ通常モード（STEP 0 から）になる。
+`/skill:orchestrate` enters the same `SKILL.md`. Arguments match the SKILL.md
+Input; without `--phase` it runs normal mode (STEP 0 onward).
 
-- フェーズの起動は `~/.claude/scripts/phase-run.sh` に一本化されている（`--runner` / `--phase-map` で
-  CLI・モデルを混在できる）。既定の失敗連鎖は codex → cline → pi（各 CLI の既定モデル）
-- 質問は `### QUESTIONS` に直列化される（pi に質問ツールが無いため）。回答は `--answers-file` で戻す
-- レビューは順次（Claude 版の並列レビュアーは未移植）、Linear は MCP があるときだけ
+- Phase launches are centralized in `~/.local/share/harness/bin/phase-run.sh`
+  (`--runner` / `--phase-map` mix CLIs and models). The default failure chain
+  is codex → cline → pi (each CLI's default model).
+- Questions are serialized into `### QUESTIONS` (pi has no question tool) and
+  answered via `--answers-file`.
+- Reviews run sequentially (Claude's parallel reviewers are not ported); Linear
+  works only when the MCP server is available.
