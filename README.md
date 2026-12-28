@@ -15,9 +15,9 @@ are shared per repository, so your checkout and pull requests stay clean.
                                  │
                                  ▼
 ┌────────────────── Herdr · sessions / tabs / worktrees ──────────────────┐
-│                          PM (pm-<repo>)                                 │
+│                                    PM                                   │
 │                                 │ ask                                   │
-│                     manager (manager-<repo>) ─▶ child manager (opt.)    │
+│                             manager ─▶ child manager                    │
 │                                 │ delegate                              │
 │        ┌─────────────────┬──────┴─────────┬──────────────┐              │
 │        ▼                 ▼                ▼              ▼              │
