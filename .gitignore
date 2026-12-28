@@ -1,4 +1,4 @@
-.claude/*
+.claude/
 
 # Python bytecode and tool caches
 __pycache__/
@@ -8,13 +8,10 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Claude Code の TASK_FILE はリポジトリに置かない（~/.local/share/harness/tasks/ へ）
-.claude/docs/decisions/*
-!.claude/docs/decisions/.gitkeep
 
 # Serena (LSP tool) local state
 .serena/
 
-# 作業中の todo / decision trail（.audit/<task-slug>.todo.md など）は手元だけに置く
+# Local work-in-progress todo/decision trails (.audit/<task-slug>.todo.md)
 .audit/
 .venv/
