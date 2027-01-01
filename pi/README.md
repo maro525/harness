@@ -10,8 +10,7 @@ pi/
 ├── prompts/
 │   └── orchestrate.md   # /orchestrate — thin wrapper that reads ~/.agents/skills/orchestrate/SKILL.md
 └── extensions/
-    ├── loop-guard/      # index.ts (pi hooks) + loop.ts (pure counting logic, tested)
-    └── permissions/     # index.ts (hooks) + match.ts (decide) + learn.ts (learn) + ops.ts (gate), tested
+    └── loop-guard/      # index.ts (pi hooks) + loop.ts (pure counting logic, tested)
 ```
 
 The skill bodies (startproject / team-implement / team-review / deploy /
@@ -88,63 +87,13 @@ order on first use:
 ```bash
 ./sync-agents.sh -n   # ~/.agents/skills/{startproject,team-implement,team-review,deploy,orchestrate}
 ./sync-claude.sh -n   # ~/.local/share/harness/bin/{phase-run,linear-ask}.sh
-./sync-pi.sh -n       # ~/.pi/agent/prompts/orchestrate.md and extensions/{loop-guard,permissions}/
+./sync-pi.sh -n       # ~/.pi/agent/prompts/orchestrate.md and extensions/loop-guard/
 ```
 
-The permissions extension is also owned by this repository and distributed by
-`sync-pi.sh` (`pi/extensions/permissions/`). `match.ts` decides; `ops.ts`
-applies the decision to bash. The three pattern lists in `match.ts` are
-**data**. If you generate them from an external permissions policy, edit the
-policy and regenerate rather than hand-editing `ALLOW_PATTERNS`; otherwise
-edit `match.ts` directly and run its tests.
-
-`for f in 1; do <cmd>; done` is split at `;`, so the loop body arrives as
-`do <cmd>`. `do` / `then` / `else` / `if` / `while` / `until` are not commands
-(the command follows them), so `match.ts` drops the leading keyword before
-deciding. Thus `then sudo ...` is denied and `do rm ...` asks. `NAME=value`
-prefixes are different (they change PATH / LD_PRELOAD and stay `ask`). Matching
-uses the keyword-stripped form, but the original segment is what remains in
-`unallowed`, so learned patterns record the command, not the keyword.
-
-pi's `ask` is a **pi UI dialog** (`pi.on("tool_call")` + `ctx.ui.select`), not
-a shell prompt. pi's bash has no TTY, so `read -p` would hit EOF and deny
-everything. Choices are three: `Allow once` allows this call only,
-`Always allow` allows it and records the shape in a machine-local allowlist
-(`learn.ts`), `Deny` does not run (Escape or unexpected values also deny). The
-learned pattern is the first word (plus the second word if it is a plain
-subcommand), e.g. `git clean -fdx` → `git clean **`, `gh auth status` →
-`gh auth **`. Two shapes are never learned: words that pass the rest of the
-line to another command (`bash`, `sh`, `env`, `node`, `python`, `timeout`,
-`watch`, ...), which cannot be expressed by leading words; and `git` with a
-flag as the second word (`git -C <path> reset`), where a first-word rule would
-allow `git reset` under a different spelling. Learned rules are written one
-glob per line to `$PI_PERMISSIONS_LOCAL_ALLOW`, or
-`~/.pi/agent/extensions/permissions/local.allow` (`#` comments and blank lines
-ignored; absent file means no extra rules). `match.ts` re-reads on every
-decision, so the next command benefits; deny and ask always win. Lines that
-cannot be split due to command substitution, backticks, or unclosed quotes,
-asks caused by an ask rule itself (`rm **`, etc.), and the two unlearnable
-shapes above are allowed for that one call with a warning, writing nothing.
-Without a UI (`-p` / JSON mode) they are blocked with the reason. Missing
-patterns also mean lost capability, so `match.spec.ts` locks decisions and
-required patterns, `wiring.spec.ts` the deny/run/ask branches, and
-`learn.spec.ts` learning and file format.
-
-Placing a single `**` line in `local.allow` allows any command not on the
-generated allowlist without confirmation (deny and ask are checked first and
-still apply). This is the per-machine way to disable the default asks; it is
-not distributed to the repository or other CLIs. Remove the line to revert.
-Since `**` matches everything, "Always allow" will record nothing further.
-
-```bash
-node --test \
-  pi/extensions/permissions/match.spec.ts \
-  pi/extensions/permissions/wiring.spec.ts \
-  pi/extensions/permissions/learn.spec.ts
-./sync-pi.sh -n                                       # repo → ~/.pi/agent
-```
-
-Reload pi (restart or `/reload`) to apply changes.
+The permissions extension is owned by the dotfiles repository
+(`_dotfiles/pi/extensions/permissions/`), which also generates its pattern
+lists from `permissions/policy.json` and deploys it to
+`~/.pi/agent/extensions/permissions/`. See that directory's README.
 
 ## Usage
 
