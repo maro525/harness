@@ -49,7 +49,6 @@ if [[ $QUICK -eq 0 ]]; then
 
   if command -v node >/dev/null 2>&1; then
     run_suite "pi loop-guard" bash -c "cd '$SCRIPT_DIR' && node --test pi/extensions/loop-guard/loop.spec.ts pi/extensions/loop-guard/wiring.spec.ts"
-    run_suite "pi permissions" bash -c "cd '$SCRIPT_DIR' && node --test pi/extensions/permissions/match.spec.ts pi/extensions/permissions/wiring.spec.ts pi/extensions/permissions/learn.spec.ts"
   else
     echo ""
     echo "skip: pi extension tests (node not available)"

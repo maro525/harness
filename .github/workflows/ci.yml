@@ -35,4 +35,3 @@ jobs:
       - name: pi extension tests
         run: |
           node --test pi/extensions/loop-guard/loop.spec.ts pi/extensions/loop-guard/wiring.spec.ts
-          node --test pi/extensions/permissions/match.spec.ts pi/extensions/permissions/wiring.spec.ts pi/extensions/permissions/learn.spec.ts

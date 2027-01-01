@@ -4,7 +4,6 @@
 #
 #   ~/.pi/agent/prompts/{orchestrate,pm-mode}.md  <->  pi/prompts/
 #   ~/.pi/agent/extensions/loop-guard/*.ts        <->  pi/extensions/loop-guard/
-#   ~/.pi/agent/extensions/permissions/*.ts       <->  pi/extensions/permissions/
 #
 # ~/.pi/agent also holds pi's own configuration (AGENTS.md, settings.json,
 # skills/, sessions/, the herdr integration and moshi's hooks), so this script
@@ -12,10 +11,9 @@
 # is a thin wrapper around ~/.agents/skills/orchestrate/SKILL.md, which
 # sync-agents.sh distributes; the phase dispatch lives in
 # $HARNESS_HOME/bin/phase-run.sh (sync-claude.sh). loop-guard stops a session
-# that spins on one repeated tool call. permissions decides which bash commands
-# run without asking, and it is distributed like any other extension because pi
-# denies an unapproved command without a TTY: a missing allow entry is a failure
-# rather than a prompt (see pi/README.md).
+# that spins on one repeated tool call. The permissions extension is owned by
+# the dotfiles repository (pi denies an unapproved command without a TTY, so
+# its allowlist must still be deployed there).
 #
 # After the sync it only WARNS about missing prerequisites. pi denies unapproved
 # bash commands without a TTY, so an incomplete allowlist stops the orchestrator
@@ -33,10 +31,6 @@ PI_PROMPTS=(orchestrate.md pm-mode.md)
 PI_EXTENSIONS=(
   extensions/loop-guard/index.ts
   extensions/loop-guard/loop.ts
-  extensions/permissions/index.ts
-  extensions/permissions/learn.ts
-  extensions/permissions/match.ts
-  extensions/permissions/ops.ts
 )
 PI_FILES=("${PI_PROMPTS[@]/#/prompts/}" "${PI_EXTENSIONS[@]}")
 
